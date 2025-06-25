@@ -99,6 +99,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ June 25, 2025: Added automatic routing by lookbackDays parameter
 ✓ June 25, 2025: Updated API to use main models per type
 ✓ June 25, 2025: Enhanced UI with model type indicators and upload controls
+✓ June 25, 2025: Organized models display by type sections in dashboard
 ```
 
 ## User Preferences

@@ -140,6 +140,7 @@ export default function Dashboard() {
               <Card>
                 <div className="px-6 py-4 border-b border-gray-200">
                   <h3 className="text-lg font-semibold text-gray-900">Your Models</h3>
+                  <p className="text-sm text-gray-500 mt-1">Models organized by type (5-day, 20-day, 60-day)</p>
                 </div>
                 <CardContent className="p-6">
                   {modelsLoading ? (
@@ -153,10 +154,35 @@ export default function Dashboard() {
                       <p className="text-gray-500">Upload your first PyTorch model to get started</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-                      {models.map((model) => (
-                        <ModelCard key={model.id} model={model} />
-                      ))}
+                    <div className="space-y-8">
+                      {/* Group models by lookback days */}
+                      {[5, 20, 60].map((lookbackDays) => {
+                        const typeModels = models.filter(m => m.lookbackDays === lookbackDays);
+                        if (typeModels.length === 0) return null;
+                        
+                        return (
+                          <div key={lookbackDays} className="space-y-4">
+                            <div className="flex items-center space-x-3">
+                              <h4 className="text-lg font-semibold text-gray-900">
+                                {lookbackDays}-Day Models
+                              </h4>
+                              <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded-md text-sm">
+                                {typeModels.length} model{typeModels.length !== 1 ? 's' : ''}
+                              </span>
+                              {typeModels.some(m => m.isMainModel) && (
+                                <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-md text-xs font-medium">
+                                  Main Active
+                                </span>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+                              {typeModels.map((model) => (
+                                <ModelCard key={model.id} model={model} />
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </CardContent>

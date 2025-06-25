@@ -75,6 +75,32 @@ export class MemStorage implements IStorage {
     return this.models.delete(id);
   }
 
+  async getMainModelByLookbackDays(lookbackDays: number): Promise<Model | undefined> {
+    for (const model of this.models.values()) {
+      if (model.lookbackDays === lookbackDays && model.isMainModel && model.status === "ready") {
+        return model;
+      }
+    }
+    return undefined;
+  }
+
+  async setMainModel(id: number, lookbackDays: number): Promise<void> {
+    // First, unset any existing main model for this lookback period
+    for (const model of this.models.values()) {
+      if (model.lookbackDays === lookbackDays && model.isMainModel) {
+        const updated = { ...model, isMainModel: false, updatedAt: new Date() };
+        this.models.set(model.id, updated);
+      }
+    }
+    
+    // Set the new main model
+    const model = this.models.get(id);
+    if (model) {
+      const updated = { ...model, isMainModel: true, updatedAt: new Date() };
+      this.models.set(id, updated);
+    }
+  }
+
   async createPrediction(insertPrediction: InsertPrediction): Promise<Prediction> {
     const id = this.currentPredictionId++;
     const prediction: Prediction = {

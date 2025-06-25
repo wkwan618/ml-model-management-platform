@@ -15,6 +15,8 @@ interface UploadState {
   file: File | null;
   name: string;
   description: string;
+  lookbackDays: string;
+  replaceExisting: boolean;
   uploading: boolean;
   progress: number;
   error: string | null;
@@ -25,6 +27,8 @@ export default function UploadZone() {
     file: null,
     name: "",
     description: "",
+    lookbackDays: "20",
+    replaceExisting: false,
     uploading: false,
     progress: 0,
     error: null,
@@ -34,11 +38,13 @@ export default function UploadZone() {
   const queryClient = useQueryClient();
 
   const uploadMutation = useMutation({
-    mutationFn: async (data: { file: File; name: string; description: string }) => {
+    mutationFn: async (data: { file: File; name: string; description: string; lookbackDays: string; replaceExisting: boolean }) => {
       const formData = new FormData();
       formData.append("model", data.file);
       formData.append("name", data.name);
       formData.append("description", data.description);
+      formData.append("lookbackDays", data.lookbackDays);
+      formData.append("replaceExisting", data.replaceExisting.toString());
 
       // Start progress simulation
       const progressInterval = setInterval(() => {

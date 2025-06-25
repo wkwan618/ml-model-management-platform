@@ -80,19 +80,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "No model file provided" });
       }
 
-      const body = uploadModelSchema.parse(req.body);
+      const validation = uploadModelSchema.safeParse({
+        name: req.body.name,
+        description: req.body.description,
+        lookbackDays: req.body.lookbackDays,
+        replaceExisting: req.body.replaceExisting === 'true',
+      });
+
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: validation.error.errors.map(e => e.message).join(", ") 
+        });
+      }
+
+      const { name, description, lookbackDays, replaceExisting } = validation.data;
+
+      // Check if there's already a main model for this lookback period
+      const existingMainModel = await storage.getMainModelByLookbackDays(lookbackDays);
+      
+      if (existingMainModel && !replaceExisting) {
+        return res.status(409).json({ 
+          error: `A main model already exists for ${lookbackDays}-day lookback period. Set replaceExisting=true to replace it.`,
+          existingModel: {
+            id: existingMainModel.id,
+            name: existingMainModel.name,
+            status: existingMainModel.status
+          }
+        });
+      }
       
       // Get file stats
       const stats = await fs.stat(req.file.path);
       
       // Create model record
       const model = await storage.createModel({
-        name: body.name,
+        name,
         filename: req.file.originalname,
-        description: body.description || "",
+        description: description || "",
         status: "uploading",
         fileSize: stats.size,
         modelType: "cnn",
+        lookbackDays,
+        isMainModel: false,
         confidence: null,
         apiCalls: 0,
         errorMessage: null,
@@ -112,6 +141,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             inputSize: randomInputSize,
             confidence: 0.8 + Math.random() * 0.2, // Random confidence between 0.8-1.0
           });
+          
+          // Set as main model for this lookback period
+          await storage.setMainModel(model.id, lookbackDays);
         } catch (error) {
           await storage.updateModel(model.id, {
             status: "error",

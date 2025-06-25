@@ -118,10 +118,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get file stats
       const stats = await fs.stat(req.file.path);
       
-      // Create model record
+      // Create model record with actual hashed filename
       const model = await storage.createModel({
         name,
-        filename: req.file.originalname,
+        filename: req.file.filename, // Use the hashed filename, not originalname
         description: description || "",
         status: "uploading",
         fileSize: stats.size,

@@ -224,15 +224,15 @@ export default function ApiTester({ models }: ApiTesterProps) {
                         <h6 className="text-sm font-medium text-gray-700 mb-2">Generated Financial Chart:</h6>
                         <div className="border rounded-lg overflow-hidden bg-white p-2">
                           <img 
-                            src={`/charts/${testState.response.chart_path.split('/').pop()}`}
+                            src={`/charts/${testState.response.chart_path}`}
                             alt={`Financial chart for ${testState.response.ticker}`}
                             className="w-full h-auto rounded"
                             style={{ maxHeight: '500px', objectFit: 'contain' }}
                             onError={(e) => {
-                              console.error('Chart image failed to load:', e);
+                              console.error('Chart image failed to load:', `/charts/${testState.response.chart_path}`);
                               e.currentTarget.style.display = 'none';
                             }}
-                            onLoad={() => console.log('Chart image loaded successfully')}
+                            onLoad={() => console.log('Chart image loaded successfully:', `/charts/${testState.response.chart_path}`)}
                           />
                         </div>
                         <p className="text-xs text-gray-500 mt-1">

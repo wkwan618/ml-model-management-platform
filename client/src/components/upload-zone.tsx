@@ -40,43 +40,60 @@ export default function UploadZone() {
       formData.append("name", data.name);
       formData.append("description", data.description);
 
-      // Simulate upload progress
-      setUploadState(prev => ({ ...prev, progress: 10 }));
-      
-      const response = await fetch("/api/upload-model", {
-        method: "POST",
-        body: formData,
-      });
+      // Start progress simulation
+      const progressInterval = setInterval(() => {
+        setUploadState(prev => {
+          if (prev.progress < 90) {
+            return { ...prev, progress: prev.progress + 10 };
+          }
+          return prev;
+        });
+      }, 200);
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Upload failed");
+      try {
+        const response = await fetch("/api/upload-model", {
+          method: "POST",
+          body: formData,
+        });
+
+        clearInterval(progressInterval);
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || "Upload failed");
+        }
+
+        // Complete progress
+        setUploadState(prev => ({ ...prev, progress: 100 }));
+        
+        return response.json();
+      } catch (error) {
+        clearInterval(progressInterval);
+        throw error;
       }
-
-      // Simulate progress completion
-      setUploadState(prev => ({ ...prev, progress: 100 }));
-      
-      return response.json();
     },
     onSuccess: () => {
-      toast({
-        title: "Model uploaded successfully",
-        description: "Your model is being processed and will be available shortly.",
-      });
-      
-      // Reset form
-      setUploadState({
-        file: null,
-        name: "",
-        description: "",
-        uploading: false,
-        progress: 0,
-        error: null,
-      });
-      
-      // Invalidate and refetch models
-      queryClient.invalidateQueries({ queryKey: ["/api/models"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      // Small delay to show 100% progress before resetting
+      setTimeout(() => {
+        toast({
+          title: "Model uploaded successfully",
+          description: "Your model is being processed and will be available shortly.",
+        });
+        
+        // Reset form
+        setUploadState({
+          file: null,
+          name: "",
+          description: "",
+          uploading: false,
+          progress: 0,
+          error: null,
+        });
+        
+        // Invalidate and refetch models
+        queryClient.invalidateQueries({ queryKey: ["/api/models"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      }, 500);
     },
     onError: (error: Error) => {
       setUploadState(prev => ({ ...prev, uploading: false, progress: 0, error: error.message }));

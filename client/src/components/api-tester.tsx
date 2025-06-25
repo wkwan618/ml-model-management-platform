@@ -219,14 +219,12 @@ export default function ApiTester({ models }: ApiTesterProps) {
                     </div>
                     
                     {/* Raw Response Debug */}
-                    <details className="mt-4">
-                      <summary className="text-sm text-gray-600 cursor-pointer hover:text-gray-800">
-                        View Raw Response
-                      </summary>
-                      <pre className="mt-2 p-3 bg-gray-100 rounded text-xs overflow-auto max-h-40">
+                    <div className="mt-4 p-3 bg-gray-100 rounded">
+                      <h6 className="text-sm font-medium text-gray-700 mb-2">Raw API Response:</h6>
+                      <pre className="text-xs overflow-auto max-h-40 text-gray-800">
                         {JSON.stringify(testState.response, null, 2)}
                       </pre>
-                    </details>
+                    </div>
                   </div>
                 </div>
               </div>

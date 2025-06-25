@@ -24,7 +24,6 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import type { Model } from "@shared/schema";
@@ -208,20 +207,14 @@ export default function ModelCard({ model }: ModelCardProps) {
 
           <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
             <AlertDialogTrigger asChild>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button 
-                    variant="outline"
-                    size="sm"
-                    className="hover:bg-red-50 hover:border-red-300"
-                  >
-                    <Trash2 className="w-4 h-4 text-error" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Delete model</p>
-                </TooltipContent>
-              </Tooltip>
+              <Button 
+                variant="outline"
+                size="sm"
+                className="hover:bg-red-50 hover:border-red-300"
+                title="Delete model"
+              >
+                <Trash2 className="w-4 h-4 text-error" />
+              </Button>
             </AlertDialogTrigger>
             <AlertDialogContent className="sm:max-w-[425px]">
               <AlertDialogHeader>

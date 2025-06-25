@@ -117,7 +117,8 @@ def createOneChart(
             )
             save_memory_after = get_memory_usage()
             
-            return f"{folderPath}/{fileName}.png"
+            # Return the chart path
+            chart_path = f"{folderPath}/{fileName}.png"
         
         finally:
             # Track cleanup memory
@@ -169,10 +170,18 @@ def createOneChart(
                 print(f"[Memory] Could not take memory snapshot: {str(e)}")
             finally:
                 tracemalloc.stop()
+                
+        # Return the chart path if successful
+        if 'chart_path' in locals():
+            return chart_path
+        else:
+            return None
+            
     except Exception as e:
         print(f"[Memory] Error in memory tracking: {str(e)}")
         if tracemalloc.is_tracing():
             tracemalloc.stop()
+        return None
 
 def main():
     if len(sys.argv) != 5:
@@ -224,6 +233,8 @@ def main():
             fileName=chart_filename,
             forceClean=True
         )
+        
+        print(f"Chart generation completed. Path: {chart_path}")
         
         if chart_path and os.path.exists(chart_path):
             # Simulate ML prediction based on chart

@@ -234,7 +234,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         // Call integrated chart generation + ML prediction script
         const modelPath = `uploads/${mainModel.filename}`;
-        console.log(`[DEBUG] Using model path: ${modelPath} for model:`, mainModel.name);
         const result = await new Promise<any>((resolve, reject) => {
           const python = spawn('python3', [
             'server/ml/predict_api.py',

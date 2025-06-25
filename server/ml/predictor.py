@@ -21,16 +21,15 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
         
         # Resize based on lookback days (matching user's model expectations)
         if lookback_days == 5:
-            # Model expects input shape compatible with 15360 flattened features
-            # After conv layers: 64x60 -> 32x60 -> 16x60, flattened = 15360
-            target_size = (60, 64)
+            # Model expects 15360 features: 128 channels * 2 height * 60 width = 15360
+            # Working backwards: input needs to be 8x60 to get 2x60 after two MaxPool2d((2,1))
+            target_size = (60, 8)  # (width, height)
         elif lookback_days == 20:
-            # Model20d expects input shape compatible with 46080 flattened features  
-            # After conv layers: 64x60 -> final shape that flattens to 46080
+            # Model20d expects different input dimensions - calculate separately
             target_size = (60, 64)
         else:
             # Default size
-            target_size = (60, 64)
+            target_size = (60, 8)
         
         image = image.resize(target_size, Image.Resampling.LANCZOS)
         

@@ -15,9 +15,8 @@ interface ApiTesterProps {
 }
 
 interface TestState {
-  selectedModelId: string;
+  lookbackDays: string;
   image: File | null;
-  lookbackPeriod: string;
   testing: boolean;
   response: any;
   error: string | null;
@@ -25,9 +24,8 @@ interface TestState {
 
 export default function ApiTester({ models }: ApiTesterProps) {
   const [testState, setTestState] = useState<TestState>({
-    selectedModelId: "",
+    lookbackDays: "20",
     image: null,
-    lookbackPeriod: "20",
     testing: false,
     response: null,
     error: null,

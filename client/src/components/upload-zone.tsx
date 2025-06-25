@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -91,6 +92,8 @@ export default function UploadZone() {
           file: null,
           name: "",
           description: "",
+          lookbackDays: "20",
+          replaceExisting: false,
           uploading: false,
           progress: 0,
           error: null,
@@ -154,6 +157,8 @@ export default function UploadZone() {
       file: uploadState.file,
       name: uploadState.name,
       description: uploadState.description,
+      lookbackDays: uploadState.lookbackDays,
+      replaceExisting: uploadState.replaceExisting,
     });
   };
 
@@ -193,7 +198,15 @@ export default function UploadZone() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setUploadState(prev => ({ ...prev, file: null, name: "", description: "", error: null }))}
+                onClick={() => setUploadState(prev => ({ 
+                  ...prev, 
+                  file: null, 
+                  name: "", 
+                  description: "", 
+                  lookbackDays: "20",
+                  replaceExisting: false,
+                  error: null 
+                }))}
               >
                 Remove
               </Button>
@@ -221,6 +234,40 @@ export default function UploadZone() {
                   placeholder="Describe your model's purpose and capabilities"
                   disabled={uploadState.uploading}
                 />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="lookbackDays" className="text-sm font-medium">
+                  Model Type (Lookback Days) *
+                </Label>
+                <Select 
+                  value={uploadState.lookbackDays} 
+                  onValueChange={(value) => setUploadState(prev => ({ ...prev, lookbackDays: value }))}
+                  disabled={uploadState.uploading}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select lookback period" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="5">5-Day Model</SelectItem>
+                    <SelectItem value="20">20-Day Model</SelectItem>
+                    <SelectItem value="60">60-Day Model</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="replaceExisting"
+                  checked={uploadState.replaceExisting}
+                  onChange={(e) => setUploadState(prev => ({ ...prev, replaceExisting: e.target.checked }))}
+                  className="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500"
+                  disabled={uploadState.uploading}
+                />
+                <Label htmlFor="replaceExisting" className="text-sm">
+                  Replace existing main model for this type
+                </Label>
               </div>
             </div>
 

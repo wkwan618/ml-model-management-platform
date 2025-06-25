@@ -71,6 +71,11 @@ export default function ModelCard({ model }: ModelCardProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const getLookbackDaysLabel = (days?: number) => {
+    if (!days) return "Unknown";
+    return `${days}-Day Model`;
+  };
+
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       await apiRequest("DELETE", `/api/models/${id}`);

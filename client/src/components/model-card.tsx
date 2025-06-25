@@ -1,0 +1,240 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { 
+  TrendingUp, 
+  Eye, 
+  Trash2, 
+  Play, 
+  Clock, 
+  AlertTriangle,
+  RotateCcw 
+} from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { 
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import type { Model } from "@shared/schema";
+
+interface ModelCardProps {
+  model: Model;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes === 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+}
+
+function getStatusIcon(status: string) {
+  switch (status) {
+    case "ready":
+      return <TrendingUp className="text-success text-lg" />;
+    case "loading":
+      return <Clock className="text-warning text-lg animate-spin" />;
+    case "error":
+      return <AlertTriangle className="text-error text-lg" />;
+    default:
+      return <Clock className="text-gray-400 text-lg" />;
+  }
+}
+
+function getStatusBadge(status: string) {
+  switch (status) {
+    case "ready":
+      return <Badge className="bg-success text-white">Ready</Badge>;
+    case "loading":
+      return <Badge className="bg-warning text-white">Loading</Badge>;
+    case "error":
+      return <Badge className="bg-error text-white">Error</Badge>;
+    default:
+      return <Badge variant="secondary">{status}</Badge>;
+  }
+}
+
+export default function ModelCard({ model }: ModelCardProps) {
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/models/${id}`);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Model deleted",
+        description: "The model has been successfully deleted.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/models"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Delete failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDelete = () => {
+    deleteMutation.mutate(model.id);
+    setShowDeleteDialog(false);
+  };
+
+  const handleTest = () => {
+    // This would typically open a testing modal or navigate to the API testing page
+    toast({
+      title: "Testing feature",
+      description: "Model testing interface would open here.",
+    });
+  };
+
+  const handleView = () => {
+    // This would typically show model details in a modal or separate page
+    toast({
+      title: "Model details",
+      description: "Model details view would open here.",
+    });
+  };
+
+  const isReady = model.status === "ready";
+  const isLoading = model.status === "loading";
+  const isError = model.status === "error";
+
+  return (
+    <Card className="hover:shadow-md transition-shadow">
+      <CardContent className="p-6">
+        <div className="flex items-start justify-between mb-4">
+          <div className="flex items-center space-x-3">
+            <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+              isReady ? "bg-green-100" : 
+              isLoading ? "bg-orange-100" : 
+              isError ? "bg-red-100" : "bg-gray-100"
+            }`}>
+              {getStatusIcon(model.status)}
+            </div>
+            <div className="flex-1 min-w-0">
+              <h4 className="font-semibold text-gray-900 truncate">{model.name}</h4>
+              <p className="text-sm text-gray-500 truncate">{model.description || "No description"}</p>
+            </div>
+          </div>
+          {getStatusBadge(model.status)}
+        </div>
+        
+        <div className="space-y-2 mb-4">
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-500">Input Size:</span>
+            <span className="text-gray-900">{model.inputSize || "Unknown"}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-500">Model Size:</span>
+            <span className="text-gray-900">{formatFileSize(model.fileSize || 0)}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-500">Created:</span>
+            <span className="text-gray-900">{format(new Date(model.createdAt), "MMM d, yyyy")}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-500">API Calls:</span>
+            <span className="text-gray-900">{model.apiCalls || 0}</span>
+          </div>
+          {isError && model.errorMessage && (
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">Error:</span>
+              <span className="text-error text-xs truncate">{model.errorMessage}</span>
+            </div>
+          )}
+        </div>
+        
+        <div className="flex space-x-2">
+          {isReady && (
+            <Button 
+              onClick={handleTest}
+              className="flex-1 bg-primary text-white hover:bg-blue-700"
+              size="sm"
+            >
+              <Play className="w-4 h-4 mr-1" />
+              Test
+            </Button>
+          )}
+          
+          {isLoading && (
+            <Button 
+              disabled
+              className="flex-1 bg-gray-300 text-gray-500 cursor-not-allowed"
+              size="sm"
+            >
+              <Clock className="w-4 h-4 mr-1" />
+              Loading...
+            </Button>
+          )}
+          
+          {isError && (
+            <Button 
+              onClick={handleTest}
+              variant="outline"
+              className="flex-1"
+              size="sm"
+            >
+              <RotateCcw className="w-4 h-4 mr-1" />
+              Retry
+            </Button>
+          )}
+
+          <Button 
+            onClick={handleView}
+            variant="outline"
+            size="sm"
+          >
+            <Eye className="w-4 h-4" />
+          </Button>
+
+          <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+            <AlertDialogTrigger asChild>
+              <Button 
+                variant="outline"
+                size="sm"
+              >
+                <Trash2 className="w-4 h-4 text-error" />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Model</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Are you sure you want to delete "{model.name}"? This action cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction 
+                  onClick={handleDelete}
+                  className="bg-error hover:bg-red-600"
+                  disabled={deleteMutation.isPending}
+                >
+                  {deleteMutation.isPending ? "Deleting..." : "Delete"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

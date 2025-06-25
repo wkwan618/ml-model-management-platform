@@ -1,0 +1,105 @@
+# Machine Learning Model Management Platform
+
+## Overview
+
+This is a full-stack web application for hosting and serving PyTorch machine learning models, specifically designed for financial chart analysis. The platform provides a drag-and-drop interface for model uploads, real-time API testing, and comprehensive model management capabilities.
+
+## System Architecture
+
+The application follows a modern full-stack architecture with clear separation between frontend, backend, and machine learning components:
+
+- **Frontend**: React with TypeScript, using Vite for build tooling and shadcn/ui for components
+- **Backend**: Express.js server with TypeScript
+- **Database**: PostgreSQL with Drizzle ORM for data persistence
+- **ML Infrastructure**: Python-based PyTorch model management and inference pipeline
+- **Deployment**: Configured for Replit with autoscale deployment target
+
+## Key Components
+
+### Frontend Architecture
+- **Component Library**: shadcn/ui with Radix UI primitives for accessibility and consistency
+- **State Management**: TanStack Query for server state management and caching
+- **Routing**: Wouter for lightweight client-side routing
+- **Styling**: Tailwind CSS with CSS variables for theming
+- **File Uploads**: React Dropzone for drag-and-drop functionality
+
+### Backend Architecture
+- **Web Framework**: Express.js with TypeScript for type safety
+- **File Handling**: Multer middleware for multipart form uploads
+- **Storage Interface**: Abstracted storage layer with in-memory implementation and database persistence
+- **API Design**: RESTful endpoints with proper error handling and logging
+
+### Database Schema
+- **Models Table**: Stores model metadata including name, status, file information, and performance metrics
+- **Predictions Table**: Tracks prediction history with confidence scores and processing times
+- **Migration System**: Drizzle Kit for schema management and database migrations
+
+### ML Pipeline
+- **Model Manager**: Thread-safe PyTorch model loading and caching system
+- **Image Processor**: Financial chart preprocessing pipeline with support for multiple input sizes
+- **Inference Engine**: Real-time prediction serving with proper error handling
+
+## Data Flow
+
+1. **Model Upload**: Users drag and drop .pth files through the React frontend
+2. **File Processing**: Backend validates files and stores them in the uploads directory
+3. **Model Registration**: Python ML pipeline loads and validates the model, extracting metadata
+4. **Database Persistence**: Model information is stored in PostgreSQL with status tracking
+5. **API Serving**: Models become available through REST endpoints for prediction requests
+6. **Image Prediction**: Financial chart images are processed and fed to the appropriate model
+7. **Response Delivery**: Predictions with confidence scores are returned to clients
+
+## External Dependencies
+
+### Core Dependencies
+- **Database**: PostgreSQL (configured in Replit environment)
+- **ML Framework**: PyTorch for model loading and inference
+- **Image Processing**: PIL/Pillow for financial chart preprocessing
+- **File Storage**: Local filesystem with configurable upload directories
+
+### Development Tools
+- **Build System**: Vite for frontend bundling with HMR support
+- **Type Checking**: TypeScript with strict configuration
+- **Code Quality**: ESBuild for production builds
+- **Environment**: Node.js 20 runtime
+
+### UI/UX Libraries
+- **Component System**: Comprehensive shadcn/ui component library
+- **Icons**: Lucide React for consistent iconography
+- **Styling**: Tailwind CSS with custom design tokens
+- **Accessibility**: Radix UI primitives ensure WCAG compliance
+
+## Deployment Strategy
+
+The application is configured for Replit's autoscale deployment with the following setup:
+
+### Development Environment
+- **Runtime**: Node.js 20 with PostgreSQL 16 module
+- **Port Configuration**: Internal port 5000 mapped to external port 80
+- **Hot Reload**: Vite development server with middleware integration
+- **File Watching**: Automatic restart on server file changes
+
+### Production Build
+- **Frontend**: Vite builds optimized static assets to dist/public
+- **Backend**: ESBuild bundles server code with external package resolution
+- **Database**: Drizzle migrations run automatically on deployment
+- **Static Serving**: Express serves built frontend assets in production
+
+### Environment Configuration
+- **Database URL**: Configured through environment variables
+- **File Uploads**: Local storage with configurable directories
+- **Logging**: Request/response logging with performance metrics
+- **Error Handling**: Comprehensive error boundaries and API error responses
+
+## Changelog
+
+```
+Changelog:
+- June 25, 2025. Initial setup
+```
+
+## User Preferences
+
+```
+Preferred communication style: Simple, everyday language.
+```

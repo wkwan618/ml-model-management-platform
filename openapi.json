@@ -1,0 +1,731 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Financial ML Prediction Platform API",
+    "description": "A platform for hosting and serving PyTorch machine learning models for financial chart analysis.\nSupports exactly three model types (5-day, 20-day, and 60-day) with automatic routing based on lookback periods.\nUses authentic market data and real ML model inference with no mock data.\n",
+    "version": "1.0.0",
+    "contact": {
+      "name": "ML Prediction Platform"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000",
+      "description": "Development server"
+    },
+    {
+      "url": "https://{project}.replit.app",
+      "description": "Production server",
+      "variables": {
+        "project": {
+          "default": "your-replit-project"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health check endpoint",
+        "description": "Returns the health status of the API",
+        "operationId": "getHealth",
+        "tags": ["System"],
+        "responses": {
+          "200": {
+            "description": "Service is healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "example": "healthy"
+                    },
+                    "timestamp": {
+                      "type": "string",
+                      "format": "date-time",
+                      "example": "2025-06-25T08:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stats": {
+      "get": {
+        "summary": "Get platform statistics",
+        "description": "Returns statistics about models and API usage",
+        "operationId": "getStats",
+        "tags": ["Analytics"],
+        "responses": {
+          "200": {
+            "description": "Platform statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stats": {
+                      "$ref": "#/components/schemas/PlatformStats"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/models": {
+      "get": {
+        "summary": "List all models",
+        "description": "Returns a list of all uploaded ML models",
+        "operationId": "getModels",
+        "tags": ["Models"],
+        "responses": {
+          "200": {
+            "description": "List of models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Model"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/models/{id}": {
+      "get": {
+        "summary": "Get specific model",
+        "description": "Returns details for a specific model by ID",
+        "operationId": "getModel",
+        "tags": ["Models"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Model ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Model details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "$ref": "#/components/schemas/Model"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete model",
+        "description": "Deletes a specific model by ID",
+        "operationId": "deleteModel",
+        "tags": ["Models"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Model ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Model deleted successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/upload-model": {
+      "post": {
+        "summary": "Upload new ML model",
+        "description": "Uploads a PyTorch .pth model file for financial predictions.\nAutomatically sets as main model for the specified lookback period.\n",
+        "operationId": "uploadModel",
+        "tags": ["Models"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["model", "name", "lookbackDays"],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PyTorch model file (.pth format)"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Display name for the model",
+                    "example": "cnn20250618_5_5_mix-prod"
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Optional description of the model",
+                    "example": "5-day CNN model for financial predictions"
+                  },
+                  "lookbackDays": {
+                    "type": "integer",
+                    "enum": [5, 20, 60],
+                    "description": "Lookback period in days (5, 20, or 60)",
+                    "example": 5
+                  },
+                  "replaceExisting": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether to replace existing main model for this lookback period"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Model uploaded successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "model": {
+                      "$ref": "#/components/schemas/Model"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "description": "Model already exists for this lookback period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "A main model already exists for 5-day lookback period"
+                    },
+                    "existingModel": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/predict": {
+      "post": {
+        "summary": "Make financial prediction",
+        "description": "Generates financial chart using authentic market data and makes ML prediction.\nUses the main model for the specified lookback period.\n",
+        "operationId": "makePrediction",
+        "tags": ["Predictions"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Prediction completed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "description": "No main model found for lookback period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "No main model found for 5-day predictions"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "ML prediction not available but chart generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "example": "No trained model available for this lookback period"
+                    },
+                    "chart_generated": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "chart_path": {
+                      "type": "string",
+                      "example": "SPY_2025-06-11_5day.png"
+                    },
+                    "model_required": {
+                      "type": "string",
+                      "example": "Upload a .pth model file for 5-day predictions"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/charts/{filename}": {
+      "get": {
+        "summary": "Serve chart images",
+        "description": "Serves generated financial chart images",
+        "operationId": "getChart",
+        "tags": ["Charts"],
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Chart filename",
+            "example": "SPY_2025-06-11_5day.png"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chart image",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PlatformStats": {
+        "type": "object",
+        "properties": {
+          "totalModels": {
+            "type": "integer",
+            "description": "Total number of uploaded models",
+            "example": 3
+          },
+          "activeModels": {
+            "type": "integer",
+            "description": "Number of active/ready models",
+            "example": 2
+          },
+          "apiCalls": {
+            "type": "integer",
+            "description": "Total number of API prediction calls",
+            "example": 157
+          },
+          "storageUsed": {
+            "type": "integer",
+            "description": "Storage used in bytes",
+            "example": 15728640
+          }
+        }
+      },
+      "Model": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Unique model identifier",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name of the model",
+            "example": "cnn20250618_5_5_mix-prod"
+          },
+          "filename": {
+            "type": "string",
+            "description": "Internal filename (hashed)",
+            "example": "48eedbfc4decd8d9c4808259d3a598ee"
+          },
+          "description": {
+            "type": "string",
+            "description": "Model description",
+            "example": "5-day CNN model for financial predictions"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["uploading", "ready", "error"],
+            "description": "Current status of the model",
+            "example": "ready"
+          },
+          "fileSize": {
+            "type": "integer",
+            "description": "File size in bytes",
+            "example": 1881959
+          },
+          "modelType": {
+            "type": "string",
+            "enum": ["cnn"],
+            "description": "Type of ML model",
+            "example": "cnn"
+          },
+          "lookbackDays": {
+            "type": "integer",
+            "enum": [5, 20, 60],
+            "description": "Lookback period in days",
+            "example": 5
+          },
+          "isMainModel": {
+            "type": "boolean",
+            "description": "Whether this is the main model for its lookback period",
+            "example": true
+          },
+          "confidence": {
+            "type": "number",
+            "format": "float",
+            "nullable": true,
+            "description": "Model confidence score",
+            "example": 0.8788749469243777
+          },
+          "apiCalls": {
+            "type": "integer",
+            "description": "Number of API calls made using this model",
+            "example": 42
+          },
+          "errorMessage": {
+            "type": "string",
+            "nullable": true,
+            "description": "Error message if model failed to load"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Whether the model is active",
+            "example": true
+          },
+          "inputSize": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expected input tensor size",
+            "example": "8x60"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the model was uploaded",
+            "example": "2025-06-25T08:35:34.850Z"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the model was last updated",
+            "example": "2025-06-25T08:35:36.914Z"
+          }
+        }
+      },
+      "PredictionRequest": {
+        "type": "object",
+        "required": ["ticker", "asOfDate", "lookbackDays"],
+        "properties": {
+          "ticker": {
+            "type": "string",
+            "description": "Stock ticker symbol",
+            "example": "SPY",
+            "pattern": "^[A-Z]{1,5}$"
+          },
+          "asOfDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Date for prediction (YYYY-MM-DD)",
+            "example": "2025-06-11"
+          },
+          "lookbackDays": {
+            "type": "string",
+            "enum": ["5", "20", "60"],
+            "description": "Lookback period as string",
+            "example": "5"
+          }
+        }
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Whether the prediction was successful",
+            "example": true
+          },
+          "prediction": {
+            "type": "string",
+            "enum": ["Up", "Down"],
+            "description": "Predicted direction",
+            "example": "Down"
+          },
+          "confidence": {
+            "type": "number",
+            "format": "float",
+            "description": "Prediction confidence (0-1)",
+            "example": 0.7373849749565125
+          },
+          "up_probability": {
+            "type": "number",
+            "format": "float",
+            "description": "Probability of upward movement",
+            "example": 0.26261505484580994
+          },
+          "down_probability": {
+            "type": "number",
+            "format": "float",
+            "description": "Probability of downward movement",
+            "example": 0.7373849749565125
+          },
+          "model_id": {
+            "type": "integer",
+            "description": "ID of the model used for prediction",
+            "example": 1
+          },
+          "model_name": {
+            "type": "string",
+            "description": "Name of the model used",
+            "example": "cnn20250618_5_5_mix-prod"
+          },
+          "processing_time": {
+            "type": "number",
+            "format": "float",
+            "description": "Processing time in seconds",
+            "example": 3.765
+          },
+          "lookback_days": {
+            "type": "integer",
+            "description": "Lookback period used",
+            "example": 5
+          },
+          "ticker": {
+            "type": "string",
+            "description": "Stock ticker",
+            "example": "SPY"
+          },
+          "as_of_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Date of prediction",
+            "example": "2025-06-11"
+          },
+          "prediction_id": {
+            "type": "integer",
+            "description": "Unique prediction record ID",
+            "example": 1
+          },
+          "chart_path": {
+            "type": "string",
+            "description": "Path to generated chart image",
+            "example": "SPY_2025-06-11_5day.png"
+          },
+          "is_high_confidence": {
+            "type": "boolean",
+            "description": "Whether prediction meets high confidence threshold (>58%)",
+            "example": true
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error message",
+            "example": "Invalid request data"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Additional error details"
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Bad request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Invalid request data"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Model not found"
+            }
+          }
+        }
+      },
+      "InternalServerError": {
+        "description": "Internal server error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Internal server error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {}
+  },
+  "tags": [
+    {
+      "name": "System",
+      "description": "System health and status endpoints"
+    },
+    {
+      "name": "Analytics",
+      "description": "Platform statistics and metrics"
+    },
+    {
+      "name": "Models",
+      "description": "ML model management"
+    },
+    {
+      "name": "Predictions",
+      "description": "Financial prediction operations"
+    },
+    {
+      "name": "Charts",
+      "description": "Financial chart serving"
+    }
+  ],
+  "x-readme": {
+    "samples-languages": ["curl", "javascript", "python"]
+  }
+}

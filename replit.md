@@ -110,6 +110,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ June 25, 2025: WORKING ML PREDICTIONS - Integrated user's Model() and Model20d() architectures
 ✓ June 25, 2025: Fixed tensor dimensions (8x60 input) for correct model inference
 ✓ June 25, 2025: Real PyTorch predictions working with authentic market data
+✓ June 25, 2025: Added base64 chart image support - charts now embedded directly in API responses
 ```
 
 ## User Preferences

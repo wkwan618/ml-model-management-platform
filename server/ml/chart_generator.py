@@ -15,6 +15,12 @@ import yfinance as yf
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 
+try:
+    from .predictor import predict_with_model
+    ML_AVAILABLE = True
+except ImportError:
+    ML_AVAILABLE = False
+
 def get_memory_usage():
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024  # Convert to MB

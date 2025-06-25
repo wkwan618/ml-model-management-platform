@@ -227,22 +227,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`Generating chart for ${ticker} from ${startDateStr} to ${endDateStr} (${lookbackDaysNum} days)`);
 
-      // Generate chart using Python script
+      // Generate chart and attempt ML prediction using integrated API
       const startTime = Date.now();
-      let chartPath = null;
-      let prediction = "up";
-      let confidence = 0.75;
       let processingTime = 0;
       
       try {
-        // Call Python chart generation script
-        const chartResult = await new Promise<string>((resolve, reject) => {
+        // Call integrated chart generation + ML prediction script
+        const modelPath = `uploads/${mainModel.filename}`;
+        const result = await new Promise<any>((resolve, reject) => {
           const python = spawn('python3', [
-            'server/ml/chart_generator.py',
+            'server/ml/predict_api.py',
             ticker,
-            startDateStr,
-            endDateStr,
-            lookbackDaysNum.toString()
+            asOfDate,
+            lookbackDaysNum.toString(),
+            modelPath
           ], {
             cwd: process.cwd()
           });
@@ -260,9 +258,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           python.on('close', (code) => {
             if (code === 0) {
-              resolve(output.trim());
+              try {
+                const result = JSON.parse(output.trim());
+                resolve(result);
+              } catch (e) {
+                reject(new Error(`Failed to parse Python output: ${e}`));
+              }
             } else {
-              reject(new Error(`Chart generation failed with code ${code}: ${errorOutput}`));
+              reject(new Error(`Prediction API failed with code ${code}: ${errorOutput}`));
             }
           });
 
@@ -272,44 +275,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
 
         processingTime = (Date.now() - startTime) / 1000;
-        console.log("Chart generation result:", chartResult);
+        console.log("Prediction API result:", result);
 
-        // Parse chart generation result
-        try {
-          // Extract JSON from the output (in case there are debug prints)
-          const lines = chartResult.split('\n');
-          const jsonLine = lines.find(line => line.trim().startsWith('{'));
-          
-          if (!jsonLine) {
-            throw new Error("No JSON found in chart generation output");
-          }
-          
-          const result = JSON.parse(jsonLine);
-          if (result.success) {
-            // Make chart path relative to serve from /charts route
-            chartPath = result.chart_path.replace('temp_charts/', '');
-            console.log("Chart generated successfully:", chartPath);
-            
-            // Chart generated successfully, now we need to run ML model prediction
-            // For now, without actual ML model integration, we cannot make predictions
-            return res.status(501).json({ 
-              error: "ML model prediction not yet integrated. Chart generated successfully but prediction requires actual ML model processing.",
-              chart_path: chartPath
-            });
-          } else {
-            console.warn("Chart generation failed:", result.error);
-            throw new Error(`Chart generation failed: ${result.error}`);
-          }
-        } catch (parseError) {
-          console.error("Could not parse chart generation result:", parseError);
-          console.error("Raw output:", chartResult);
-          throw new Error("Chart generation and parsing failed");
+        if (!result.success) {
+          return res.status(400).json({ error: result.error });
         }
-      } catch (chartError) {
-        console.error("Chart generation error:", chartError);
+
+        // Check if we have actual ML prediction results
+        if (result.prediction && !result.prediction.error) {
+          // Successful ML prediction
+          await storage.incrementApiCalls(mainModel.id);
+          
+          // Create prediction record with real ML results
+          const predictionRecord = await storage.createPrediction({
+            modelId: mainModel.id,
+            ticker,
+            asOfDate,
+            prediction: result.prediction.prediction,
+            confidence: result.prediction.confidence,
+            upProbability: result.prediction.up_probability,
+            downProbability: result.prediction.down_probability
+          });
+
+          return res.json({
+            success: true,
+            prediction: result.prediction.prediction,
+            confidence: result.prediction.confidence,
+            up_probability: result.prediction.up_probability,
+            down_probability: result.prediction.down_probability,
+            model_id: mainModel.id,
+            model_name: mainModel.name,
+            processing_time: processingTime,
+            lookback_days: lookbackDaysNum,
+            ticker: ticker,
+            as_of_date: asOfDate,
+            prediction_id: predictionRecord.id,
+            chart_path: result.chart_path,
+            is_high_confidence: result.prediction.is_high_confidence
+          });
+        } else {
+          // Chart generated but ML prediction failed/unavailable
+          return res.status(501).json({
+            error: result.prediction?.error || "ML prediction not available",
+            chart_generated: true,
+            chart_path: result.chart_path,
+            model_required: result.prediction?.model_required
+          });
+        }
+
+      } catch (error: any) {
+        console.error("Prediction error:", error);
         processingTime = (Date.now() - startTime) / 1000;
         return res.status(500).json({ 
-          error: `Chart generation failed: ${chartError.message}. Cannot make prediction without proper chart.` 
+          error: `Prediction failed: ${error.message}` 
         });
       }
 

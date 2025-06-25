@@ -11,6 +11,8 @@ export const models = pgTable("models", {
   inputSize: text("input_size"), // e.g., "64x60"
   fileSize: integer("file_size"), // in bytes
   modelType: text("model_type").default("cnn"),
+  lookbackDays: integer("lookback_days").notNull(), // 5, 20, or 60
+  isMainModel: boolean("is_main_model").default(false), // Only one main model per lookbackDays
   confidence: real("confidence"),
   apiCalls: integer("api_calls").default(0),
   errorMessage: text("error_message"),
@@ -50,11 +52,16 @@ export type Prediction = typeof predictions.$inferSelect;
 export const uploadModelSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
+  lookbackDays: z.enum(["5", "20", "60"], {
+    errorMap: () => ({ message: "Lookback days must be 5, 20, or 60" })
+  }).transform(val => parseInt(val)),
+  replaceExisting: z.boolean().optional().default(false),
 });
 
 export const predictSchema = z.object({
-  modelId: z.number(),
-  lookbackPeriod: z.number().optional().default(20),
+  lookbackDays: z.enum(["5", "20", "60"], {
+    errorMap: () => ({ message: "Lookback days must be 5, 20, or 60" })
+  }).transform(val => parseInt(val)),
 });
 
 export type UploadModel = z.infer<typeof uploadModelSchema>;

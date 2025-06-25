@@ -211,7 +211,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get model statistics
+  // Get model statistics with breakdown by lookback days
   app.get("/api/stats", async (req, res) => {
     try {
       const models = await storage.getAllModels();
@@ -221,6 +221,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         activeModels: models.filter(m => m.status === "ready").length,
         apiCalls: models.reduce((sum, m) => sum + (m.apiCalls || 0), 0),
         storageUsed: models.reduce((sum, m) => sum + (m.fileSize || 0), 0),
+        modelsByType: {
+          "5-day": models.filter(m => m.lookbackDays === 5),
+          "20-day": models.filter(m => m.lookbackDays === 20), 
+          "60-day": models.filter(m => m.lookbackDays === 60),
+        },
+        mainModels: {
+          "5-day": models.find(m => m.lookbackDays === 5 && m.isMainModel),
+          "20-day": models.find(m => m.lookbackDays === 20 && m.isMainModel),
+          "60-day": models.find(m => m.lookbackDays === 60 && m.isMainModel),
+        }
       };
 
       res.json({ stats });

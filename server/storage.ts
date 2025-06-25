@@ -5,8 +5,10 @@ export interface IStorage {
   createModel(model: InsertModel): Promise<Model>;
   getModel(id: number): Promise<Model | undefined>;
   getAllModels(): Promise<Model[]>;
+  getMainModelByLookbackDays(lookbackDays: number): Promise<Model | undefined>;
   updateModel(id: number, updates: Partial<InsertModel>): Promise<Model | undefined>;
   deleteModel(id: number): Promise<boolean>;
+  setMainModel(id: number, lookbackDays: number): Promise<void>;
   
   // Prediction management
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;

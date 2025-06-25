@@ -114,7 +114,9 @@ The application is configured for Replit's autoscale deployment with the followi
 
 ```
 Preferred communication style: Simple, everyday language.
-Data integrity: No fallback, hardcoded, or mock data - only authentic data sources.
+Data integrity: ABSOLUTELY NO fallback, hardcoded, or mock data - only authentic sources.
 Chart generation: Use exact user implementation with real market data only.
 Predictions: Only from actual ML models processing real charts - no simulated values.
+System behavior: If something doesn't work, it fails properly - no safety nets or fallbacks.
+Implementation: Fix issues properly rather than working around them with mock data.
 ```

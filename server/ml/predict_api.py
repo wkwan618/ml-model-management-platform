@@ -17,7 +17,10 @@ import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 
 # Import chart generation function
-from .chart_generator import createOneChart
+import sys
+import os
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from chart_generator import createOneChart
 
 def get_memory_usage():
     process = psutil.Process(os.getpid())
@@ -86,7 +89,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         if model_file_path and os.path.exists(model_file_path):
             try:
                 # Import ML prediction functionality
-                from .predictor import predict_with_model
+                from predictor import predict_with_model
                 prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
             except ImportError:
                 # PyTorch not available

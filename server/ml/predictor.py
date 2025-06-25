@@ -5,7 +5,10 @@ import torch
 import numpy as np
 from PIL import Image
 import os
-from .models import Model, Model20d
+import sys
+import os
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from models import Model, Model20d
 
 def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
     """

@@ -331,30 +331,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Increment API call counter
-      await storage.incrementApiCalls(mainModel.id);
 
-      // Create prediction record
-      const predictionRecord = await storage.createPrediction({
-        modelId: mainModel.id,
-        inputData: `Ticker: ${ticker}, AsOf: ${asOfDate}, Lookback: ${lookbackDays}`,
-        prediction: prediction,
-        confidence: confidence,
-        processingTime: processingTime,
-      });
-
-      res.json({
-        prediction: prediction,
-        confidence: confidence,
-        model_id: mainModel.id,
-        model_name: mainModel.name,
-        processing_time: processingTime,
-        lookback_days: lookbackDaysNum,
-        ticker: ticker,
-        as_of_date: asOfDate,
-        prediction_id: predictionRecord.id,
-        chart_path: chartPath,
-      });
 
     } catch (error) {
       console.error("Prediction error:", error);

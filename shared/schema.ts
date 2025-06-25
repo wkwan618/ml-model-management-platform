@@ -41,6 +41,7 @@ export const insertModelSchema = createInsertSchema(models).omit({
 export const insertPredictionSchema = createInsertSchema(predictions).omit({
   id: true,
   createdAt: true,
+  processingTime: true,
 });
 
 export type InsertModel = z.infer<typeof insertModelSchema>;

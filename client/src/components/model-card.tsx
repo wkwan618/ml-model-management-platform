@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import type { Model } from "@shared/schema";
@@ -207,28 +208,48 @@ export default function ModelCard({ model }: ModelCardProps) {
 
           <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
             <AlertDialogTrigger asChild>
-              <Button 
-                variant="outline"
-                size="sm"
-              >
-                <Trash2 className="w-4 h-4 text-error" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button 
+                    variant="outline"
+                    size="sm"
+                    className="hover:bg-red-50 hover:border-red-300"
+                  >
+                    <Trash2 className="w-4 h-4 text-error" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Delete model</p>
+                </TooltipContent>
+              </Tooltip>
             </AlertDialogTrigger>
-            <AlertDialogContent>
+            <AlertDialogContent className="sm:max-w-[425px]">
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete Model</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Are you sure you want to delete "{model.name}"? This action cannot be undone.
+                <AlertDialogTitle className="text-lg font-semibold text-gray-900">
+                  Delete Model
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-gray-600">
+                  Are you sure you want to delete <span className="font-medium">"{model.name}"</span>? 
+                  This action cannot be undone and will permanently remove the model from your account.
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogFooter className="flex space-x-2">
+                <AlertDialogCancel className="flex-1">
+                  Cancel
+                </AlertDialogCancel>
                 <AlertDialogAction 
                   onClick={handleDelete}
-                  className="bg-error hover:bg-red-600"
+                  className="flex-1 bg-red-600 text-white hover:bg-red-700 focus:ring-red-500"
                   disabled={deleteMutation.isPending}
                 >
-                  {deleteMutation.isPending ? "Deleting..." : "Delete"}
+                  {deleteMutation.isPending ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Deleting...
+                    </>
+                  ) : (
+                    "Delete Model"
+                  )}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

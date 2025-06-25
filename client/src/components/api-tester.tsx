@@ -177,40 +177,56 @@ export default function ApiTester({ models }: ApiTesterProps) {
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Ticker:</span>
                         <span className="font-medium text-gray-900">
-                          {testState.response.ticker}
+                          {testState.response.ticker || 'N/A'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">As Of Date:</span>
                         <span className="font-medium text-gray-900">
-                          {testState.response.as_of_date}
+                          {testState.response.as_of_date || 'N/A'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Prediction:</span>
-                        <span className="font-medium text-gray-900 capitalize">
-                          {testState.response.prediction}
+                        <span className={`font-medium capitalize ${testState.response.prediction === 'up' ? 'text-green-600' : 'text-red-600'}`}>
+                          {testState.response.prediction || 'N/A'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Confidence:</span>
                         <span className="font-medium text-gray-900">
-                          {(testState.response.confidence * 100).toFixed(1)}%
+                          {testState.response.confidence ? `${(testState.response.confidence * 100).toFixed(1)}%` : 'N/A'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Processing Time:</span>
                         <span className="font-medium text-gray-900">
-                          {testState.response.processing_time}s
+                          {testState.response.processing_time ? `${testState.response.processing_time.toFixed(2)}s` : 'N/A'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
-                        <span className="text-gray-600">Model Used:</span>
+                        <span className="text-gray-600">Model:</span>
                         <span className="font-medium text-gray-900">
-                          {testState.response.model_name || `Model ${testState.response.model_id}`}
+                          {testState.response.model_name || `ID: ${testState.response.model_id}` || 'N/A'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Lookback Period:</span>
+                        <span className="font-medium text-gray-900">
+                          {testState.response.lookback_days ? `${testState.response.lookback_days} days` : 'N/A'}
                         </span>
                       </div>
                     </div>
+                    
+                    {/* Raw Response Debug */}
+                    <details className="mt-4">
+                      <summary className="text-sm text-gray-600 cursor-pointer hover:text-gray-800">
+                        View Raw Response
+                      </summary>
+                      <pre className="mt-2 p-3 bg-gray-100 rounded text-xs overflow-auto max-h-40">
+                        {JSON.stringify(testState.response, null, 2)}
+                      </pre>
+                    </details>
                   </div>
                 </div>
               </div>

@@ -276,7 +276,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         // Parse chart generation result
         try {
-          const result = JSON.parse(chartResult);
+          // Extract JSON from the output (in case there are debug prints)
+          const lines = chartResult.split('\n');
+          const jsonLine = lines.find(line => line.trim().startsWith('{'));
+          
+          if (!jsonLine) {
+            throw new Error("No JSON found in chart generation output");
+          }
+          
+          const result = JSON.parse(jsonLine);
           if (result.success) {
             // Make chart path relative to serve from /charts route
             chartPath = result.chart_path.replace('temp_charts/', '');
@@ -285,25 +293,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
             console.log("Chart generated successfully:", chartPath);
           } else {
             console.warn("Chart generation failed:", result.error);
-            // Use simulated values as fallback
-            prediction = Math.random() > 0.5 ? "up" : "down";
-            confidence = 0.6 + Math.random() * 0.4;
+            throw new Error(`Chart generation failed: ${result.error}`);
           }
         } catch (parseError) {
-          console.warn("Could not parse chart generation result:", chartResult);
-          console.warn("Raw output:", chartResult);
-          // Use simulated values as fallback
-          prediction = Math.random() > 0.5 ? "up" : "down";
-          confidence = 0.6 + Math.random() * 0.4;
+          console.error("Could not parse chart generation result:", parseError);
+          console.error("Raw output:", chartResult);
+          throw new Error("Chart generation and parsing failed");
         }
       } catch (chartError) {
         console.error("Chart generation error:", chartError);
-        // Fallback to simulation if chart generation fails
-        await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
         processingTime = (Date.now() - startTime) / 1000;
-        prediction = Math.random() > 0.5 ? "up" : "down";
-        confidence = 0.6 + Math.random() * 0.4;
-        chartPath = null;
+        return res.status(500).json({ 
+          error: `Chart generation failed: ${chartError.message}. Cannot make prediction without proper chart.` 
+        });
       }
 
       // Increment API call counter

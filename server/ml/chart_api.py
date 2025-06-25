@@ -234,7 +234,7 @@ def main():
             forceClean=True
         )
         
-        print(f"Chart generation completed. Path: {chart_path}")
+        # Remove debug print - it interferes with JSON parsing
         
         if chart_path and os.path.exists(chart_path):
             # Simulate ML prediction based on chart

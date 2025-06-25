@@ -100,6 +100,10 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ June 25, 2025: Updated API to use main models per type
 ✓ June 25, 2025: Enhanced UI with model type indicators and upload controls
 ✓ June 25, 2025: Organized models display by type sections in dashboard
+✓ June 25, 2025: Major API change - replaced image uploads with ticker/date inputs
+✓ June 25, 2025: Integrated FMP API for historical price data retrieval
+✓ June 25, 2025: Added server-side chart generation using Python/mplfinance
+✓ June 25, 2025: Updated API tester interface for new ticker-based workflow
 ```
 
 ## User Preferences

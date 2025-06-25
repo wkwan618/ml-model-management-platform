@@ -36,22 +36,12 @@ export default function ApiTester({ models }: ApiTesterProps) {
   const { toast } = useToast();
 
   const testMutation = useMutation({
-    mutationFn: async (data: { modelId: string; image: File; lookbackPeriod: string }) => {
-      const formData = new FormData();
-      formData.append("image", data.image);
-      formData.append("lookbackPeriod", data.lookbackPeriod);
-
-      const response = await fetch(`/api/predict/${data.modelId}`, {
-        method: "POST",
-        body: formData,
+    mutationFn: async (data: { ticker: string; asOfDate: string; lookbackDays: string }) => {
+      return await apiRequest("POST", `/api/predict`, {
+        ticker: data.ticker,
+        asOfDate: data.asOfDate,
+        lookbackDays: data.lookbackDays,
       });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Prediction failed");
-      }
-
-      return response.json();
     },
     onSuccess: (data) => {
       setTestState(prev => ({ ...prev, response: data, error: null, testing: false }));
@@ -133,70 +123,33 @@ export default function ApiTester({ models }: ApiTesterProps) {
             
             <div className="space-y-4">
               <div>
-                <Label className="text-sm font-medium text-gray-700 mb-2">Select Model</Label>
-                <Select 
-                  value={testState.selectedModelId} 
-                  onValueChange={(value) => setTestState(prev => ({ ...prev, selectedModelId: value }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Choose a model..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {readyModels.length === 0 ? (
-                      <SelectItem value="none" disabled>No ready models available</SelectItem>
-                    ) : (
-                      readyModels.map((model) => (
-                        <SelectItem key={model.id} value={model.id.toString()}>
-                          {model.name}
-                        </SelectItem>
-                      ))
-                    )}
-                  </SelectContent>
-                </Select>
+                <Label className="text-sm font-medium text-gray-700 mb-2">Stock Ticker</Label>
+                <Input
+                  type="text"
+                  placeholder="e.g., SPY, AAPL, TSLA"
+                  value={testState.ticker}
+                  onChange={(e) => setTestState(prev => ({ ...prev, ticker: e.target.value.toUpperCase() }))}
+                  className="uppercase"
+                />
+                <p className="text-xs text-gray-500 mt-1">Enter the stock symbol you want to analyze</p>
               </div>
               
               <div>
-                <Label className="text-sm font-medium text-gray-700 mb-2">Upload Chart Image</Label>
-                {!testState.image ? (
-                  <div
-                    {...getRootProps()}
-                    className={`border-2 border-dashed rounded-lg p-4 text-center cursor-pointer transition-colors ${
-                      isDragActive
-                        ? "border-primary bg-blue-50"
-                        : "border-gray-300 hover:border-primary"
-                    }`}
-                  >
-                    <input {...getInputProps()} />
-                    <ImageIcon className="mx-auto text-gray-400 text-2xl mb-2" />
-                    <p className="text-sm text-gray-500">
-                      Drop PNG image here or <span className="text-primary hover:underline">browse</span>
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg">
-                    <ImageIcon className="text-green-500" />
-                    <div className="flex-1">
-                      <p className="font-medium text-gray-900">{testState.image.name}</p>
-                      <p className="text-sm text-gray-500">
-                        {(testState.image.size / 1024).toFixed(1)} KB
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setTestState(prev => ({ ...prev, image: null }))}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                )}
+                <Label className="text-sm font-medium text-gray-700 mb-2">As Of Date</Label>
+                <Input
+                  type="date"
+                  value={testState.asOfDate}
+                  onChange={(e) => setTestState(prev => ({ ...prev, asOfDate: e.target.value }))}
+                  max={new Date().toISOString().split('T')[0]} // Can't select future dates
+                />
+                <p className="text-xs text-gray-500 mt-1">Date for which to make the prediction</p>
               </div>
               
               <div>
-                <Label className="text-sm font-medium text-gray-700 mb-2">Lookback Period</Label>
+                <Label className="text-sm font-medium text-gray-700 mb-2">Model Type (Lookback Days)</Label>
                 <Select 
-                  value={testState.lookbackPeriod} 
-                  onValueChange={(value) => setTestState(prev => ({ ...prev, lookbackPeriod: value }))}
+                  value={testState.lookbackDays} 
+                  onValueChange={(value) => setTestState(prev => ({ ...prev, lookbackDays: value }))}
                 >
                   <SelectTrigger>
                     <SelectValue />

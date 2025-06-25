@@ -238,7 +238,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Call Python chart generation script
         const chartResult = await new Promise<string>((resolve, reject) => {
           const python = spawn('python3', [
-            'server/ml/chart_api.py',
+            'server/ml/chart_generator.py',
             ticker,
             startDateStr,
             endDateStr,
@@ -288,9 +288,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (result.success) {
             // Make chart path relative to serve from /charts route
             chartPath = result.chart_path.replace('temp_charts/', '');
-            prediction = result.prediction || "up";
-            confidence = result.confidence || 0.75;
             console.log("Chart generated successfully:", chartPath);
+            
+            // Chart generated successfully, now we need to run ML model prediction
+            // For now, without actual ML model integration, we cannot make predictions
+            return res.status(501).json({ 
+              error: "ML model prediction not yet integrated. Chart generated successfully but prediction requires actual ML model processing.",
+              chart_path: chartPath
+            });
           } else {
             console.warn("Chart generation failed:", result.error);
             throw new Error(`Chart generation failed: ${result.error}`);

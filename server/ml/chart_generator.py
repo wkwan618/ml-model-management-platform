@@ -8,12 +8,14 @@ import tracemalloc
 import gc
 import os
 import tempfile
+import json
+import sys
 from typing import List
 try:
     import psutil
 except ImportError:
     psutil = None
-import sys
+from fmp_client import FMPClient
 
 def get_memory_usage():
     """Get current memory usage in MB"""

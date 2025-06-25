@@ -14,7 +14,7 @@
       "description": "Development server"
     },
     {
-      "url": "https://{project}.replit.app",
+      "url": "https://open-api-config-joeventlawrance.replit.app/",
       "description": "Production server",
       "variables": {
         "project": {
@@ -634,6 +634,12 @@
             "type": "string",
             "description": "Path to generated chart image",
             "example": "SPY_2025-06-11_5day.png"
+          },
+          "chart_image": {
+            "type": "string",
+            "nullable": true,
+            "description": "Base64-encoded PNG image data of the generated chart",
+            "example": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
           },
           "is_high_confidence": {
             "type": "boolean",

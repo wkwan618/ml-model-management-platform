@@ -311,6 +311,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             as_of_date: asOfDate,
             prediction_id: predictionRecord.id,
             chart_path: result.chart_path ? result.chart_path.replace('temp_charts/', '') : result.chart_path, // Remove temp_charts/ prefix for frontend
+            chart_image: result.chart_image || null,
             is_high_confidence: result.prediction.is_high_confidence
           });
         } else {
@@ -319,6 +320,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             error: result.prediction?.error || "ML prediction not available",
             chart_generated: true,
             chart_path: result.chart_path ? result.chart_path.replace('temp_charts/', '') : result.chart_path, // Remove temp_charts/ prefix for frontend
+            chart_image: result.chart_image || null,
             model_required: result.prediction?.model_required
           });
         }

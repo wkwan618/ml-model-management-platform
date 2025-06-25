@@ -219,33 +219,33 @@ export default function ApiTester({ models }: ApiTesterProps) {
                     </div>
                     
                     {/* Generated Chart Display */}
-                    {testState.response.chart_path && (
+                    {(testState.response.chart_image || testState.response.chart_path) && (
                       <div className="mt-4">
                         <h6 className="text-sm font-medium text-gray-700 mb-2">Generated Financial Chart:</h6>
                         <div className="border rounded-lg overflow-hidden bg-white p-2">
                           <img 
-                            src={`/charts/${testState.response.chart_path}`}
+                            src={testState.response.chart_image ? `data:image/png;base64,${testState.response.chart_image}` : `/charts/${testState.response.chart_path}`}
                             alt={`Financial chart for ${testState.response.ticker}`}
                             className="w-full h-auto rounded"
                             style={{ maxHeight: '500px', objectFit: 'contain' }}
                             onError={(e) => {
-                              console.error('Chart image failed to load:', `/charts/${testState.response.chart_path}`);
+                              console.error('Chart image failed to load:', testState.response.chart_image ? 'base64 data' : `/charts/${testState.response.chart_path}`);
                               e.currentTarget.style.display = 'none';
                             }}
-                            onLoad={() => console.log('Chart image loaded successfully:', `/charts/${testState.response.chart_path}`)}
+                            onLoad={() => console.log('Chart image loaded successfully from:', testState.response.chart_image ? 'base64 data' : `/charts/${testState.response.chart_path}`)}
                           />
                         </div>
                         <p className="text-xs text-gray-500 mt-1">
-                          Chart path: {testState.response.chart_path}
+                          Chart source: {testState.response.chart_image ? 'Base64 embedded data' : `Path: ${testState.response.chart_path}`}
                         </p>
                       </div>
                     )}
                     
-                    {/* Debug: Show if chart_path is missing */}
-                    {!testState.response.chart_path && (
+                    {/* Debug: Show if chart data is missing */}
+                    {!testState.response.chart_path && !testState.response.chart_image && (
                       <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded">
                         <p className="text-sm text-yellow-800">
-                          No chart generated - chart_path is missing from response
+                          No chart generated - neither chart_path nor chart_image in response
                         </p>
                       </div>
                     )}
@@ -257,7 +257,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
                       </summary>
                       <div className="mt-2 p-3 bg-gray-100 rounded">
                         <pre className="text-xs overflow-auto max-h-40 text-gray-800">
-                          {JSON.stringify(testState.response, null, 2)}
+                          {JSON.stringify({...testState.response, chart_image: testState.response.chart_image ? '[BASE64_IMAGE_DATA]' : null}, null, 2)}
                         </pre>
                       </div>
                     </details>

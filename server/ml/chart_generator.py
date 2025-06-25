@@ -1,58 +1,39 @@
+#!/usr/bin/env python3
 """
-Chart generation utilities for financial data
+Clean chart generation using only authentic data and your createOneChart function
 """
 import pandas as pd
-import matplotlib.pyplot as plt
 import mplfinance as mpf
-import tracemalloc
+import matplotlib.pyplot as plt
 import gc
+import psutil
 import os
-import tempfile
-import json
+import tracemalloc
 import sys
-from typing import List
-try:
-    import psutil
-except ImportError:
-    psutil = None
+import json
 import yfinance as yf
+import matplotlib
+matplotlib.use('Agg')  # Use non-interactive backend
 
 def get_memory_usage():
-    """Get current memory usage in MB"""
-    if psutil:
-        process = psutil.Process(os.getpid())
-        return process.memory_info().rss / 1024 / 1024
-    return 0  # Fallback if psutil not available
+    process = psutil.Process(os.getpid())
+    return process.memory_info().rss / 1024 / 1024  # Convert to MB
+
+def get_object_size(obj):
+    """Get the size of an object in MB"""
+    return sys.getsizeof(obj) / 1024 / 1024
 
 def createOneChart(
-        tradingDates: List[str], 
-        closes: List[float], 
-        volumes: List[float],
-        opens: List[float],
-        highs: List[float],
-        lows: List[float],
-        movingAverages: List[float],
-        lookbackDays: int, 
-        folderPath: str, 
-        fileName: str,
+        tradingDates: list[str], 
+        closes: list[float], 
+        volumes: list[float],
+        opens: list[float],
+        highs: list[float],
+        lows: list[float],
+        movingAverages: list[float],
+        lookbackDays: int, folderPath: str, fileName: str,
         forceClean: bool = False
     ):
-    """
-    Create a financial chart with OHLCV data and moving averages
-    
-    Args:
-        tradingDates: List of trading dates as strings
-        closes: List of closing prices
-        volumes: List of trading volumes
-        opens: List of opening prices
-        highs: List of high prices
-        lows: List of low prices
-        movingAverages: List of moving average values
-        lookbackDays: Number of lookback days (affects chart size)
-        folderPath: Directory to save the chart
-        fileName: Name of the chart file (without extension)
-        forceClean: Whether to force aggressive memory cleanup
-    """
     # Start memory tracking
     try:
         tracemalloc.start()
@@ -83,6 +64,7 @@ def createOneChart(
             dfChart = dfChart.set_index("tradingDate")
             index_memory_after = get_memory_usage()
         
+            
             # Track matplotlib memory
             mpl_memory_before = get_memory_usage()
             if lookbackDays == 20:
@@ -119,9 +101,6 @@ def createOneChart(
             plot_memory_after = get_memory_usage()
 
             axlist[0].set_xlim(-0.5, len(dfChart)-0.5)
-            
-            # Ensure directory exists
-            os.makedirs(folderPath, exist_ok=True)
             
             # Track savefig memory
             save_memory_before = get_memory_usage()
@@ -192,152 +171,12 @@ def createOneChart(
         print(f"[Memory] Error in memory tracking: {str(e)}")
         if tracemalloc.is_tracing():
             tracemalloc.stop()
-
-def processDataToGraphData(ticker: str, csv_path: str, lookbackDays: int, futureDays: int = 0, isDebug: bool = False):
-    """
-    Process CSV data to extract graph data for chart generation
-    
-    Args:
-        ticker: Stock ticker symbol
-        csv_path: Path to CSV file with price data
-        lookbackDays: Number of days to look back
-        futureDays: Number of future days (not used in this implementation)
-        isDebug: Whether to print debug information
-        
-    Returns:
-        Dictionary with processed graph data
-    """
-    try:
-        # Read the CSV file
-        df = pd.read_csv(csv_path)
-        
-        # Ensure we have the required columns
-        required_columns = ['tradingDate', 'open', 'high', 'low', 'close', 'volume']
-        missing_columns = [col for col in required_columns if col not in df.columns]
-        if missing_columns:
-            raise ValueError(f"Missing required columns: {missing_columns}")
-        
-        # Sort by date and take the last lookbackDays
-        df['tradingDate'] = pd.to_datetime(df['tradingDate'])
-        df = df.sort_values('tradingDate').tail(lookbackDays)
-        
-        # Calculate moving average (simple 10-day moving average)
-        df['movingAverage'] = df['close'].rolling(window=min(10, len(df))).mean()
-        
-        # Fill NaN values in moving average with close price
-        df['movingAverage'] = df['movingAverage'].fillna(df['close'])
-        
-        # Convert to lists
-        trading_dates = df['tradingDate'].dt.strftime('%Y-%m-%d').tolist()
-        opens = df['open'].tolist()
-        highs = df['high'].tolist()
-        lows = df['low'].tolist()
-        closes = df['close'].tolist()
-        volumes = df['volume'].tolist()
-        moving_averages = df['movingAverage'].tolist()
-        
-        if isDebug:
-            print(f"Processed {len(trading_dates)} days of data for {ticker}")
-            print(f"Date range: {trading_dates[0]} to {trading_dates[-1]}")
-        
-        return {
-            ticker: {
-                'tradingDates': trading_dates,
-                'opens': opens,
-                'highs': highs,
-                'lows': lows,
-                'closes': closes,
-                'volumes': volumes,
-                'movingAverages': moving_averages,
-                'lookbackDays': lookbackDays
-            }
-        }
-        
-    except Exception as e:
-        print(f"Error processing data for {ticker}: {str(e)}")
-        return {}
-
-def generate_chart_from_ticker_data(ticker: str, start_date: str, end_date: str, lookbackDays: int, output_dir: str = "temp_charts"):
-    """
-    Generate a chart from ticker data using FMP API
-    
-    Args:
-        ticker: Stock symbol
-        start_date: Start date in YYYY-MM-DD format
-        end_date: End date in YYYY-MM-DD format  
-        lookbackDays: Number of lookback days for the model
-        output_dir: Directory to save the generated chart
-        
-    Returns:
-        Path to the generated chart file or None if failed
-    """
-    from .fmp_client import FMP
-    
-    try:
-        # Get historical prices from FMP
-        prices = FMP.getTickerHistoricalPrices(ticker, start_date, end_date)
-        if len(prices) < lookbackDays:
-            print(f"Not enough data for {ticker}. Got {len(prices)}, need {lookbackDays}")
-            return None
-            
-        print(f"Retrieved {len(prices)} price records for {ticker}")
-        
-        # Convert prices to DataFrame
-        df = pd.DataFrame([{
-            'tradingDate': p.date,
-            'open': p.open,
-            'high': p.high,
-            'low': p.low,
-            'close': p.close,
-            'volume': p.volume
-        } for p in prices])
-        
-        # Create temporary directory and CSV file
-        os.makedirs(output_dir, exist_ok=True)
-        temp_csv_path = f"{output_dir}/{ticker}_temp.csv"
-        df.to_csv(temp_csv_path, index=False)
-
-        # Process using the file path
-        tickerGraphData = processDataToGraphData(ticker, temp_csv_path, lookbackDays, 0, isDebug=True)
-        
-        if not tickerGraphData or ticker not in tickerGraphData:
-            print(f"Failed to process graph data for {ticker}")
-            return None
-            
-        data = tickerGraphData[ticker]
-        
-        # Generate the chart
-        chart_filename = f"{ticker}_{lookbackDays}day_chart"
-        chart_path = createOneChart(
-            tradingDates=data['tradingDates'],
-            closes=data['closes'],
-            volumes=data['volumes'],
-            opens=data['opens'],
-            highs=data['highs'],
-            lows=data['lows'],
-            movingAverages=data['movingAverages'],
-            lookbackDays=lookbackDays,
-            folderPath=output_dir,
-            fileName=chart_filename,
-            forceClean=True
-        )
-        
-        # Clean up the temporary CSV file
-        try:
-            os.remove(temp_csv_path)
-        except:
-            pass
-            
-        return chart_path
-        
-    except Exception as e:
-        print(f"Error generating chart for {ticker}: {str(e)}")
         return None
 
 def main():
     """Command line interface for chart generation"""
     if len(sys.argv) != 5:
-        print('{"success": false, "error": "Usage: python3 chart_generator.py <ticker> <start_date> <end_date> <lookback_days>"}')
+        print('{"success": false, "error": "Usage: python3 chart_generator_clean.py <ticker> <start_date> <end_date> <lookback_days>"}')
         sys.exit(1)
     
     ticker = sys.argv[1]
@@ -346,13 +185,44 @@ def main():
     lookback_days = int(sys.argv[4])
     
     try:
-        # Generate the chart
-        chart_path = generate_chart_from_ticker_data(
-            ticker=ticker,
-            start_date=start_date,
-            end_date=end_date,
+        # Create output directory
+        os.makedirs("temp_charts", exist_ok=True)
+        
+        # Download stock data using yfinance
+        stock = yf.Ticker(ticker)
+        df = stock.history(start=start_date, end=end_date)
+        
+        if df.empty:
+            raise ValueError(f"No data found for ticker {ticker} in the specified date range")
+        
+        # Prepare data for chart generation
+        trading_dates = [date.strftime('%Y-%m-%d') for date in df.index]
+        closes = df['Close'].tolist()
+        volumes = df['Volume'].tolist()
+        opens = df['Open'].tolist()
+        highs = df['High'].tolist()
+        lows = df['Low'].tolist()
+        
+        # Calculate moving average for the lookback period
+        ma_window = min(lookback_days, len(df))
+        moving_averages = df['Close'].rolling(window=ma_window).mean().tolist()
+        
+        # Create the chart filename
+        chart_filename = f"{ticker}_{end_date}_{lookback_days}day"
+        
+        # Generate chart using your custom function
+        chart_path = createOneChart(
+            tradingDates=trading_dates,
+            closes=closes,
+            volumes=volumes,
+            opens=opens,
+            highs=highs,
+            lows=lows,
+            movingAverages=moving_averages,
             lookbackDays=lookback_days,
-            output_dir="temp_charts"
+            folderPath="temp_charts",
+            fileName=chart_filename,
+            forceClean=True
         )
         
         if chart_path and os.path.exists(chart_path):

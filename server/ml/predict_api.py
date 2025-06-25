@@ -86,6 +86,8 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         
         # Check if ML models are available and model file exists
         prediction_result = None
+        print(f"[DEBUG] Looking for model file at: {model_file_path}")
+        print(f"[DEBUG] File exists: {os.path.exists(model_file_path) if model_file_path else 'No path provided'}")
         if model_file_path and os.path.exists(model_file_path):
             try:
                 # Import ML prediction functionality

@@ -310,7 +310,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ticker: ticker,
             as_of_date: asOfDate,
             prediction_id: predictionRecord.id,
-            chart_path: result.chart_path,
+            chart_path: result.chart_path ? result.chart_path.replace('temp_charts/', '') : result.chart_path, // Remove temp_charts/ prefix for frontend
             is_high_confidence: result.prediction.is_high_confidence
           });
         } else {
@@ -318,7 +318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(501).json({
             error: result.prediction?.error || "ML prediction not available",
             chart_generated: true,
-            chart_path: result.chart_path,
+            chart_path: result.chart_path ? result.chart_path.replace('temp_charts/', '') : result.chart_path, // Remove temp_charts/ prefix for frontend
             model_required: result.prediction?.model_required
           });
         }

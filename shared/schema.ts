@@ -24,11 +24,13 @@ export const models = pgTable("models", {
 export const predictions = pgTable("predictions", {
   id: serial("id").primaryKey(),
   modelId: integer("model_id").references(() => models.id).notNull(),
+  ticker: text("ticker").notNull(),
+  asOfDate: text("as_of_date").notNull(),
   prediction: text("prediction").notNull(), // "up" or "down"
   confidence: real("confidence").notNull(),
+  upProbability: real("up_probability"),
+  downProbability: real("down_probability"),
   processingTime: real("processing_time"), // in seconds
-  inputSize: text("input_size"),
-  lookbackPeriod: integer("lookback_period"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

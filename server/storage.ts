@@ -106,6 +106,7 @@ export class MemStorage implements IStorage {
     const prediction: Prediction = {
       ...insertPrediction,
       id,
+      processingTime: null,
       createdAt: new Date(),
     };
     this.predictions.set(id, prediction);

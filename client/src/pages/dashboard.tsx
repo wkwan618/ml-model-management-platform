@@ -242,8 +242,12 @@ export default function Dashboard() {
                           <div className="bg-gray-50 border border-gray-200 rounded p-3 font-mono text-sm">
                             <pre>{`curl -X POST \\
   "/api/predict" \\
-  -F "image=@chart.png" \\
-  -F "lookbackDays=20"`}</pre>
+  -H "Content-Type: application/json" \\
+  -d '{
+    "ticker": "SPY",
+    "asOfDate": "2024-01-15",
+    "lookbackDays": "20"
+  }'`}</pre>
                           </div>
                         </div>
                         <div>
@@ -252,10 +256,13 @@ export default function Dashboard() {
                             <pre>{`{
   "prediction": "up",
   "confidence": 0.847,
-  "model_id": "spy_cnn_v2",
+  "model_id": 1,
   "model_name": "SPY 20-Day CNN v2",
   "processing_time": 0.234,
-  "lookback_days": 20
+  "lookback_days": 20,
+  "ticker": "SPY",
+  "as_of_date": "2024-01-15",
+  "prediction_id": 42
 }`}</pre>
                           </div>
                         </div>

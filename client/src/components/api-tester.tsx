@@ -15,8 +15,9 @@ interface ApiTesterProps {
 }
 
 interface TestState {
+  ticker: string;
+  asOfDate: string;
   lookbackDays: string;
-  image: File | null;
   testing: boolean;
   response: any;
   error: string | null;
@@ -24,8 +25,9 @@ interface TestState {
 
 export default function ApiTester({ models }: ApiTesterProps) {
   const [testState, setTestState] = useState<TestState>({
+    ticker: "SPY",
+    asOfDate: new Date().toISOString().split('T')[0], // Today's date
     lookbackDays: "20",
-    image: null,
     testing: false,
     response: null,
     error: null,
@@ -95,16 +97,22 @@ export default function ApiTester({ models }: ApiTesterProps) {
   });
 
   const handleTest = async () => {
-    if (!testState.image) {
-      setTestState(prev => ({ ...prev, error: 'Please upload an image.' }));
+    if (!testState.ticker.trim()) {
+      setTestState(prev => ({ ...prev, error: 'Please enter a ticker symbol.' }));
+      return;
+    }
+
+    if (!testState.asOfDate) {
+      setTestState(prev => ({ ...prev, error: 'Please select a date.' }));
       return;
     }
 
     setTestState(prev => ({ ...prev, testing: true, error: null, response: null }));
     
     testMutation.mutate({
+      ticker: testState.ticker.toUpperCase(),
+      asOfDate: testState.asOfDate,
       lookbackDays: testState.lookbackDays,
-      image: testState.image,
     });
   };
 
@@ -114,7 +122,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
     <Card>
       <div className="px-6 py-4 border-b border-gray-200">
         <h3 className="text-lg font-semibold text-gray-900">API Testing Interface</h3>
-        <p className="text-sm text-gray-500">Test your models with sample financial chart images</p>
+        <p className="text-sm text-gray-500">Test predictions using stock ticker symbols and dates</p>
       </div>
       
       <CardContent className="p-6">

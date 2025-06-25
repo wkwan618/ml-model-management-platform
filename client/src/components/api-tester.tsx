@@ -1,14 +1,14 @@
-import { useState, useCallback } from "react";
+import React, { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { useDropzone } from "react-dropzone";
-import { Play, Image as ImageIcon, Upload } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import type { Model } from "@shared/schema";
+import { TrendingUp, CheckCircle, XCircle } from "lucide-react";
+import { Model } from "@shared/schema";
+import { apiRequest } from "@/lib/queryClient";
 
 interface ApiTesterProps {
   models: Model[];
@@ -60,32 +60,6 @@ export default function ApiTester({ models }: ApiTesterProps) {
     },
   });
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    const file = acceptedFiles[0];
-    if (file) {
-      setTestState(prev => ({ ...prev, image: file, error: null }));
-    }
-  }, []);
-
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
-    accept: {
-      'image/*': ['.png', '.jpg', '.jpeg'],
-    },
-    maxFiles: 1,
-    maxSize: 10 * 1024 * 1024, // 10MB
-    onDropRejected: (rejectedFiles) => {
-      const file = rejectedFiles[0];
-      if (file.errors[0]?.code === 'file-too-large') {
-        setTestState(prev => ({ ...prev, error: 'Image is too large. Maximum size is 10MB.' }));
-      } else if (file.errors[0]?.code === 'file-invalid-type') {
-        setTestState(prev => ({ ...prev, error: 'Invalid file type. Only image files are supported.' }));
-      } else {
-        setTestState(prev => ({ ...prev, error: 'File upload failed. Please try again.' }));
-      }
-    },
-  });
-
   const handleTest = async () => {
     if (!testState.ticker.trim()) {
       setTestState(prev => ({ ...prev, error: 'Please enter a ticker symbol.' }));
@@ -105,8 +79,6 @@ export default function ApiTester({ models }: ApiTesterProps) {
       lookbackDays: testState.lookbackDays,
     });
   };
-
-  const readyModels = models.filter(m => m.status === "ready");
 
   return (
     <Card>
@@ -155,76 +127,105 @@ export default function ApiTester({ models }: ApiTesterProps) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="5">5 days</SelectItem>
-                    <SelectItem value="20">20 days</SelectItem>
-                    <SelectItem value="60">60 days</SelectItem>
+                    <SelectItem value="5">5-Day Model</SelectItem>
+                    <SelectItem value="20">20-Day Model</SelectItem>
+                    <SelectItem value="60">60-Day Model</SelectItem>
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-gray-500 mt-1">System automatically routes to the main model for the selected type</p>
               </div>
               
-              <Button 
+              <Button
                 onClick={handleTest}
-                disabled={testState.testing || !testState.selectedModelId || !testState.image}
+                disabled={testState.testing || !testState.ticker.trim() || !testState.asOfDate}
                 className="w-full"
               >
-                <Play className="w-4 h-4 mr-2" />
-                {testState.testing ? "Testing..." : "Test API Call"}
+                {testState.testing ? "Generating Chart & Running Prediction..." : "Run Prediction"}
               </Button>
-              
-              {testState.error && (
-                <div className="text-error bg-red-50 p-3 rounded-lg">
-                  <p className="text-sm">{testState.error}</p>
-                </div>
-              )}
             </div>
           </div>
-          
-          {/* Response Display */}
+
+          {/* Results Display */}
           <div>
-            <h4 className="font-medium text-gray-900 mb-4">API Response</h4>
+            <h4 className="font-medium text-gray-900 mb-4">Test Results</h4>
             
             {testState.testing ? (
-              <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+              <div className="flex items-center justify-center py-12 bg-gray-50 rounded-lg">
+                <div className="text-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                  <p className="text-sm text-gray-500">Fetching price data and generating chart...</p>
+                  <p className="text-xs text-gray-400 mt-1">This may take a few seconds</p>
+                </div>
+              </div>
+            ) : testState.error ? (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                <div className="flex items-start space-x-3">
+                  <XCircle className="text-red-500 mt-0.5" />
+                  <div>
+                    <h5 className="font-medium text-red-800">Prediction Failed</h5>
+                    <p className="text-sm text-red-600 mt-1">{testState.error}</p>
+                  </div>
+                </div>
               </div>
             ) : testState.response ? (
-              <div className="space-y-4">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-700">Status</span>
-                    <Badge className="bg-success text-white">200 OK</Badge>
-                  </div>
-                </div>
-                
-                <div>
-                  <Label className="text-sm font-medium text-gray-700 mb-2">Response Body</Label>
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 font-mono text-sm">
-                    <pre className="text-gray-800 whitespace-pre-wrap">
-                      {JSON.stringify(testState.response, null, 2)}
-                    </pre>
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <span className="text-sm text-gray-500">Response Time</span>
-                    <p className="font-medium text-gray-900">
-                      {testState.response.processing_time ? `${(testState.response.processing_time * 1000).toFixed(0)}ms` : "N/A"}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-sm text-gray-500">Confidence</span>
-                    <p className="font-medium text-gray-900">
-                      {testState.response.confidence ? `${(testState.response.confidence * 100).toFixed(1)}%` : "N/A"}
-                    </p>
+              <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                <div className="flex items-start space-x-3">
+                  <CheckCircle className="text-green-500 mt-0.5" />
+                  <div className="flex-1">
+                    <h5 className="font-medium text-green-800">Prediction Successful</h5>
+                    <div className="mt-3 space-y-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Ticker:</span>
+                        <span className="font-medium text-gray-900">
+                          {testState.response.ticker}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">As Of Date:</span>
+                        <span className="font-medium text-gray-900">
+                          {testState.response.as_of_date}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Prediction:</span>
+                        <span className="font-medium text-gray-900 capitalize">
+                          {testState.response.prediction}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Confidence:</span>
+                        <span className="font-medium text-gray-900">
+                          {(testState.response.confidence * 100).toFixed(1)}%
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Processing Time:</span>
+                        <span className="font-medium text-gray-900">
+                          {testState.response.processing_time}s
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Model Used:</span>
+                        <span className="font-medium text-gray-900">
+                          {testState.response.model_name || `Model ${testState.response.model_id}`}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-center py-12 text-gray-500">
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-8">
                 <div className="text-center">
-                  <Upload className="mx-auto h-12 w-12 text-gray-300 mb-4" />
-                  <p>Make an API call to see the response</p>
+                  <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <TrendingUp className="text-gray-400 text-2xl" />
+                  </div>
+                  <p className="text-sm text-gray-500">
+                    Enter ticker symbol and date above to test the prediction API
+                  </p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    System will fetch historical data and generate chart automatically
+                  </p>
                 </div>
               </div>
             )}

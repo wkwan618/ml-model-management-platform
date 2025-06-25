@@ -326,3 +326,15 @@ def generate_chart_from_ticker_data(ticker: str, start_date: str, end_date: str,
     except Exception as e:
         print(f"Error generating chart for {ticker}: {str(e)}")
         return None
+
+if __name__ == "__main__":
+    # Command line usage for integration with Node.js
+    if len(sys.argv) == 6:
+        ticker = sys.argv[1]
+        start_date = sys.argv[2]
+        end_date = sys.argv[3]
+        lookback_days = int(sys.argv[4])
+        output_dir = sys.argv[5]
+        
+        result = generate_chart_from_ticker_data(ticker, start_date, end_date, lookback_days, output_dir)
+        print(result if result else "ERROR")

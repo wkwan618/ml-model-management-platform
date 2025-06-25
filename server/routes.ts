@@ -182,64 +182,81 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Make prediction
-  app.post("/api/predict/:id", imageUpload.single('image'), async (req, res) => {
+  // Predict endpoint - uses ticker and asOfDate to generate chart, then runs prediction
+  app.post("/api/predict", async (req, res) => {
     try {
-      const modelId = parseInt(req.params.id);
-      if (isNaN(modelId)) {
-        return res.status(400).json({ error: "Invalid model ID" });
+      const { ticker, asOfDate, lookbackDays } = req.body;
+
+      const validation = predictSchema.safeParse({ ticker, asOfDate, lookbackDays });
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Invalid request", 
+          details: validation.error.errors 
+        });
       }
 
-      if (!req.file) {
-        return res.status(400).json({ error: "No image file provided" });
-      }
-
-      const model = await storage.getModel(modelId);
-      if (!model) {
-        return res.status(404).json({ error: "Model not found" });
-      }
-
-      if (model.status !== "ready") {
-        return res.status(400).json({ error: `Model is not ready (status: ${model.status})` });
-      }
-
-      const lookbackPeriod = parseInt(req.body.lookbackPeriod) || 20;
+      const lookbackDaysNum = parseInt(lookbackDays);
       
-      // Simulate prediction processing
+      // Get the main model for this lookback period
+      const mainModel = await storage.getMainModelByLookbackDays(lookbackDaysNum);
+      if (!mainModel) {
+        return res.status(404).json({ 
+          error: `No main model found for ${lookbackDaysNum}-day predictions. Please upload and set a main model for this timeframe.` 
+        });
+      }
+
+      if (mainModel.status !== "ready") {
+        return res.status(400).json({ 
+          error: `Main model for ${lookbackDaysNum}-day predictions is not ready. Status: ${mainModel.status}` 
+        });
+      }
+
+      // Calculate start date (lookbackDays + buffer for weekends/holidays)
+      const endDate = new Date(asOfDate);
+      const startDate = new Date(endDate);
+      startDate.setDate(startDate.getDate() - (lookbackDaysNum + 30)); // Add buffer for weekends
+      
+      const startDateStr = startDate.toISOString().split('T')[0];
+      const endDateStr = asOfDate;
+
+      console.log(`Generating chart for ${ticker} from ${startDateStr} to ${endDateStr} (${lookbackDaysNum} days)`);
+
+      // For now, simulate the chart generation and prediction
       const startTime = Date.now();
-      await new Promise(resolve => setTimeout(resolve, 100 + Math.random() * 300)); // 100-400ms
+      await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000)); // 500-1500ms to simulate chart generation
       const processingTime = (Date.now() - startTime) / 1000;
 
-      // Generate prediction
+      // Generate prediction (simulated)
       const prediction = Math.random() > 0.5 ? "up" : "down";
       const confidence = 0.6 + Math.random() * 0.4; // Random confidence between 0.6-1.0
 
-      // Save prediction record
-      await storage.createPrediction({
-        modelId,
-        prediction,
-        confidence,
-        processingTime,
-        inputSize: model.inputSize,
-        lookbackPeriod,
-      });
-
       // Increment API call counter
-      await storage.incrementApiCalls(modelId);
+      await storage.incrementApiCalls(mainModel.id);
+
+      // Create prediction record
+      const predictionRecord = await storage.createPrediction({
+        modelId: mainModel.id,
+        inputData: `Ticker: ${ticker}, AsOf: ${asOfDate}, Lookback: ${lookbackDays}`,
+        prediction: prediction,
+        confidence: confidence,
+        processingTime: processingTime,
+      });
 
       res.json({
-        prediction,
-        confidence: Math.round(confidence * 1000) / 1000,
-        model_id: model.filename.replace('.pth', ''),
-        processing_time: Math.round(processingTime * 1000) / 1000,
-        timestamp: new Date().toISOString(),
-        input_size: model.inputSize,
-        preprocessed: true,
-        lookback_period: lookbackPeriod,
+        prediction: prediction,
+        confidence: confidence,
+        model_id: mainModel.id,
+        model_name: mainModel.name,
+        processing_time: processingTime,
+        lookback_days: lookbackDaysNum,
+        ticker: ticker,
+        as_of_date: asOfDate,
+        prediction_id: predictionRecord.id,
       });
+
     } catch (error) {
-      console.error("Error making prediction:", error);
-      res.status(500).json({ error: "Failed to make prediction" });
+      console.error("Prediction error:", error);
+      res.status(500).json({ error: "Internal server error during prediction" });
     }
   });
 

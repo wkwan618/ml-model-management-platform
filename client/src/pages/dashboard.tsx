@@ -215,9 +215,9 @@ export default function Dashboard() {
                           <h5 className="font-medium text-gray-900 mb-2">Request Example</h5>
                           <div className="bg-gray-50 border border-gray-200 rounded p-3 font-mono text-sm">
                             <pre>{`curl -X POST \\
-  "/api/predict/1" \\
+  "/api/predict" \\
   -F "image=@chart.png" \\
-  -F "lookbackPeriod=20"`}</pre>
+  -F "lookbackDays=20"`}</pre>
                           </div>
                         </div>
                         <div>
@@ -227,7 +227,9 @@ export default function Dashboard() {
   "prediction": "up",
   "confidence": 0.847,
   "model_id": "spy_cnn_v2",
-  "processing_time": 0.234
+  "model_name": "SPY 20-Day CNN v2",
+  "processing_time": 0.234,
+  "lookback_days": 20
 }`}</pre>
                           </div>
                         </div>

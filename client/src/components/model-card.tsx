@@ -135,8 +135,14 @@ export default function ModelCard({ model }: ModelCardProps) {
               {getStatusIcon(model.status)}
             </div>
             <div className="flex-1 min-w-0">
-              <h4 className="font-semibold text-gray-900 truncate">{model.name}</h4>
+              <div className="flex items-center space-x-2">
+                <h4 className="font-semibold text-gray-900 truncate">{model.name}</h4>
+                {model.isMainModel && (
+                  <Badge className="bg-blue-100 text-blue-800 text-xs">Main</Badge>
+                )}
+              </div>
               <p className="text-sm text-gray-500 truncate">{model.description || "No description"}</p>
+              <p className="text-xs text-gray-400 mt-1">{getLookbackDaysLabel(model.lookbackDays)}</p>
             </div>
           </div>
           {getStatusBadge(model.status)}

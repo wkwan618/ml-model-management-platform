@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a full-stack web application for hosting and serving PyTorch machine learning models, specifically designed for financial chart analysis. The platform provides a drag-and-drop interface for model uploads, real-time API testing, and comprehensive model management capabilities.
+This is a full-stack web application for hosting and serving PyTorch machine learning models, specifically designed for financial chart analysis. The platform manages exactly three model types (5-day, 20-day, and 60-day) with automatic routing based on lookback periods. Each model type has one main model that handles all prediction requests for that timeframe.
 
 ## System Architecture
 
@@ -91,11 +91,14 @@ The application is configured for Replit's autoscale deployment with the followi
 - **Logging**: Request/response logging with performance metrics
 - **Error Handling**: Comprehensive error boundaries and API error responses
 
-## Changelog
+## Recent Changes
 
 ```
-Changelog:
-- June 25, 2025. Initial setup
+✓ June 25, 2025: Initial full-stack setup complete
+✓ June 25, 2025: Implemented three-model-type system (5, 20, 60-day)
+✓ June 25, 2025: Added automatic routing by lookbackDays parameter
+✓ June 25, 2025: Updated API to use main models per type
+✓ June 25, 2025: Enhanced UI with model type indicators and upload controls
 ```
 
 ## User Preferences

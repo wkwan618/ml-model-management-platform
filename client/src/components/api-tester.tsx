@@ -95,17 +95,16 @@ export default function ApiTester({ models }: ApiTesterProps) {
   });
 
   const handleTest = async () => {
-    if (!testState.selectedModelId || !testState.image) {
-      setTestState(prev => ({ ...prev, error: 'Please select a model and upload an image.' }));
+    if (!testState.image) {
+      setTestState(prev => ({ ...prev, error: 'Please upload an image.' }));
       return;
     }
 
     setTestState(prev => ({ ...prev, testing: true, error: null, response: null }));
     
     testMutation.mutate({
-      modelId: testState.selectedModelId,
+      lookbackDays: testState.lookbackDays,
       image: testState.image,
-      lookbackPeriod: testState.lookbackPeriod,
     });
   };
 

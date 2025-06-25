@@ -218,13 +218,32 @@ export default function ApiTester({ models }: ApiTesterProps) {
                       </div>
                     </div>
                     
+                    {/* Generated Chart Display */}
+                    {testState.response.chart_path && (
+                      <div className="mt-4">
+                        <h6 className="text-sm font-medium text-gray-700 mb-2">Generated Financial Chart:</h6>
+                        <div className="border rounded-lg overflow-hidden bg-white">
+                          <img 
+                            src={`/charts/${testState.response.chart_path.split('/').pop()}`}
+                            alt={`Financial chart for ${testState.response.ticker}`}
+                            className="w-full h-auto"
+                            style={{ maxHeight: '400px', objectFit: 'contain' }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    
                     {/* Raw Response Debug */}
-                    <div className="mt-4 p-3 bg-gray-100 rounded">
-                      <h6 className="text-sm font-medium text-gray-700 mb-2">Raw API Response:</h6>
-                      <pre className="text-xs overflow-auto max-h-40 text-gray-800">
-                        {JSON.stringify(testState.response, null, 2)}
-                      </pre>
-                    </div>
+                    <details className="mt-4">
+                      <summary className="text-sm text-gray-600 cursor-pointer hover:text-gray-800">
+                        View Raw Response
+                      </summary>
+                      <div className="mt-2 p-3 bg-gray-100 rounded">
+                        <pre className="text-xs overflow-auto max-h-40 text-gray-800">
+                          {JSON.stringify(testState.response, null, 2)}
+                        </pre>
+                      </div>
+                    </details>
                   </div>
                 </div>
               </div>

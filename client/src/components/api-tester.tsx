@@ -222,14 +222,31 @@ export default function ApiTester({ models }: ApiTesterProps) {
                     {testState.response.chart_path && (
                       <div className="mt-4">
                         <h6 className="text-sm font-medium text-gray-700 mb-2">Generated Financial Chart:</h6>
-                        <div className="border rounded-lg overflow-hidden bg-white">
+                        <div className="border rounded-lg overflow-hidden bg-white p-2">
                           <img 
                             src={`/charts/${testState.response.chart_path.split('/').pop()}`}
                             alt={`Financial chart for ${testState.response.ticker}`}
-                            className="w-full h-auto"
-                            style={{ maxHeight: '400px', objectFit: 'contain' }}
+                            className="w-full h-auto rounded"
+                            style={{ maxHeight: '500px', objectFit: 'contain' }}
+                            onError={(e) => {
+                              console.error('Chart image failed to load:', e);
+                              e.currentTarget.style.display = 'none';
+                            }}
+                            onLoad={() => console.log('Chart image loaded successfully')}
                           />
                         </div>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Chart path: {testState.response.chart_path}
+                        </p>
+                      </div>
+                    )}
+                    
+                    {/* Debug: Show if chart_path is missing */}
+                    {!testState.response.chart_path && (
+                      <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded">
+                        <p className="text-sm text-yellow-800">
+                          No chart generated - chart_path is missing from response
+                        </p>
                       </div>
                     )}
                     

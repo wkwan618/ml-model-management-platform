@@ -7,6 +7,7 @@ import multer from "multer";
 import path from "path";
 import fs from "fs/promises";
 import { z } from "zod";
+import { spawn } from "child_process";
 
 // Configure multer for file uploads
 const upload = multer({
@@ -235,7 +236,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       try {
         // Call Python chart generation script
-        const { spawn } = require('child_process');
         const chartResult = await new Promise<string>((resolve, reject) => {
           const python = spawn('python3', [
             'server/ml/chart_api.py',
@@ -243,7 +243,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             startDateStr,
             endDateStr,
             lookbackDaysNum.toString()
-          ]);
+          ], {
+            cwd: process.cwd()
+          });
 
           let output = '';
           let errorOutput = '';
@@ -260,20 +262,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
             if (code === 0) {
               resolve(output.trim());
             } else {
-              reject(new Error(`Chart generation failed: ${errorOutput}`));
+              reject(new Error(`Chart generation failed with code ${code}: ${errorOutput}`));
             }
+          });
+
+          python.on('error', (error) => {
+            reject(new Error(`Failed to spawn Python process: ${error.message}`));
           });
         });
 
         processingTime = (Date.now() - startTime) / 1000;
+        console.log("Chart generation result:", chartResult);
 
         // Parse chart generation result
         try {
           const result = JSON.parse(chartResult);
           if (result.success) {
-            chartPath = result.chart_path;
+            // Make chart path relative to serve from /charts route
+            chartPath = result.chart_path.replace('temp_charts/', '');
             prediction = result.prediction || "up";
             confidence = result.confidence || 0.75;
+            console.log("Chart generated successfully:", chartPath);
           } else {
             console.warn("Chart generation failed:", result.error);
             // Use simulated values as fallback
@@ -282,6 +291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         } catch (parseError) {
           console.warn("Could not parse chart generation result:", chartResult);
+          console.warn("Raw output:", chartResult);
           // Use simulated values as fallback
           prediction = Math.random() > 0.5 ? "up" : "down";
           confidence = 0.6 + Math.random() * 0.4;

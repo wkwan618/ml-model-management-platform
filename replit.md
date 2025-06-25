@@ -104,6 +104,8 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ June 25, 2025: Integrated FMP API for historical price data retrieval
 ✓ June 25, 2025: Added server-side chart generation using Python/mplfinance
 ✓ June 25, 2025: Updated API tester interface for new ticker-based workflow
+✓ June 25, 2025: Integrated custom chart generation with nightclouds style and memory optimization
+✓ June 25, 2025: Charts display with black background, white candlesticks, and custom sizing
 ```
 
 ## User Preferences

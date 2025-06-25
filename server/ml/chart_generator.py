@@ -9,13 +9,18 @@ import gc
 import os
 import tempfile
 from typing import List
-import psutil
+try:
+    import psutil
+except ImportError:
+    psutil = None
 import sys
 
 def get_memory_usage():
     """Get current memory usage in MB"""
-    process = psutil.Process(os.getpid())
-    return process.memory_info().rss / 1024 / 1024
+    if psutil:
+        process = psutil.Process(os.getpid())
+        return process.memory_info().rss / 1024 / 1024
+    return 0  # Fallback if psutil not available
 
 def createOneChart(
         tradingDates: List[str], 

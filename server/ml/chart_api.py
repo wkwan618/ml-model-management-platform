@@ -7,7 +7,11 @@ Usage: python3 chart_api.py <ticker> <start_date> <end_date> <lookback_days>
 import sys
 import json
 import os
-from chart_generator import generate_chart_from_ticker_data
+import pandas as pd
+import matplotlib.pyplot as plt
+import mplfinance as mpf
+from datetime import datetime, timedelta
+import yfinance as yf
 
 def main():
     if len(sys.argv) != 5:
@@ -20,14 +24,32 @@ def main():
     lookback_days = int(sys.argv[4])
     
     try:
-        # Generate the chart
-        chart_path = generate_chart_from_ticker_data(
-            ticker=ticker,
-            start_date=start_date,
-            end_date=end_date,
-            lookbackDays=lookback_days,
-            output_dir="temp_charts"
-        )
+        # Create output directory
+        os.makedirs("temp_charts", exist_ok=True)
+        
+        # Download stock data using yfinance
+        stock = yf.Ticker(ticker)
+        df = stock.history(start=start_date, end=end_date)
+        
+        if df.empty:
+            raise ValueError(f"No data found for ticker {ticker} in the specified date range")
+        
+        # Calculate moving average for the lookback period
+        df['MA'] = df['Close'].rolling(window=min(lookback_days, len(df))).mean()
+        
+        # Create the chart filename
+        chart_filename = f"{ticker}_{end_date}_{lookback_days}day.png"
+        chart_path = os.path.join("temp_charts", chart_filename)
+        
+        # Create candlestick chart
+        mpf.plot(df, 
+                type='candle',
+                mav=(lookback_days,),
+                volume=True,
+                style='charles',
+                title=f'{ticker} - {lookback_days} Day Analysis',
+                savefig=chart_path,
+                figsize=(12, 8))
         
         if chart_path and os.path.exists(chart_path):
             # Simulate ML prediction based on chart

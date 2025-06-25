@@ -8,5 +8,7 @@ dependencies = [
     "mplfinance>=0.12.10b0",
     "pandas>=2.3.0",
     "pillow>=11.2.1",
+    "psutil>=7.0.0",
     "requests>=2.32.4",
+    "yfinance>=0.2.63",
 ]

@@ -10,7 +10,8 @@ class Model(nn.Module):
     def init_weights(self, m):
         if isinstance(m, nn.Linear) or isinstance(m, nn.Conv2d):
             torch.nn.init.xavier_uniform(m.weight)
-            m.bias.data.fill_(0.01)
+            if m.bias is not None:
+                m.bias.data.fill_(0.01)
     
     def __init__(self):
         super(Model, self).__init__()

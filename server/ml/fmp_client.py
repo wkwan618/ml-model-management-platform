@@ -20,8 +20,7 @@ class FMPClient:
     """Client for Financial Modeling Prep API"""
     
     def __init__(self, api_key: str = None):
-        import os
-        self.api_key = api_key or os.getenv('FMP_API_KEY') or "demo"
+        self.api_key = api_key or "demo"  # Use demo key if none provided
         self.base_url = "https://financialmodelingprep.com/api/v3"
     
     def getTickerHistoricalPrices(self, ticker: str, start_date: str, end_date: str) -> List[PriceData]:

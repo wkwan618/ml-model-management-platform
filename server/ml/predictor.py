@@ -21,25 +21,25 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
         
         # Resize based on lookback days (matching user's model expectations)
         if lookback_days == 5:
-            # Model expects input shape [N, 1, 8, 60]
+            # Model expects 15360 features: 128 channels * 2 height * 60 width = 15360
+            # Working backwards: input needs to be 8x60 to get 2x60 after two MaxPool2d((2,1))
             target_size = (60, 8)  # (width, height)
-            image = image.resize(target_size, Image.Resampling.LANCZOS)
-            image_array = np.array(image).astype(np.float32) / 255.0
-            # Shape: [1, 1, 8, 60] for Model
-            tensor = torch.from_numpy(image_array).unsqueeze(0).unsqueeze(0)
         elif lookback_days == 20:
-            # Model20d expects input shape [N, 64, 60] - no channel dimension!
-            target_size = (60, 64)  # (width, height)
-            image = image.resize(target_size, Image.Resampling.LANCZOS)
-            image_array = np.array(image).astype(np.float32) / 255.0
-            # Shape: [1, 64, 60] for Model20d
-            tensor = torch.from_numpy(image_array).unsqueeze(0)
+            # Model20d expects different input dimensions - calculate separately
+            target_size = (60, 64)
         else:
-            # Default to 5-day format
+            # Default size
             target_size = (60, 8)
-            image = image.resize(target_size, Image.Resampling.LANCZOS)
-            image_array = np.array(image).astype(np.float32) / 255.0
-            tensor = torch.from_numpy(image_array).unsqueeze(0).unsqueeze(0)
+        
+        image = image.resize(target_size, Image.Resampling.LANCZOS)
+        
+        # Convert to numpy array and normalize
+        image_array = np.array(image).astype(np.float32)
+        image_array = image_array / 255.0  # Normalize to [0, 1]
+        
+        # Add channel dimension and convert to tensor
+        # Shape: (1, height, width) for single channel grayscale
+        tensor = torch.from_numpy(image_array).unsqueeze(0)
         
         return tensor
         

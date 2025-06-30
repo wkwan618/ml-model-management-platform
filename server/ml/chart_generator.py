@@ -11,10 +11,9 @@ import os
 import tracemalloc
 import sys
 import json
+import yfinance as yf
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
-
-from fmp_client import FMPClient
 
 try:
     from .predictor import predict_with_model
@@ -195,24 +194,9 @@ def main():
         # Create output directory
         os.makedirs("temp_charts", exist_ok=True)
         
-        # Download stock data using FMP
-        fmp_client = FMPClient()
-        price_data = fmp_client.getTickerHistoricalPrices(ticker, start_date, end_date)
-        
-        if not price_data:
-            print(f'{{"success": false, "error": "No market data available for {ticker}"}}')
-            sys.exit(1)
-        
-        # Convert to DataFrame format expected by chart generator
-        df = pd.DataFrame([{
-            'Date': pd.to_datetime(p.date),
-            'Open': p.open,
-            'High': p.high,
-            'Low': p.low,
-            'Close': p.close,
-            'Volume': p.volume
-        } for p in price_data])
-        df.set_index('Date', inplace=True)
+        # Download stock data using yfinance
+        stock = yf.Ticker(ticker)
+        df = stock.history(start=start_date, end=end_date)
         
         if df.empty:
             raise ValueError(f"No data found for ticker {ticker} in the specified date range")

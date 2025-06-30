@@ -12,50 +12,40 @@ import os
 import tracemalloc
 import sys
 import json
+import yfinance as yf
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 
-# Import chart generation function and FMP client
+# Import chart generation function
 import sys
 import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from chart_generator import createOneChart
-from fmp_client import FMPClient
 
 def get_memory_usage():
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024  # Convert to MB
 
-def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str):
+def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None):
     """
     Generate chart and make ML prediction using user's actual models
     """
     try:
-        # Fetch authentic market data using FMP
+        # Fetch authentic market data
         end_date = pd.to_datetime(as_of_date)
         start_date = end_date - pd.Timedelta(days=lookback_days + 30)  # Extra buffer for data
         
-        # Get real market data from FMP
-        fmp_client = FMPClient()
-        price_data = fmp_client.getTickerHistoricalPrices(
-            ticker, 
-            start_date.strftime('%Y-%m-%d'), 
-            end_date.strftime('%Y-%m-%d')
-        )
+        # Get real market data from yfinance
+        stock = yf.Ticker(ticker)
+        hist_data = stock.history(start=start_date.strftime('%Y-%m-%d'), 
+                                 end=end_date.strftime('%Y-%m-%d'))
         
-        if not price_data:
+        if hist_data.empty:
             raise Exception(f"No market data available for {ticker}")
         
-        # Convert FMP data to pandas DataFrame
-        hist_data = pd.DataFrame([{
-            'Date': pd.to_datetime(p.date),
-            'Open': p.open,
-            'High': p.high, 
-            'Low': p.low,
-            'Close': p.close,
-            'Volume': p.volume,
-            'Date_str': p.date
-        } for p in price_data])
+        # Prepare data for chart generation
+        hist_data.reset_index(inplace=True)
+        hist_data['Date_str'] = hist_data['Date'].dt.strftime('%Y-%m-%d')
         
         # Get the required number of trading days
         latest_data = hist_data.tail(lookback_days)

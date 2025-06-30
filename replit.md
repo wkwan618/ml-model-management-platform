@@ -111,6 +111,8 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ June 25, 2025: Fixed tensor dimensions (8x60 input) for correct model inference
 ✓ June 25, 2025: Real PyTorch predictions working with authentic market data
 ✓ June 25, 2025: Added base64 chart image support - charts now embedded directly in API responses
+✓ June 30, 2025: Implemented PostgreSQL database for persistent model storage between sessions
+✓ June 30, 2025: Updated Model20d architecture with new layer structure and LeakyReLU activation
 ```
 
 ## User Preferences

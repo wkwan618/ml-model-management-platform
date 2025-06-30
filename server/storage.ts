@@ -1,4 +1,7 @@
 import { models, predictions, type Model, type InsertModel, type Prediction, type InsertPrediction } from "@shared/schema";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { eq, and } from "drizzle-orm";
+import postgres from "postgres";
 
 export interface IStorage {
   // Model management
@@ -129,4 +132,93 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// Database implementation using PostgreSQL
+export class DatabaseStorage implements IStorage {
+  private db;
+
+  constructor() {
+    const connectionString = process.env.DATABASE_URL!;
+    const client = postgres(connectionString);
+    this.db = drizzle(client);
+  }
+
+  async createModel(insertModel: InsertModel): Promise<Model> {
+    const [model] = await this.db.insert(models).values(insertModel).returning();
+    return model;
+  }
+
+  async getModel(id: number): Promise<Model | undefined> {
+    const [model] = await this.db.select().from(models).where(eq(models.id, id));
+    return model;
+  }
+
+  async getAllModels(): Promise<Model[]> {
+    return await this.db.select().from(models).orderBy(models.createdAt);
+  }
+
+  async getMainModelByLookbackDays(lookbackDays: number): Promise<Model | undefined> {
+    const [model] = await this.db
+      .select()
+      .from(models)
+      .where(and(eq(models.lookbackDays, lookbackDays), eq(models.isMainModel, true)));
+    return model;
+  }
+
+  async updateModel(id: number, updates: Partial<InsertModel>): Promise<Model | undefined> {
+    const [model] = await this.db
+      .update(models)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(models.id, id))
+      .returning();
+    return model;
+  }
+
+  async deleteModel(id: number): Promise<boolean> {
+    const result = await this.db.delete(models).where(eq(models.id, id));
+    return result.rowCount > 0;
+  }
+
+  async setMainModel(id: number, lookbackDays: number): Promise<void> {
+    // First, unset any existing main model for this lookback period
+    await this.db
+      .update(models)
+      .set({ isMainModel: false })
+      .where(eq(models.lookbackDays, lookbackDays));
+    
+    // Then set the new main model
+    await this.db
+      .update(models)
+      .set({ isMainModel: true })
+      .where(eq(models.id, id));
+  }
+
+  async createPrediction(insertPrediction: InsertPrediction): Promise<Prediction> {
+    const [prediction] = await this.db.insert(predictions).values(insertPrediction).returning();
+    return prediction;
+  }
+
+  async getPredictionsByModel(modelId: number): Promise<Prediction[]> {
+    return await this.db
+      .select()
+      .from(predictions)
+      .where(eq(predictions.modelId, modelId))
+      .orderBy(predictions.createdAt);
+  }
+
+  async incrementApiCalls(modelId: number): Promise<void> {
+    // Get current model to increment API calls
+    const model = await this.getModel(modelId);
+    if (model) {
+      await this.db
+        .update(models)
+        .set({ 
+          apiCalls: (model.apiCalls || 0) + 1,
+          updatedAt: new Date()
+        })
+        .where(eq(models.id, modelId));
+    }
+  }
+}
+
+// Use database storage instead of memory storage
+export const storage = new DatabaseStorage();

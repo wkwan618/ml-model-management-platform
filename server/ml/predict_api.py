@@ -63,15 +63,27 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         highs = [item.high for item in latest_data]
         lows = [item.low for item in latest_data]
         
-        # Calculate moving averages - match user's processDataToGraphData approach
-        window_size = 20  # Fixed 20-day window
+        # Calculate moving averages using pandas rolling method - EXACT match with processDataToGraphData
+        # Create DataFrame exactly like user's system
+        df = pd.DataFrame({
+            'tradingDate': trading_dates,
+            'open': opens,
+            'high': highs,
+            'low': lows,
+            'close': closes,
+            'volume': volumes
+        })
+        
+        # Calculate moving average using pandas rolling - exactly like user's processDataToGraphData
+        df['movingAverage'] = df['close'].rolling(window=lookback_days).mean()
+        
+        # Extract the moving averages, filling NaN with close values for chart generation
         moving_averages = []
-        for i in range(len(closes)):
-            if i < window_size - 1:
-                moving_averages.append(closes[i])  # Use close price for early values
+        for i in range(len(df)):
+            if pd.isna(df.iloc[i]['movingAverage']):
+                moving_averages.append(closes[i])  # Use close for NaN values
             else:
-                ma = sum(closes[i-window_size+1:i+1]) / window_size
-                moving_averages.append(ma)
+                moving_averages.append(df.iloc[i]['movingAverage'])
         
         # Generate chart using user's exact createOneChart function
         folder_path = "temp_charts"

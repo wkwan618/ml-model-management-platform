@@ -118,6 +118,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 2, 2025: CORRECTED RESIZE DIMENSIONS - Now using (64, 60) for 20-day models as per user's specification
 ✓ July 2, 2025: ADDED BINARIZATION - Threshold 0.05 converts images to pure black/white (0.0 and 255.0 values)
 ✓ July 2, 2025: SYSTEM RESET - All models, predictions, and charts cleared for fresh testing
+✓ July 2, 2025: FIXED 5-DAY MODEL DIMENSIONS - Corrected input size from (32,15) to (60,8) to match trained model architecture
 ```
 
 ## User Preferences

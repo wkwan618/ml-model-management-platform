@@ -97,6 +97,10 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         volumes = stack['volume'].tolist()
         moving_averages = stack['movingAverage'].tolist()
         
+        # DEBUG: Print moving average values
+        print(f"DEBUG Moving averages: {moving_averages}", file=sys.stderr)
+        print(f"DEBUG NaN count in moving averages: {sum(1 for x in moving_averages if pd.isna(x))}", file=sys.stderr)
+        
         # Generate chart using user's exact createOneChart function
         folder_path = "temp_charts"
         file_name = f"{ticker}_{as_of_date}_{lookback_days}day"

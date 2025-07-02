@@ -11,7 +11,7 @@ import os
 import tracemalloc
 import sys
 import json
-from .fmp_client import FMP
+from fmp_client import FMP
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 

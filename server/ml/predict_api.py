@@ -63,8 +63,8 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         highs = [item.high for item in latest_data]
         lows = [item.low for item in latest_data]
         
-        # Calculate moving averages using pandas rolling method - EXACT match with processDataToGraphData
-        # Create DataFrame exactly like user's system
+        # EXACT MATCH with processDataToGraphData - create stack like user's system
+        # Create full DataFrame first
         df = pd.DataFrame({
             'tradingDate': trading_dates,
             'open': opens,
@@ -74,16 +74,28 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             'volume': volumes
         })
         
-        # Calculate moving average using pandas rolling - exactly like user's processDataToGraphData
+        # Calculate moving average using pandas rolling
         df['movingAverage'] = df['close'].rolling(window=lookback_days).mean()
         
-        # Extract the moving averages, filling NaN with close values for chart generation
-        moving_averages = []
-        for i in range(len(df)):
-            if pd.isna(df.iloc[i]['movingAverage']):
-                moving_averages.append(closes[i])  # Use close for NaN values
-            else:
-                moving_averages.append(df.iloc[i]['movingAverage'])
+        # Extract ONLY the lookback window (stack) - exactly like processDataToGraphData
+        # Use the as_of_date to find the correct stack
+        data_length = len(df)
+        # Find position where as_of_date would be (last day of lookback window)
+        stack_ending_index = data_length - 1  # Most recent data is as_of_date
+        stack_starting_index = stack_ending_index - lookback_days + 1
+        
+        # Extract the stack (lookback window only)
+        stack = df[stack_starting_index:stack_ending_index + 1].copy()
+        stack.reset_index(drop=True, inplace=True)
+        
+        # Extract data from stack only (not full dataset)
+        trading_dates = stack['tradingDate'].tolist()
+        opens = stack['open'].tolist()
+        highs = stack['high'].tolist()
+        lows = stack['low'].tolist()
+        closes = stack['close'].tolist()
+        volumes = stack['volume'].tolist()
+        moving_averages = stack['movingAverage'].tolist()
         
         # Generate chart using user's exact createOneChart function
         folder_path = "temp_charts"

@@ -57,7 +57,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         # Prefer 2*lookback but work with what we have
         min_required_days = lookback_days * 2
         if len(price_data) < min_required_days:
-            print(f"WARNING: Only {len(price_data)} days available (prefer {min_required_days}), proceeding with available data")
+            print(f"WARNING: Only {len(price_data)} days available (prefer {min_required_days}), proceeding with available data", file=sys.stderr)
         
         # Convert ALL fetched data to DataFrame for moving average calculation
         # This ensures no NaN values in moving averages (matching user's approach)

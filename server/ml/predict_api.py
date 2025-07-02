@@ -36,7 +36,9 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         print(f"7. MODEL PATH: {model_file_path}", file=sys.stderr)
         # Fetch authentic market data
         end_date = pd.to_datetime(as_of_date)
-        start_date = end_date - pd.Timedelta(days=lookback_days + 30)  # Extra buffer for data
+        # CRITICAL: Fetch at least 2*lookback days to eliminate NaN values in moving averages
+        # This matches user's implementation that ensures no NaN values
+        start_date = end_date - pd.Timedelta(days=lookback_days * 2)  # Get 2*lookback_days total
         
         # Get real market data from FMP API
         print(f"8. FETCHING DATA: from {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')}", file=sys.stderr)
@@ -48,34 +50,30 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         
         print(f"9. DATA RECEIVED: {len(price_data)} trading days", file=sys.stderr)
         
-        # Get the required number of trading days (most recent)
-        if len(price_data) < lookback_days:
-            raise Exception(f"Insufficient data: only {len(price_data)} days available, need {lookback_days}")
+        # Ensure we have enough data for moving average calculation without NaN values
+        min_required_days = lookback_days * 2
+        if len(price_data) < min_required_days:
+            raise Exception(f"Insufficient data: only {len(price_data)} days available, need at least {min_required_days} for NaN-free moving averages")
         
-        # Take the most recent lookback_days
-        latest_data = price_data[-lookback_days:]
+        # Convert ALL fetched data to DataFrame for moving average calculation
+        # This ensures no NaN values in moving averages (matching user's approach)
+        full_df = pd.DataFrame([
+            {
+                'tradingDate': item.date,
+                'open': item.open,
+                'high': item.high,
+                'low': item.low,
+                'close': item.close,
+                'volume': float(item.volume)
+            }
+            for item in price_data
+        ])
         
-        # Extract data for chart generation
-        trading_dates = [item.date for item in latest_data]
-        closes = [item.close for item in latest_data]
-        volumes = [float(item.volume) for item in latest_data]
-        opens = [item.open for item in latest_data]
-        highs = [item.high for item in latest_data]
-        lows = [item.low for item in latest_data]
+        # Calculate moving average using pandas rolling on FULL dataset
+        full_df['movingAverage'] = full_df['close'].rolling(window=lookback_days).mean()
         
-        # EXACT MATCH with processDataToGraphData - create stack like user's system
-        # Create full DataFrame first
-        df = pd.DataFrame({
-            'tradingDate': trading_dates,
-            'open': opens,
-            'high': highs,
-            'low': lows,
-            'close': closes,
-            'volume': volumes
-        })
-        
-        # Calculate moving average using pandas rolling
-        df['movingAverage'] = df['close'].rolling(window=lookback_days).mean()
+        # Extract ONLY the final lookback_days window (with NaN-free moving averages)
+        df = full_df.tail(lookback_days).reset_index(drop=True)
         
         # Extract ONLY the lookback window (stack) - exactly like processDataToGraphData
         # Use the as_of_date to find the correct stack

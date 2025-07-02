@@ -128,6 +128,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 2, 2025: FMP MIGRATION COMPLETE - System now fully operational with Financial Modeling Prep data source
 ✓ July 2, 2025: SYSTEM USING EXACT USER SPECIFICATIONS - Model20d architecture, 0.05 binarization threshold, and transformOneImage logic
 ✓ July 2, 2025: IDENTIFIED PREDICTION PATTERN - Models show consistent behavior with user's exact training environment
+✓ July 2, 2025: IMPLEMENTED 2*LOOKBACK DATA FETCHING - System now fetches 2*lookback_days of historical data to eliminate NaN values in moving averages, matching user's approach exactly
 ```
 
 ## User Preferences

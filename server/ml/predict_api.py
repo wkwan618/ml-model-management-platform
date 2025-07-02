@@ -177,7 +177,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             "ticker": ticker,
             "as_of_date": as_of_date,
             "lookback_days": lookback_days,
-            "data_points": len(latest_data),
+            "data_points": len(trading_dates),
             "prediction": prediction_result
         }
         

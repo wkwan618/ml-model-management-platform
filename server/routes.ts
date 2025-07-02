@@ -14,13 +14,8 @@ const upload = multer({
   storage: multer.diskStorage({
     destination: "uploads/",
     filename: (req, file, cb) => {
-      // Use original filename instead of hashing
-      const originalName = file.originalname;
-      const timestamp = Date.now();
-      
-      // Add timestamp prefix to prevent conflicts
-      const filename = `${timestamp}_${originalName}`;
-      cb(null, filename);
+      // Use original filename directly
+      cb(null, file.originalname);
     }
   }),
   fileFilter: (req, file, cb) => {

@@ -55,6 +55,12 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
         print(f"DEBUG: Final tensor shape: {tensor.shape}", file=sys.stderr)
         print(f"DEBUG: Tensor min/max: {tensor.min():.4f}/{tensor.max():.4f}", file=sys.stderr)
         
+        # Calculate unique hash of tensor to verify inputs are actually different
+        import hashlib
+        tensor_bytes = tensor.numpy().tobytes()
+        tensor_hash = hashlib.md5(tensor_bytes).hexdigest()[:12]
+        print(f"DEBUG: Tensor hash (first 12 chars): {tensor_hash}", file=sys.stderr)
+        
         return tensor
         
     except Exception as e:

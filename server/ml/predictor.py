@@ -11,8 +11,8 @@ import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from models import Model, Model20d
 
-def binarize(tensor, threshold=0.5):
-    """Apply binarization with adjusted threshold for better chart preservation"""
+def binarize(tensor, threshold=0.05):
+    """Apply binarization exactly as in user's transformOneImage"""
     return (tensor > threshold).float()
 
 def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:

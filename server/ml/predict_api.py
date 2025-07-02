@@ -12,7 +12,7 @@ import os
 import tracemalloc
 import sys
 import json
-from fmp_client import FMP
+from fmp_client import FMPClient
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 
@@ -40,7 +40,8 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         
         # Get real market data from FMP API
         print(f"8. FETCHING DATA: from {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')}", file=sys.stderr)
-        price_data = FMP.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
+        fmp_client = FMPClient()
+        price_data = fmp_client.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
         
         if not price_data:
             raise Exception(f"No market data available for {ticker} from FMP")

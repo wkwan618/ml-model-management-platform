@@ -36,28 +36,39 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         print(f"7. MODEL PATH: {model_file_path}", file=sys.stderr)
         # Fetch authentic market data
         end_date = pd.to_datetime(as_of_date)
-        # CRITICAL: Fetch at least 2*lookback days to eliminate NaN values in moving averages
-        # This matches user's implementation that ensures no NaN values
-        start_date = end_date - pd.Timedelta(days=lookback_days * 2)  # Get 2*lookback_days total
-        
-        # Get real market data from FMP API
-        print(f"8. FETCHING DATA: from {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')}", file=sys.stderr)
-        fmp_client = FMPClient()
-        price_data = fmp_client.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
-        
-        if not price_data:
-            raise Exception(f"No market data available for {ticker} from FMP")
-        
-        print(f"9. DATA RECEIVED: {len(price_data)} trading days", file=sys.stderr)
-        
-        # Ensure we have at least lookback_days of data
-        if len(price_data) < lookback_days:
-            raise Exception(f"Insufficient data: only {len(price_data)} days available, need at least {lookback_days}")
-        
-        # Prefer 2*lookback but work with what we have
+        # CRITICAL: Keep expanding date range until we have enough data for NaN-free moving averages
         min_required_days = lookback_days * 2
-        if len(price_data) < min_required_days:
-            print(f"WARNING: Only {len(price_data)} days available (prefer {min_required_days}), proceeding with available data", file=sys.stderr)
+        max_attempts = 5
+        extra_days_multiplier = 2
+        
+        for attempt in range(max_attempts):
+            # Start with 2*lookback, then expand if needed
+            total_days_to_fetch = lookback_days * extra_days_multiplier
+            start_date = end_date - pd.Timedelta(days=total_days_to_fetch)
+            
+            print(f"8. ATTEMPT {attempt + 1}: FETCHING DATA from {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')} (requesting {total_days_to_fetch} days)", file=sys.stderr)
+            
+            fmp_client = FMPClient()
+            price_data = fmp_client.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
+            
+            if not price_data:
+                raise Exception(f"No market data available for {ticker} from FMP")
+            
+            print(f"9. DATA RECEIVED: {len(price_data)} trading days", file=sys.stderr)
+            
+            # Check if we have enough data
+            if len(price_data) >= min_required_days:
+                print(f"SUCCESS: Got {len(price_data)} days (need {min_required_days})", file=sys.stderr)
+                break
+            elif len(price_data) >= lookback_days:
+                print(f"ACCEPTABLE: Got {len(price_data)} days (prefer {min_required_days}, minimum {lookback_days})", file=sys.stderr)
+                break
+            else:
+                print(f"INSUFFICIENT: Got {len(price_data)} days, need at least {lookback_days}. Expanding search...", file=sys.stderr)
+                extra_days_multiplier += 1  # Expand search range
+                
+                if attempt == max_attempts - 1:
+                    raise Exception(f"Could not find enough data after {max_attempts} attempts. Only {len(price_data)} days available, need at least {lookback_days}")
         
         # Convert ALL fetched data to DataFrame for moving average calculation
         # This ensures no NaN values in moving averages (matching user's approach)

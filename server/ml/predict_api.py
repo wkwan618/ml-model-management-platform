@@ -31,6 +31,9 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
     Generate chart and make ML prediction using user's actual models
     """
     try:
+        print(f"==== PYTHON PREDICTION SCRIPT START ====", file=sys.stderr)
+        print(f"6. INPUTS: ticker={ticker}, date={as_of_date}, days={lookback_days}", file=sys.stderr)
+        print(f"7. MODEL PATH: {model_file_path}", file=sys.stderr)
         # Fetch authentic market data
         end_date = pd.to_datetime(as_of_date)
         start_date = end_date - pd.Timedelta(days=lookback_days + 30)  # Extra buffer for data
@@ -68,6 +71,8 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         folder_path = "temp_charts"
         file_name = f"{ticker}_{as_of_date}_{lookback_days}day"
         
+        print(f"8. GENERATING NEW CHART: {folder_path}/{file_name}.png", file=sys.stderr)
+        
         chart_result = createOneChart(
             tradingDates=trading_dates,
             closes=closes,
@@ -98,9 +103,14 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         if not model_file_path or not os.path.exists(model_file_path):
             raise Exception(f"Model file not found: {model_file_path}")
         
+        print(f"9. LOADING MODEL: {model_file_path}", file=sys.stderr)
+        print(f"10. FEEDING CHART TO MODEL: {chart_path}", file=sys.stderr)
+        
         # Import ML prediction functionality
         from predictor import predict_with_model
         prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
+        
+        print(f"11. MODEL PREDICTION COMPLETE: {prediction_result['prediction']} ({prediction_result['confidence']:.4f})", file=sys.stderr)
         
         # Combine results
         result = {

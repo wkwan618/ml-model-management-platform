@@ -231,7 +231,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const startDateStr = startDate.toISOString().split('T')[0];
       const endDateStr = asOfDate;
 
-      console.log(`Generating chart for ${ticker} from ${startDateStr} to ${endDateStr} (${lookbackDaysNum} days)`);
+      console.log(`\n==== PREDICTION PROCESS START ====`);
+      console.log(`1. TICKER: ${ticker}, DATE: ${asOfDate}, LOOKBACK: ${lookbackDaysNum} days`);
+      console.log(`2. MODEL SELECTED: ${mainModel.name} (ID: ${mainModel.id})`);
+      console.log(`3. MODEL FILE: uploads/${mainModel.filename}`);
+      console.log(`4. GENERATING CHART: ${ticker} from ${startDateStr} to ${endDateStr}`);
 
       // Generate chart and attempt ML prediction using integrated API
       const startTime = Date.now();
@@ -240,6 +244,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         // Call integrated chart generation + ML prediction script
         const modelPath = `uploads/${mainModel.filename}`;
+        console.log(`5. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
+        
         const result = await new Promise<any>((resolve, reject) => {
           const python = spawn('python3', [
             'server/ml/predict_api.py',

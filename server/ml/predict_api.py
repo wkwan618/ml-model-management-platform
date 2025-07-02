@@ -12,7 +12,7 @@ import os
 import tracemalloc
 import sys
 import json
-import yfinance as yf
+from fmp_client import FMP
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 
@@ -38,34 +38,39 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         end_date = pd.to_datetime(as_of_date)
         start_date = end_date - pd.Timedelta(days=lookback_days + 30)  # Extra buffer for data
         
-        # Get real market data from yfinance
-        stock = yf.Ticker(ticker)
-        hist_data = stock.history(start=start_date.strftime('%Y-%m-%d'), 
-                                 end=end_date.strftime('%Y-%m-%d'))
+        # Get real market data from FMP API
+        print(f"8. FETCHING DATA: from {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')}", file=sys.stderr)
+        price_data = FMP.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
         
-        if hist_data.empty:
-            raise Exception(f"No market data available for {ticker}")
+        if not price_data:
+            raise Exception(f"No market data available for {ticker} from FMP")
         
-        # Prepare data for chart generation
-        hist_data.reset_index(inplace=True)
-        hist_data['Date_str'] = hist_data['Date'].dt.strftime('%Y-%m-%d')
+        print(f"9. DATA RECEIVED: {len(price_data)} trading days", file=sys.stderr)
         
-        # Get the required number of trading days
-        latest_data = hist_data.tail(lookback_days)
-        if len(latest_data) < lookback_days:
-            raise Exception(f"Insufficient data: only {len(latest_data)} days available, need {lookback_days}")
+        # Get the required number of trading days (most recent)
+        if len(price_data) < lookback_days:
+            raise Exception(f"Insufficient data: only {len(price_data)} days available, need {lookback_days}")
+        
+        # Take the most recent lookback_days
+        latest_data = price_data[-lookback_days:]
         
         # Extract data for chart generation
-        trading_dates = latest_data['Date_str'].tolist()
-        closes = latest_data['Close'].tolist()
-        volumes = latest_data['Volume'].tolist()
-        opens = latest_data['Open'].tolist()
-        highs = latest_data['High'].tolist()
-        lows = latest_data['Low'].tolist()
+        trading_dates = [item.date for item in latest_data]
+        closes = [item.close for item in latest_data]
+        volumes = [float(item.volume) for item in latest_data]
+        opens = [item.open for item in latest_data]
+        highs = [item.high for item in latest_data]
+        lows = [item.low for item in latest_data]
         
         # Calculate moving averages
-        latest_data['MA'] = latest_data['Close'].rolling(window=min(5, len(latest_data))).mean()
-        moving_averages = latest_data['MA'].fillna(latest_data['Close']).tolist()
+        window_size = min(5, len(closes))
+        moving_averages = []
+        for i in range(len(closes)):
+            if i < window_size - 1:
+                moving_averages.append(closes[i])  # Use actual close for insufficient data
+            else:
+                ma = sum(closes[i-window_size+1:i+1]) / window_size
+                moving_averages.append(ma)
         
         # Generate chart using user's exact createOneChart function
         folder_path = "temp_charts"

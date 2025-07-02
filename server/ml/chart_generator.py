@@ -11,7 +11,7 @@ import os
 import tracemalloc
 import sys
 import json
-import yfinance as yf
+from .fmp_client import FMP
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 
@@ -203,24 +203,29 @@ def main():
         # Create output directory
         os.makedirs("temp_charts", exist_ok=True)
         
-        # Download stock data using yfinance
-        stock = yf.Ticker(ticker)
-        df = stock.history(start=start_date, end=end_date)
+        # Download stock data using FMP
+        price_data = FMP.getTickerHistoricalPrices(ticker, start_date, end_date)
         
-        if df.empty:
+        if not price_data:
             raise ValueError(f"No data found for ticker {ticker} in the specified date range")
         
         # Prepare data for chart generation
-        trading_dates = [date.strftime('%Y-%m-%d') for date in df.index]
-        closes = df['Close'].tolist()
-        volumes = df['Volume'].tolist()
-        opens = df['Open'].tolist()
-        highs = df['High'].tolist()
-        lows = df['Low'].tolist()
+        trading_dates = [item.date for item in price_data]
+        closes = [item.close for item in price_data]
+        volumes = [float(item.volume) for item in price_data]
+        opens = [item.open for item in price_data]
+        highs = [item.high for item in price_data]
+        lows = [item.low for item in price_data]
         
         # Calculate moving average for the lookback period
-        ma_window = min(lookback_days, len(df))
-        moving_averages = df['Close'].rolling(window=ma_window).mean().tolist()
+        ma_window = min(lookback_days, len(closes))
+        moving_averages = []
+        for i in range(len(closes)):
+            if i < ma_window - 1:
+                moving_averages.append(closes[i])  # Use actual close for insufficient data
+            else:
+                ma = sum(closes[i-ma_window+1:i+1]) / ma_window
+                moving_averages.append(ma)
         
         # Create the chart filename
         chart_filename = f"{ticker}_{end_date}_{lookback_days}day"

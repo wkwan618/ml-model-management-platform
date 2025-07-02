@@ -27,7 +27,7 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
             # Working backwards: input needs to be 8x60 to get 2x60 after two MaxPool2d((2,1))
             target_size = (60, 8)  # (width, height)
         elif lookback_days == 20:
-            # Model20d expects different input dimensions - calculate separately
+            # Model20d expects exactly (64, 60) as per line 78: x.reshape(-1,1,64,60)
             target_size = (60, 64)
         else:
             # Default size
@@ -95,12 +95,21 @@ def predict_with_model(chart_path: str, lookback_days: int, model_file_path: str
         
         # Make prediction
         with torch.no_grad():
+            print(f"DEBUG: Input tensor shape before model: {input_tensor.shape}", file=sys.stderr)
+            print(f"DEBUG: Input tensor min/max before model: {input_tensor.min():.4f}/{input_tensor.max():.4f}", file=sys.stderr)
+            
             outputs = model(input_tensor)
+            print(f"DEBUG: Model outputs: {outputs}", file=sys.stderr)
+            print(f"DEBUG: Model outputs shape: {outputs.shape}", file=sys.stderr)
             
             # Apply softmax to get probabilities
             probabilities = torch.softmax(outputs, dim=1)
+            print(f"DEBUG: Softmax probabilities: {probabilities}", file=sys.stderr)
+            
             up_probability = probabilities[0][0].item()
             down_probability = probabilities[0][1].item()
+            
+            print(f"DEBUG: Final probabilities - Up: {up_probability:.6f}, Down: {down_probability:.6f}", file=sys.stderr)
             
             prediction = "Up" if up_probability > down_probability else "Down"
             confidence = max(up_probability, down_probability)

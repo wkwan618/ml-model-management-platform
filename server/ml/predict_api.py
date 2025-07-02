@@ -95,29 +95,12 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
                 print(f"Error encoding chart to base64: {e}")
         
         # Check if ML models are available and model file exists
-        prediction_result = None
-        if model_file_path and os.path.exists(model_file_path):
-            try:
-                # Import ML prediction functionality
-                from predictor import predict_with_model
-                prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
-            except ImportError:
-                # PyTorch not available
-                prediction_result = {
-                    "error": "PyTorch not installed - ML prediction unavailable",
-                    "chart_generated": True
-                }
-            except Exception as e:
-                prediction_result = {
-                    "error": f"ML prediction failed: {str(e)}",
-                    "chart_generated": True
-                }
-        else:
-            prediction_result = {
-                "error": "No trained model available for this lookback period",
-                "chart_generated": True,
-                "model_required": f"Upload a .pth model file for {lookback_days}-day predictions"
-            }
+        if not model_file_path or not os.path.exists(model_file_path):
+            raise Exception(f"Model file not found: {model_file_path}")
+        
+        # Import ML prediction functionality
+        from predictor import predict_with_model
+        prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
         
         # Combine results
         result = {

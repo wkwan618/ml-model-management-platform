@@ -207,7 +207,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const mainModel = await storage.getMainModelByLookbackDays(lookbackDaysNum);
       if (!mainModel) {
         return res.status(404).json({ 
-          error: `No main model found for ${lookbackDaysNum}-day predictions. Please upload and set a main model for this timeframe.` 
+          error: `No main model found for ${lookbackDaysNum}-day predictions.` 
         });
       }
 

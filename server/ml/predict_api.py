@@ -77,6 +77,10 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         folder_path = "temp_charts"
         file_name = f"{ticker}_{as_of_date}_{lookback_days}day"
         
+        # Ensure the temp_charts directory exists
+        if not os.path.exists(folder_path):
+            os.makedirs(folder_path)
+        
         print(f"8. GENERATING NEW CHART: {folder_path}/{file_name}.png", file=sys.stderr)
         
         chart_result = createOneChart(
@@ -95,15 +99,18 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         
         chart_path = f"{folder_path}/{file_name}.png"
         
+        # Verify chart was created
+        if not os.path.exists(chart_path):
+            raise Exception(f"Chart generation failed - file not found: {chart_path}")
+        
         # Convert chart to base64 for direct inclusion in response
         chart_image_base64 = None
-        if os.path.exists(chart_path):
-            try:
-                import base64
-                with open(chart_path, 'rb') as img_file:
-                    chart_image_base64 = base64.b64encode(img_file.read()).decode('utf-8')
-            except Exception as e:
-                print(f"Error encoding chart to base64: {e}")
+        try:
+            import base64
+            with open(chart_path, 'rb') as img_file:
+                chart_image_base64 = base64.b64encode(img_file.read()).decode('utf-8')
+        except Exception as e:
+            print(f"Error encoding chart to base64: {e}", file=sys.stderr)
         
         # Check if ML models are available and model file exists
         if not model_file_path or not os.path.exists(model_file_path):

@@ -111,11 +111,11 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         moving_averages = stack['movingAverage'].tolist()
         
         # DEBUG: Print moving average values
-        print(f"DEBUG Moving averages: {moving_averages}")
-        print(f"DEBUG NaN count in moving averages: {sum(1 for x in moving_averages if pd.isna(x))}")
-        print(f"DEBUG Stack shape: {stack.shape}")
-        print(f"DEBUG First 5 moving averages: {moving_averages[:5]}")
-        print(f"DEBUG Last 5 moving averages: {moving_averages[-5:]}")
+        print(f"DEBUG Moving averages: {moving_averages}", file=sys.stderr)
+        print(f"DEBUG NaN count in moving averages: {sum(1 for x in moving_averages if pd.isna(x))}", file=sys.stderr)
+        print(f"DEBUG Stack shape: {stack.shape}", file=sys.stderr)
+        print(f"DEBUG First 5 moving averages: {moving_averages[:5]}", file=sys.stderr)
+        print(f"DEBUG Last 5 moving averages: {moving_averages[-5:]}", file=sys.stderr)
         
         # Generate chart using user's exact createOneChart function
         folder_path = "temp_charts"

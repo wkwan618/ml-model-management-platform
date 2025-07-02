@@ -86,15 +86,6 @@ def createOneChart(
             )
             style_memory_after = get_memory_usage()
         
-            # DEBUG: Print data statistics for debugging
-            print(f"DEBUG Chart Data for {fileName}:", file=sys.stderr)
-            print(f"  Trading dates range: {tradingDates[0]} to {tradingDates[-1]}", file=sys.stderr)
-            print(f"  Close prices: min={min(closes):.2f}, max={max(closes):.2f}, mean={sum(closes)/len(closes):.2f}", file=sys.stderr)
-            print(f"  Volume: min={min(volumes):.0f}, max={max(volumes):.0f}", file=sys.stderr)
-            print(f"  Opens: min={min(opens):.2f}, max={max(opens):.2f}", file=sys.stderr)
-            print(f"  Highs: min={min(highs):.2f}, max={max(highs):.2f}", file=sys.stderr)
-            print(f"  Lows: min={min(lows):.2f}, max={max(lows):.2f}", file=sys.stderr)
-            
             # Track plot creation
             plot_memory_before = get_memory_usage()
             fig, axlist = mpf.plot(

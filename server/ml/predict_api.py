@@ -63,12 +63,12 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         highs = [item.high for item in latest_data]
         lows = [item.low for item in latest_data]
         
-        # Calculate moving averages
-        window_size = min(5, len(closes))
+        # Calculate moving averages - EXACT match with user's processDataToGraphData 
+        window_size = 20  # Fixed 20-day window like user's system
         moving_averages = []
         for i in range(len(closes)):
             if i < window_size - 1:
-                moving_averages.append(closes[i])  # Use actual close for insufficient data
+                moving_averages.append(float('nan'))  # Use NaN for insufficient data like user's system
             else:
                 ma = sum(closes[i-window_size+1:i+1]) / window_size
                 moving_averages.append(ma)

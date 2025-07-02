@@ -50,10 +50,14 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         
         print(f"9. DATA RECEIVED: {len(price_data)} trading days", file=sys.stderr)
         
-        # Ensure we have enough data for moving average calculation without NaN values
+        # Ensure we have at least lookback_days of data
+        if len(price_data) < lookback_days:
+            raise Exception(f"Insufficient data: only {len(price_data)} days available, need at least {lookback_days}")
+        
+        # Prefer 2*lookback but work with what we have
         min_required_days = lookback_days * 2
         if len(price_data) < min_required_days:
-            raise Exception(f"Insufficient data: only {len(price_data)} days available, need at least {min_required_days} for NaN-free moving averages")
+            print(f"WARNING: Only {len(price_data)} days available (prefer {min_required_days}), proceeding with available data")
         
         # Convert ALL fetched data to DataFrame for moving average calculation
         # This ensures no NaN values in moving averages (matching user's approach)

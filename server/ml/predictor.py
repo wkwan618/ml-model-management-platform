@@ -24,12 +24,11 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
         if lookback_days not in [5, 20, 60]: 
             raise Exception(f"lookbackDays must be 5, 20, or 60, but got {lookback_days}")
         
-        # Set resize dimensions to match trained model architectures
-        # NOTE: User's transformOneImage specifies (32,15) for 5-day, but the Model architecture
-        # was trained with (60,8) dimensions. Using model-compatible dimensions.
-        resizer = (60, 8)   # Matches Model() architecture: 15360 features
+        # Set resize dimensions exactly as user's transformOneImage
+        # Using user's exact specifications from transformOneImage function
+        resizer = (32, 15)  # User's default for 5-day
         if lookback_days == 20:
-            resizer = (64, 60)  # Matches Model20d() architecture  
+            resizer = (64, 60)  # User's exact specification for 20-day
         if lookback_days == 60:
             resizer = (96, 180) # User's specification for 60-day
             

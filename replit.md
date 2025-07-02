@@ -119,6 +119,9 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 2, 2025: ADDED BINARIZATION - Threshold 0.05 converts images to pure black/white (0.0 and 255.0 values)
 ✓ July 2, 2025: SYSTEM RESET - All models, predictions, and charts cleared for fresh testing
 ✓ July 2, 2025: FIXED 5-DAY MODEL DIMENSIONS - Corrected input size from (32,15) to (60,8) to match trained model architecture
+✓ July 2, 2025: IDENTIFIED OUTPUT DIFFERENCES - User's testing environment uses pre-existing charts and different model/lookback combinations
+✓ July 2, 2025: REVERTED TO EXACT transformOneImage DIMENSIONS - Now using user's exact (32,15), (64,60), (96,180) specifications
+✓ July 2, 2025: UPDATED 5-DAY MODEL ARCHITECTURE - Changed linear layer from 15360 to 12288 features to match transformOneImage(5,...)
 ```
 
 ## User Preferences

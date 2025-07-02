@@ -82,7 +82,7 @@ class Model20d(nn.Module):
         x = x.reshape(-1,46080)
         x = self.fc1(x)
         #x = self.softmax(x)
-        return x
+        return xDo
 
 
 class ResidualBlock(nn.Module):

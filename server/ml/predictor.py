@@ -1,77 +1,83 @@
 """
-Real ML prediction integration using user's actual model architectures
+Real ML prediction integration using user's EXACT transformOneImage logic
 """
 import torch
 import numpy as np
 from PIL import Image
 import os
 import sys
+import gc
 import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from models import Model, Model20d
 
+def binarize(tensor, threshold=0.05):
+    """Apply binarization exactly as in user's transformOneImage"""
+    return (tensor > threshold).float()
+
 def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
     """
-    Transform chart image into tensor format expected by the models
-    Based on user's transformOneImage function requirements
+    Transform chart image using EXACT user's transformOneImage logic
     """
     try:
-        # Load and preprocess image
-        image = Image.open(image_path).convert('L')  # Convert to grayscale
+        # Validate lookback days exactly as user's code
+        if lookback_days not in [5, 20, 60]: 
+            raise Exception(f"lookbackDays must be 5, 20, or 60, but got {lookback_days}")
         
-        print(f"DEBUG: Original image size: {image.size}", file=sys.stderr)
+        # Set resize dimensions exactly as user's getImageTransform
+        resizer = (32, 15)  # Default for 5-day
+        if lookback_days == 20:
+            resizer = (64, 60)  # User's exact dimensions
+        if lookback_days == 60:
+            resizer = (96, 180)
+            
+        print(f"DEBUG: Original image path: {image_path}", file=sys.stderr)
+        print(f"DEBUG: Lookback days: {lookback_days}, Target size: {resizer}", file=sys.stderr)
         
-        # Resize based on lookback days (matching user's model expectations)
-        if lookback_days == 5:
-            # Model expects 15360 features: 128 channels * 2 height * 60 width = 15360
-            # Working backwards: input needs to be 8x60 to get 2x60 after two MaxPool2d((2,1))
-            target_size = (60, 8)  # (width, height)
-        elif lookback_days == 20:
-            # Model20d expects exactly (64, 60) as per line 78: x.reshape(-1,1,64,60)
-            target_size = (60, 64)
-        else:
-            # Default size
-            target_size = (60, 8)
+        # Load and process image exactly as user's transformOneImage
+        with Image.open(image_path) as image:
+            # Convert to grayscale (num_output_channels=1)
+            image = image.convert('L')
+            print(f"DEBUG: Original image size: {image.size}", file=sys.stderr)
+            
+            # Resize using user's exact dimensions
+            image = image.resize(resizer, Image.Resampling.LANCZOS)
+            print(f"DEBUG: After resize: {image.size}", file=sys.stderr)
+            
+            # Convert to tensor (ToTensor() equivalent)
+            image_array = np.array(image).astype(np.float32) / 255.0
+            tensor = torch.from_numpy(image_array).unsqueeze(0)  # Add channel dimension
+            
+            # Apply binarization exactly as user's Lambda function
+            tensor = binarize(tensor)
+            
+            # Scale by 255 exactly as user's code
+            tensor = tensor * 255
+            
+        # Force garbage collection as in user's code
+        gc.collect()
         
-        print(f"DEBUG: Target size for {lookback_days} days: {target_size}", file=sys.stderr)
-        
-        image = image.resize(target_size, Image.Resampling.LANCZOS)
-        
-        # Convert to numpy array and normalize
-        image_array = np.array(image).astype(np.float32)
-        image_array = image_array / 255.0  # Normalize to [0, 1]
-        
-        # Debug: Check pixel value statistics
-        print(f"DEBUG: Image array shape: {image_array.shape}", file=sys.stderr)
-        print(f"DEBUG: Min pixel value: {image_array.min():.4f}", file=sys.stderr)
-        print(f"DEBUG: Max pixel value: {image_array.max():.4f}", file=sys.stderr)
-        print(f"DEBUG: Mean pixel value: {image_array.mean():.4f}", file=sys.stderr)
-        print(f"DEBUG: Std pixel value: {image_array.std():.4f}", file=sys.stderr)
-        
-        # Add channel dimension and convert to tensor
-        # Shape: (1, height, width) for single channel grayscale
-        tensor = torch.from_numpy(image_array).unsqueeze(0)
-        
-        print(f"DEBUG: Final tensor shape: {tensor.shape}", file=sys.stderr)
-        print(f"DEBUG: Tensor min/max: {tensor.min():.4f}/{tensor.max():.4f}", file=sys.stderr)
-        
-        # Calculate unique hash of tensor to verify inputs are actually different
+        # Calculate and log tensor hash for debugging
         import hashlib
         tensor_bytes = tensor.numpy().tobytes()
         tensor_hash = hashlib.md5(tensor_bytes).hexdigest()[:12]
         print(f"DEBUG: Tensor hash (first 12 chars): {tensor_hash}", file=sys.stderr)
+        print(f"DEBUG: Final tensor shape: {tensor.shape}", file=sys.stderr)
+        print(f"DEBUG: Final tensor stats: min={tensor.min():.4f}, max={tensor.max():.4f}, mean={tensor.mean():.4f}", file=sys.stderr)
+        print(f"DEBUG: Unique values after binarization: {len(torch.unique(tensor))}", file=sys.stderr)
         
         return tensor
         
     except Exception as e:
-        raise Exception(f"Failed to transform chart image: {str(e)}")
+        print(f"ERROR in transform_chart_image: {e}", file=sys.stderr)
+        raise
 
 def predict_with_model(chart_path: str, lookback_days: int, model_file_path: str) -> dict:
     """
     Make prediction using user's actual model architecture
     """
     try:
-        # Transform the chart image
+        # Transform the chart image using user's exact logic
         input_tensor = transform_chart_image(chart_path, lookback_days)
         
         # Add batch dimension: (1, 1, height, width)

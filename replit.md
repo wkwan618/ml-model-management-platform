@@ -114,6 +114,10 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ June 30, 2025: Implemented PostgreSQL database for persistent model storage between sessions
 ✓ June 30, 2025: Updated Model20d architecture with new layer structure and LeakyReLU activation
 ✓ July 2, 2025: REMOVED ALL FALLBACK ERROR MESSAGES - System now fails properly instead of showing fake responses
+✓ July 2, 2025: FIXED IMAGE PROCESSING - Implemented user's exact transformOneImage logic with proper binarization
+✓ July 2, 2025: CORRECTED RESIZE DIMENSIONS - Now using (64, 60) for 20-day models as per user's specification
+✓ July 2, 2025: ADDED BINARIZATION - Threshold 0.05 converts images to pure black/white (0.0 and 255.0 values)
+✓ July 2, 2025: SYSTEM RESET - All models, predictions, and charts cleared for fresh testing
 ```
 
 ## User Preferences

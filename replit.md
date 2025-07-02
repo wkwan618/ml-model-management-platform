@@ -122,6 +122,8 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 2, 2025: IDENTIFIED OUTPUT DIFFERENCES - User's testing environment uses pre-existing charts and different model/lookback combinations
 ✓ July 2, 2025: REVERTED TO EXACT transformOneImage DIMENSIONS - Now using user's exact (32,15), (64,60), (96,180) specifications
 ✓ July 2, 2025: UPDATED 5-DAY MODEL ARCHITECTURE - Changed linear layer from 15360 to 12288 features to match transformOneImage(5,...)
+✓ July 2, 2025: MIGRATED TO FMP API - Replaced yfinance with Financial Modeling Prep for more reliable market data
+✓ July 2, 2025: VERIFIED FMP INTEGRATION - API working with authenticated access to real historical price data
 ```
 
 ## User Preferences

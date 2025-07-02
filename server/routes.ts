@@ -11,7 +11,18 @@ import { spawn } from "child_process";
 
 // Configure multer for file uploads
 const upload = multer({
-  dest: "uploads/",
+  storage: multer.diskStorage({
+    destination: "uploads/",
+    filename: (req, file, cb) => {
+      // Use original filename instead of hashing
+      const originalName = file.originalname;
+      const timestamp = Date.now();
+      
+      // Add timestamp prefix to prevent conflicts
+      const filename = `${timestamp}_${originalName}`;
+      cb(null, filename);
+    }
+  }),
   fileFilter: (req, file, cb) => {
     if (file.originalname.endsWith('.pth')) {
       cb(null, true);
@@ -118,10 +129,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get file stats
       const stats = await fs.stat(req.file.path);
       
-      // Create model record with actual hashed filename
+      // Create model record with original filename
       const model = await storage.createModel({
         name,
-        filename: req.file.filename, // Use the hashed filename, not originalname
+        filename: req.file.filename, // Now uses original filename instead of hash
         description: description || "",
         status: "uploading",
         fileSize: stats.size,

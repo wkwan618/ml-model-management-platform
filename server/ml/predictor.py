@@ -19,6 +19,8 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
         # Load and preprocess image
         image = Image.open(image_path).convert('L')  # Convert to grayscale
         
+        print(f"DEBUG: Original image size: {image.size}", file=sys.stderr)
+        
         # Resize based on lookback days (matching user's model expectations)
         if lookback_days == 5:
             # Model expects 15360 features: 128 channels * 2 height * 60 width = 15360
@@ -31,15 +33,27 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
             # Default size
             target_size = (60, 8)
         
+        print(f"DEBUG: Target size for {lookback_days} days: {target_size}", file=sys.stderr)
+        
         image = image.resize(target_size, Image.Resampling.LANCZOS)
         
         # Convert to numpy array and normalize
         image_array = np.array(image).astype(np.float32)
         image_array = image_array / 255.0  # Normalize to [0, 1]
         
+        # Debug: Check pixel value statistics
+        print(f"DEBUG: Image array shape: {image_array.shape}", file=sys.stderr)
+        print(f"DEBUG: Min pixel value: {image_array.min():.4f}", file=sys.stderr)
+        print(f"DEBUG: Max pixel value: {image_array.max():.4f}", file=sys.stderr)
+        print(f"DEBUG: Mean pixel value: {image_array.mean():.4f}", file=sys.stderr)
+        print(f"DEBUG: Std pixel value: {image_array.std():.4f}", file=sys.stderr)
+        
         # Add channel dimension and convert to tensor
         # Shape: (1, height, width) for single channel grayscale
         tensor = torch.from_numpy(image_array).unsqueeze(0)
+        
+        print(f"DEBUG: Final tensor shape: {tensor.shape}", file=sys.stderr)
+        print(f"DEBUG: Tensor min/max: {tensor.min():.4f}/{tensor.max():.4f}", file=sys.stderr)
         
         return tensor
         

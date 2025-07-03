@@ -1,4 +1,4 @@
-import { Brain, BarChart3, Box, FlaskRound, Book, Settings, User } from "lucide-react";
+import { Brain, BarChart3, Box, FlaskRound, Book, Settings, User, FileImage } from "lucide-react";
 
 interface SidebarProps {
   activeTab: string;
@@ -10,6 +10,7 @@ export default function Sidebar({ activeTab, onTabChange }: SidebarProps) {
     { id: "dashboard", label: "Dashboard", icon: BarChart3 },
     { id: "models", label: "Models", icon: Box },
     { id: "api-testing", label: "API Testing", icon: FlaskRound },
+    { id: "chart-testing", label: "Chart Tester", icon: FileImage },
     { id: "documentation", label: "Documentation", icon: Book },
     { id: "settings", label: "Settings", icon: Settings },
   ];

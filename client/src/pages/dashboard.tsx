@@ -4,6 +4,7 @@ import Sidebar from "@/components/sidebar";
 import UploadZone from "@/components/upload-zone";
 import ModelCard from "@/components/model-card";
 import ApiTester from "@/components/api-tester";
+import ChartTester from "@/components/chart-tester";
 import { Card, CardContent } from "@/components/ui/card";
 import { Brain, Box, CheckCircle, TrendingUp, HardDrive } from "lucide-react";
 import type { Model } from "@shared/schema";
@@ -191,6 +192,8 @@ export default function Dashboard() {
           )}
 
           {activeTab === "api-testing" && <ApiTester models={models} />}
+          
+          {activeTab === "chart-testing" && <ChartTester />}
 
           {activeTab === "models" && (
             <Card>

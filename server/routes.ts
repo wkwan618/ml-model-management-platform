@@ -353,6 +353,157 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Test chart image directly with model
+  app.post("/api/test-chart", imageUpload.single('chart'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No chart image provided" });
+      }
+
+      const { lookbackDays } = req.body;
+      if (!lookbackDays) {
+        return res.status(400).json({ error: "lookbackDays is required" });
+      }
+
+      const lookbackDaysNum = parseInt(lookbackDays);
+      if (![5, 20, 60].includes(lookbackDaysNum)) {
+        return res.status(400).json({ error: "lookbackDays must be 5, 20, or 60" });
+      }
+
+      // Get the main model for this lookback period
+      const mainModel = await storage.getMainModelByLookbackDays(lookbackDaysNum);
+      if (!mainModel) {
+        return res.status(404).json({ 
+          error: `No main model found for ${lookbackDaysNum}-day predictions.` 
+        });
+      }
+
+      if (mainModel.status !== "ready") {
+        return res.status(400).json({ 
+          error: `Main model for ${lookbackDaysNum}-day predictions is not ready. Status: ${mainModel.status}` 
+        });
+      }
+
+      console.log(`\n==== CHART TEST PROCESS START ====`);
+      console.log(`1. CHART FILE: ${req.file.filename}`);
+      console.log(`2. MODEL SELECTED: ${mainModel.name} (ID: ${mainModel.id})`);
+      console.log(`3. MODEL FILE: uploads/${mainModel.filename}`);
+
+      // Test chart with model using predictor script
+      const startTime = Date.now();
+      
+      try {
+        const modelPath = `uploads/${mainModel.filename}`;
+        console.log(`4. CALLING PYTHON SCRIPT: test_chart.py with model ${modelPath}`);
+        
+        const result = await new Promise<any>((resolve, reject) => {
+          const python = spawn('python3', [
+            'server/ml/test_chart.py',
+            req.file!.path,
+            modelPath
+          ], {
+            cwd: process.cwd(),
+            stdio: ['pipe', 'pipe', 'pipe']
+          });
+
+          let output = '';
+          let error = '';
+
+          python.stdout.on('data', (data) => {
+            output += data.toString();
+          });
+
+          python.stderr.on('data', (data) => {
+            error += data.toString();
+          });
+
+          python.on('close', (code) => {
+            if (code === 0) {
+              try {
+                // Parse the output - expecting prediction, up_prob, down_prob from test_chart.py
+                const lines = output.trim().split('\n');
+                const predictionLine = lines.find(line => line.startsWith('Prediction:'));
+                const upLine = lines.find(line => line.startsWith('Up:'));
+                const downLine = lines.find(line => line.startsWith('Down:'));
+
+                if (predictionLine && upLine && downLine) {
+                  const prediction = predictionLine.split(':')[1].trim();
+                  const upProb = parseFloat(upLine.split(':')[1].trim());
+                  const downProb = parseFloat(downLine.split(':')[1].trim());
+                  const confidence = Math.max(upProb, downProb);
+
+                  resolve({
+                    success: true,
+                    prediction,
+                    up_probability: upProb,
+                    down_probability: downProb,
+                    confidence,
+                    model_type: `${lookbackDaysNum}day`,
+                    is_high_confidence: confidence >= 0.58
+                  });
+                } else {
+                  reject(new Error(`Unexpected output format: ${output}`));
+                }
+              } catch (parseError) {
+                reject(new Error(`Failed to parse output: ${parseError}`));
+              }
+            } else {
+              reject(new Error(`Python script failed: ${error}`));
+            }
+          });
+        });
+
+        const processingTime = (Date.now() - startTime) / 1000;
+        console.log(`5. CHART TEST COMPLETE: ${result.prediction} (${(result.confidence * 100).toFixed(2)}%)`);
+
+        // Clean up uploaded file
+        try {
+          await fs.unlink(req.file.path);
+        } catch (cleanupError) {
+          console.warn(`Failed to cleanup uploaded file: ${cleanupError}`);
+        }
+
+        // Increment API calls counter
+        await storage.incrementApiCalls(mainModel.id);
+
+        return res.json({
+          success: true,
+          prediction: result.prediction,
+          up_probability: result.up_probability,
+          down_probability: result.down_probability,
+          confidence: result.confidence,
+          model_type: result.model_type,
+          is_high_confidence: result.is_high_confidence,
+          processing_time: processingTime,
+          model_id: mainModel.id,
+          model_name: mainModel.name
+        });
+
+      } catch (error: any) {
+        console.error("Chart test error:", error);
+        
+        // Clean up uploaded file
+        try {
+          await fs.unlink(req.file.path);
+        } catch (cleanupError) {
+          console.warn(`Failed to cleanup uploaded file: ${cleanupError}`);
+        }
+        
+        return res.status(500).json({ 
+          success: false,
+          error: `Chart test failed: ${error.message}` 
+        });
+      }
+
+    } catch (error) {
+      console.error("Chart test error:", error);
+      res.status(500).json({ 
+        success: false,
+        error: "Internal server error during chart test" 
+      });
+    }
+  });
+
   // Get model statistics with breakdown by lookback days
   app.get("/api/stats", async (req, res) => {
     try {

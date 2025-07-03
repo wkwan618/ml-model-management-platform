@@ -36,14 +36,14 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         print(f"7. MODEL PATH: {model_file_path}", file=sys.stderr)
         # Fetch authentic market data
         end_date = pd.to_datetime(as_of_date)
-        # CRITICAL: Get enough data to eliminate ALL NaN values in moving averages
-        min_required_days = lookback_days + 20  # Ensure sufficient data for clean moving averages
-        max_attempts = 5
-        extra_days_multiplier = 2
+        # MATCH TRAINING DATA FORMAT: Get exactly 41 rows with NaN values like training data
+        min_required_days = 41  # Exact match to training data format
+        max_attempts = 1  # No expansion - use exact format
+        extra_days_multiplier = 1
         
         for attempt in range(max_attempts):
-            # Start with 2*lookback, then expand if needed
-            total_days_to_fetch = lookback_days * extra_days_multiplier
+            # Fetch exactly 41 days to match training data format
+            total_days_to_fetch = 41
             start_date = end_date - pd.Timedelta(days=total_days_to_fetch)
             
             print(f"8. ATTEMPT {attempt + 1}: FETCHING DATA from {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')} (requesting {total_days_to_fetch} days)", file=sys.stderr)

@@ -2,6 +2,7 @@
 Real ML prediction integration using user's EXACT transformOneImage logic
 """
 import torch
+import torchvision.transforms as transforms
 import numpy as np
 from PIL import Image
 import os
@@ -35,25 +36,21 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
         print(f"DEBUG: Original image path: {image_path}", file=sys.stderr)
         print(f"DEBUG: Lookback days: {lookback_days}, Target size: {resizer}", file=sys.stderr)
         
-        # Load and process image exactly as user's transformOneImage
-        with Image.open(image_path) as image:
-            # Convert to grayscale (num_output_channels=1)
-            image = image.convert('L')
-            print(f"DEBUG: Original image size: {image.size}", file=sys.stderr)
-            
-            # Resize using user's exact dimensions
-            image = image.resize(resizer, Image.Resampling.LANCZOS)
-            print(f"DEBUG: After resize: {image.size}", file=sys.stderr)
-            
-            # Convert to tensor (ToTensor() equivalent)
-            image_array = np.array(image).astype(np.float32) / 255.0
-            tensor = torch.from_numpy(image_array).unsqueeze(0)  # Add channel dimension
-            
-            # Apply binarization exactly as user's Lambda function
-            tensor = binarize(tensor)
-            
-            # Scale by 255 exactly as user's code
-            tensor = tensor * 255
+        # Load image
+        image = Image.open(image_path)
+        print(f"DEBUG: Original image size: {image.size}", file=sys.stderr)
+        
+        # Apply transforms.Compose exactly as user specified
+        imageTransform = transforms.Compose([
+            transforms.Grayscale(num_output_channels=1),
+            transforms.Resize(resizer),
+            transforms.ToTensor(),
+            transforms.Lambda(lambda x: binarize(x))
+        ])
+        
+        # Apply the transformation pipeline
+        tensor = imageTransform(image)
+        print(f"DEBUG: After resize: {resizer}", file=sys.stderr)
             
         # Force garbage collection as in user's code
         gc.collect()

@@ -119,8 +119,8 @@ def predict_with_model(chart_path: str, lookback_days: int, model_file_path: str
             probabilities = torch.softmax(outputs, dim=1)
             print(f"DEBUG: Softmax probabilities: {probabilities}", file=sys.stderr)
             
-            up_probability = probabilities[0][0].item()
-            down_probability = probabilities[0][1].item()
+            up_probability = probabilities[0][1].item()  # Index 1 = Up
+            down_probability = probabilities[0][0].item()  # Index 0 = Down
             
             print(f"DEBUG: Final probabilities - Up: {up_probability:.6f}, Down: {down_probability:.6f}", file=sys.stderr)
             

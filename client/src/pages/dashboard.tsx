@@ -234,7 +234,7 @@ export default function Dashboard() {
                     <div className="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
                       <div className="flex items-center space-x-3">
                         <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-medium">POST</span>
-                        <code className="text-gray-900 font-mono">/api/predict/{model_id}</code>
+                        <code className="text-gray-900 font-mono">/api/predict</code>
                       </div>
                       <span className="text-sm text-gray-500">Make prediction</span>
                     </div>

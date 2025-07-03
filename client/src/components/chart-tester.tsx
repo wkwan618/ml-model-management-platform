@@ -36,12 +36,14 @@ export default function ChartTester() {
   const { toast } = useToast();
 
   // Get available models
-  const { data: models = [] } = useQuery<Model[]>({
+  const { data: modelsData } = useQuery<{ models: Model[] }>({
     queryKey: ['/api/models'],
   });
+  
+  const models = modelsData?.models || [];
 
   // Get main models for each lookback period
-  const mainModels = models.filter(model => model.isMain);
+  const mainModels = (models || []).filter(model => model.isMain);
   const availableLookbackDays = Array.from(new Set(mainModels.map(m => m.lookbackDays))).sort();
 
   const testChartMutation = useMutation({

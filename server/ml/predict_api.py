@@ -36,10 +36,10 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         print(f"7. MODEL PATH: {model_file_path}", file=sys.stderr)
         # Fetch authentic market data
         end_date = pd.to_datetime(as_of_date)
-        # CRITICAL: Keep expanding date range until we have enough data for NaN-free moving averages
-        min_required_days = 28  # Fixed 28 days lookback
-        max_attempts = 5
-        extra_days_multiplier = 2
+        # MATCH USER'S EXACT APPROACH: Get roughly 41 rows like in notebook
+        min_required_days = 41  # Match user's notebook exactly (41 total rows)
+        max_attempts = 1  # Don't expand, use exact data like user
+        extra_days_multiplier = 1
         
         for attempt in range(max_attempts):
             # Start with 2*lookback, then expand if needed

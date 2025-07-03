@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=2.3.1",
     "pandas>=2.3.0",
     "pillow>=11.2.1",
+    "predictor>=0.1.2",
     "psutil>=7.0.0",
     "requests>=2.32.4",
     "torch>=2.7.1",

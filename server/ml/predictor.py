@@ -7,6 +7,7 @@ from PIL import Image
 import os
 import sys
 import gc
+from torchvision import transforms
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from models import Model, Model20d
@@ -16,56 +17,35 @@ def binarize(tensor, threshold=0.05):
     return (tensor > threshold).float()
 
 
-def pil_to_tensor(image):
-    """Convert PIL image to tensor like transforms.ToTensor()"""
-    image = np.array(image).astype(np.float32) / 255.0
-    if len(image.shape) == 2:  # grayscale
-        image = image[np.newaxis, :]  # Add channel dimension
-    else:  # RGB
-        image = image.transpose(2, 0, 1)  # HWC to CHW
-    return torch.from_numpy(image)
-
-
-def transformOneImage(lookbackDays: int,
-                      fileName: str,
-                      chartsFolderPath: str,
-                      fileExtension: str = ".png") -> torch.Tensor:
-    if lookbackDays not in [5, 20, 60]:
-        raise Exception(
-            f"lookbackDays must be 5, 20, or 60, but got {lookbackDays}")
-
-    # Set resize dimensions exactly as user's code
+def getImageTransform(lookbackDays):
+    if lookbackDays not in [5, 20, 60]: 
+        raise Exception(f"lookbackDays must be 5, 20, or 60, but got {lookbackDays}")
     resizer = (32, 15)
     if lookbackDays == 20:
         resizer = (64, 60)
     if lookbackDays == 60:
         resizer = (96, 180)
+    imageTransform = transforms.Compose([
+        transforms.Grayscale(num_output_channels=1),
+        transforms.Resize(resizer),
+        transforms.ToTensor(),
+        transforms.Lambda(lambda x: binarize(x))
+    ])
+    return imageTransform
 
+
+def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, fileExtension: str = ".png") -> torch.Tensor:
+    imageTransform = getImageTransform(lookbackDays)
     fileNameWithExtension = f"{fileName}{fileExtension}"
-    if fileNameWithExtension.endswith(fileExtension) == False:
-        raise Exception(
-            f"File {fileNameWithExtension} is not a {fileExtension} file")
-
+    if fileNameWithExtension.endswith(fileExtension) == False: 
+        raise Exception(f"File {fileNameWithExtension} is not a {fileExtension} file")
+    
     fullPath = os.path.join(chartsFolderPath, fileNameWithExtension)
-
+    
     try:
         with Image.open(fullPath) as image:
-            # Apply exact transformation pipeline as user's transforms.Compose:
-            # 1. Grayscale(num_output_channels=1)
-            image = image.convert('L')
-
-            # 2. Resize(resizer)
-            image = image.resize(resizer, Image.Resampling.LANCZOS)
-
-            # 3. ToTensor()
-            vectorImage = pil_to_tensor(image)
-
-            # 4. Lambda(lambda x: binarize(x))
-            vectorImage = binarize(vectorImage)
-
-            # User's final step: multiply by 255
+            vectorImage = imageTransform(image)
             vectorImage = vectorImage * 255
-
             return vectorImage
     finally:
         gc.collect()  # Force garbage collection after processing
@@ -73,7 +53,7 @@ def transformOneImage(lookbackDays: int,
 
 def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
     """
-    Transform chart image using EXACT user's transformOneImage logic
+    Transform chart image using EXACT user's torchvision transformOneImage logic
     """
     try:
         print(f"DEBUG: Original image path: {image_path}", file=sys.stderr)

@@ -2,64 +2,96 @@
 Real ML prediction integration using user's EXACT transformOneImage logic
 """
 import torch
-import torchvision.transforms as transforms
 import numpy as np
 from PIL import Image
 import os
 import sys
 import gc
-import os
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from models import Model, Model20d
 
 def binarize(tensor, threshold=0.05):
-    """Apply binarization exactly as in user's transformOneImage"""
     return (tensor > threshold).float()
+
+def pil_to_tensor(image):
+    """Convert PIL image to tensor like transforms.ToTensor()"""
+    image = np.array(image).astype(np.float32) / 255.0
+    if len(image.shape) == 2:  # grayscale
+        image = image[np.newaxis, :]  # Add channel dimension
+    else:  # RGB
+        image = image.transpose(2, 0, 1)  # HWC to CHW
+    return torch.from_numpy(image)
+
+def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, fileExtension: str = ".png") -> torch.Tensor:
+    if lookbackDays not in [5, 20, 60]: 
+        raise Exception(f"lookbackDays must be 5, 20, or 60, but got {lookbackDays}")
+    
+    # Set resize dimensions exactly as user's code
+    resizer = (32, 15)
+    if lookbackDays == 20:
+        resizer = (64, 60)
+    if lookbackDays == 60:
+        resizer = (96, 180)
+    
+    fileNameWithExtension = f"{fileName}{fileExtension}"
+    if fileNameWithExtension.endswith(fileExtension) == False: 
+        raise Exception(f"File {fileNameWithExtension} is not a {fileExtension} file")
+    
+    fullPath = os.path.join(chartsFolderPath, fileNameWithExtension)
+    
+    try:
+        with Image.open(fullPath) as image:
+            # Apply exact transformation pipeline as user's transforms.Compose:
+            # 1. Grayscale(num_output_channels=1)
+            image = image.convert('L')
+            
+            # 2. Resize(resizer)
+            image = image.resize(resizer, Image.Resampling.LANCZOS)
+            
+            # 3. ToTensor()
+            vectorImage = pil_to_tensor(image)
+            
+            # 4. Lambda(lambda x: binarize(x))
+            vectorImage = binarize(vectorImage)
+            
+            # User's final step: multiply by 255
+            vectorImage = vectorImage * 255
+            
+            return vectorImage
+    finally:
+        gc.collect()  # Force garbage collection after processing
 
 def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
     """
     Transform chart image using EXACT user's transformOneImage logic
     """
     try:
-        # Validate lookback days exactly as user's code
-        if lookback_days not in [5, 20, 60]: 
-            raise Exception(f"lookbackDays must be 5, 20, or 60, but got {lookback_days}")
-        
-        # Set resize dimensions exactly as user's transformOneImage
-        # Using user's exact specifications from transformOneImage function
-        resizer = (32, 15)  # User's default for 5-day
-        if lookback_days == 20:
-            resizer = (64, 60)  # User's exact specification for 20-day
-        if lookback_days == 60:
-            resizer = (96, 180) # User's specification for 60-day
-            
         print(f"DEBUG: Original image path: {image_path}", file=sys.stderr)
-        print(f"DEBUG: Lookback days: {lookback_days}, Target size: {resizer}", file=sys.stderr)
+        print(f"DEBUG: Lookback days: {lookback_days}", file=sys.stderr)
         
-        # Load image
-        image = Image.open(image_path)
-        print(f"DEBUG: Original image size: {image.size}", file=sys.stderr)
+        # Use user's exact transformOneImage function
+        # Extract directory and filename from path
+        chartsFolderPath = os.path.dirname(image_path)
+        fileName = os.path.basename(image_path)
         
-        # Apply transforms.Compose exactly as user specified
-        imageTransform = transforms.Compose([
-            transforms.Grayscale(num_output_channels=1),
-            transforms.Resize(resizer),
-            transforms.ToTensor(),
-            transforms.Lambda(lambda x: binarize(x))
-        ])
+        # Remove extension to get just the filename
+        if fileName.endswith('.png'):
+            fileName = fileName[:-4]
+            fileExtension = '.png'
+        else:
+            # Handle other extensions
+            name_parts = fileName.rsplit('.', 1)
+            if len(name_parts) == 2:
+                fileName = name_parts[0]
+                fileExtension = '.' + name_parts[1]
+            else:
+                fileName = fileName
+                fileExtension = ''
         
-        # Apply the transformation pipeline
-        tensor = imageTransform(image)
-        print(f"DEBUG: After resize: {resizer}", file=sys.stderr)
-            
-        # Force garbage collection as in user's code
-        gc.collect()
+        # Call user's exact transformOneImage function
+        tensor = transformOneImage(lookback_days, fileName, chartsFolderPath, fileExtension)
         
-        # Calculate and log tensor hash for debugging
-        import hashlib
-        tensor_bytes = tensor.numpy().tobytes()
-        tensor_hash = hashlib.md5(tensor_bytes).hexdigest()[:12]
-        print(f"DEBUG: Tensor hash (first 12 chars): {tensor_hash}", file=sys.stderr)
+        # Debug information
         print(f"DEBUG: Final tensor shape: {tensor.shape}", file=sys.stderr)
         print(f"DEBUG: Final tensor stats: min={tensor.min():.4f}, max={tensor.max():.4f}, mean={tensor.mean():.4f}", file=sys.stderr)
         print(f"DEBUG: Unique values after binarization: {len(torch.unique(tensor))}", file=sys.stderr)

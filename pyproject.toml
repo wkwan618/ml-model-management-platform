@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
     "matplotlib>=3.10.3",
     "mplfinance>=0.12.10b0",
+    "numpy>=2.3.1",
     "pandas>=2.3.0",
     "pillow>=11.2.1",
     "psutil>=7.0.0",

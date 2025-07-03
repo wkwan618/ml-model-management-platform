@@ -132,6 +132,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 2, 2025: ADDED INTELLIGENT DATA EXPANSION - System progressively expands search range until enough data found for NaN-free moving averages
 ✓ July 2, 2025: INCREASED TO 3*LOOKBACK DATA FETCHING - Now fetches 60 days for 20-day models to ensure completely clean moving averages
 ✓ July 3, 2025: CHARTS CONFIRMED WORKING - User confirmed charts now look good and match reference images
+✓ July 3, 2025: REDUCED TO 28-DAY LOOKBACK - Changed from 60 days to 28 days for more focused moving averages
 ```
 
 ## User Preferences

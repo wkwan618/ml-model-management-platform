@@ -133,8 +133,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 2, 2025: INCREASED TO 3*LOOKBACK DATA FETCHING - Now fetches 60 days for 20-day models to ensure completely clean moving averages
 ✓ July 3, 2025: CHARTS CONFIRMED WORKING - User confirmed charts now look good and match reference images
 ✓ July 3, 2025: REDUCED TO 28-DAY LOOKBACK - Changed from 60 days to 28 days for more focused moving averages
-✓ July 3, 2025: IDENTIFIED TRAINING DATA FORMAT - Models were trained on 41 rows with 19 NaN values in moving averages
-✓ July 3, 2025: MATCHED TRAINING DATA FORMAT - System now replicates exact 41-day format with NaN values to match model expectations
+✓ July 3, 2025: REVERTED TO CLEAN DATA APPROACH - System eliminates NaN values for reliable ML model inputs
 ```
 
 ## User Preferences

@@ -57,8 +57,9 @@ def test_chart_image(chart_path, model_path):
         output = model(tensor)
         probabilities = torch.softmax(output, dim=1)
         
-        up_prob = probabilities[0][1].item()
-        down_prob = probabilities[0][0].item()
+        # FIXED: Match user's exact probability ordering
+        up_prob = probabilities[0][0].item()    # Index 0 = Up
+        down_prob = probabilities[0][1].item()  # Index 1 = Down
         prediction = "Up" if up_prob > down_prob else "Down"
         
         print(f"Prediction: {prediction}")

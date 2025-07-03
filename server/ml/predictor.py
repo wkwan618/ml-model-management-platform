@@ -7,11 +7,14 @@ from PIL import Image
 import os
 import sys
 import gc
+
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from models import Model, Model20d
 
+
 def binarize(tensor, threshold=0.05):
     return (tensor > threshold).float()
+
 
 def pil_to_tensor(image):
     """Convert PIL image to tensor like transforms.ToTensor()"""
@@ -22,44 +25,51 @@ def pil_to_tensor(image):
         image = image.transpose(2, 0, 1)  # HWC to CHW
     return torch.from_numpy(image)
 
-def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, fileExtension: str = ".png") -> torch.Tensor:
-    if lookbackDays not in [5, 20, 60]: 
-        raise Exception(f"lookbackDays must be 5, 20, or 60, but got {lookbackDays}")
-    
+
+def transformOneImage(lookbackDays: int,
+                      fileName: str,
+                      chartsFolderPath: str,
+                      fileExtension: str = ".png") -> torch.Tensor:
+    if lookbackDays not in [5, 20, 60]:
+        raise Exception(
+            f"lookbackDays must be 5, 20, or 60, but got {lookbackDays}")
+
     # Set resize dimensions exactly as user's code
     resizer = (32, 15)
     if lookbackDays == 20:
         resizer = (64, 60)
     if lookbackDays == 60:
         resizer = (96, 180)
-    
+
     fileNameWithExtension = f"{fileName}{fileExtension}"
-    if fileNameWithExtension.endswith(fileExtension) == False: 
-        raise Exception(f"File {fileNameWithExtension} is not a {fileExtension} file")
-    
+    if fileNameWithExtension.endswith(fileExtension) == False:
+        raise Exception(
+            f"File {fileNameWithExtension} is not a {fileExtension} file")
+
     fullPath = os.path.join(chartsFolderPath, fileNameWithExtension)
-    
+
     try:
         with Image.open(fullPath) as image:
             # Apply exact transformation pipeline as user's transforms.Compose:
             # 1. Grayscale(num_output_channels=1)
             image = image.convert('L')
-            
+
             # 2. Resize(resizer)
             image = image.resize(resizer, Image.Resampling.LANCZOS)
-            
+
             # 3. ToTensor()
             vectorImage = pil_to_tensor(image)
-            
+
             # 4. Lambda(lambda x: binarize(x))
             vectorImage = binarize(vectorImage)
-            
+
             # User's final step: multiply by 255
             vectorImage = vectorImage * 255
-            
+
             return vectorImage
     finally:
         gc.collect()  # Force garbage collection after processing
+
 
 def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
     """
@@ -68,12 +78,12 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
     try:
         print(f"DEBUG: Original image path: {image_path}", file=sys.stderr)
         print(f"DEBUG: Lookback days: {lookback_days}", file=sys.stderr)
-        
+
         # Use user's exact transformOneImage function
         # Extract directory and filename from path
         chartsFolderPath = os.path.dirname(image_path)
         fileName = os.path.basename(image_path)
-        
+
         # Remove extension to get just the filename
         if fileName.endswith('.png'):
             fileName = fileName[:-4]
@@ -87,44 +97,53 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
             else:
                 fileName = fileName
                 fileExtension = ''
-        
+
         # Call user's exact transformOneImage function
-        tensor = transformOneImage(lookback_days, fileName, chartsFolderPath, fileExtension)
-        
+        tensor = transformOneImage(lookback_days, fileName, chartsFolderPath,
+                                   fileExtension)
+
         # Debug information
         print(f"DEBUG: Final tensor shape: {tensor.shape}", file=sys.stderr)
-        print(f"DEBUG: Final tensor stats: min={tensor.min():.4f}, max={tensor.max():.4f}, mean={tensor.mean():.4f}", file=sys.stderr)
-        print(f"DEBUG: Unique values after binarization: {len(torch.unique(tensor))}", file=sys.stderr)
-        
+        print(
+            f"DEBUG: Final tensor stats: min={tensor.min():.4f}, max={tensor.max():.4f}, mean={tensor.mean():.4f}",
+            file=sys.stderr)
+        print(
+            f"DEBUG: Unique values after binarization: {len(torch.unique(tensor))}",
+            file=sys.stderr)
+
         return tensor
-        
+
     except Exception as e:
         print(f"ERROR in transform_chart_image: {e}", file=sys.stderr)
         raise
 
-def predict_with_model(chart_path: str, lookback_days: int, model_file_path: str) -> dict:
+
+def predict_with_model(chart_path: str, lookback_days: int,
+                       model_file_path: str) -> dict:
     """
     Make prediction using user's actual model architecture
     """
     try:
         # Transform the chart image using user's exact logic
         input_tensor = transform_chart_image(chart_path, lookback_days)
-        
+
         # Add batch dimension: (1, 1, height, width)
-        input_tensor = input_tensor.unsqueeze(0)
-        
+        input_tensor = torch.from_numpy(input_tensor.numpy()).unsqueeze(0)
+
         # Load appropriate model architecture
         if lookback_days == 5:
             model = Model()
         elif lookback_days == 20:
             model = Model20d()
         else:
-            raise Exception(f"No model architecture defined for {lookback_days} days")
-        
+            raise Exception(
+                f"No model architecture defined for {lookback_days} days")
+
         # Load model weights
         if os.path.exists(model_file_path):
-            checkpoint = torch.load(model_file_path, map_location=torch.device('cpu'))
-            
+            checkpoint = torch.load(model_file_path,
+                                    map_location=torch.device('cpu'))
+
             # Handle different checkpoint formats
             if 'model_state_dict' in checkpoint:
                 model.load_state_dict(checkpoint['model_state_dict'])
@@ -132,41 +151,52 @@ def predict_with_model(chart_path: str, lookback_days: int, model_file_path: str
                 model.load_state_dict(checkpoint)
         else:
             raise Exception(f"Model file not found: {model_file_path}")
-        
+
         model.eval()
-        
+
         # Make prediction
         with torch.no_grad():
-            print(f"DEBUG: Input tensor shape before model: {input_tensor.shape}", file=sys.stderr)
-            print(f"DEBUG: Input tensor min/max before model: {input_tensor.min():.4f}/{input_tensor.max():.4f}", file=sys.stderr)
-            
+            print(
+                f"DEBUG: Input tensor shape before model: {input_tensor.shape}",
+                file=sys.stderr)
+            print(
+                f"DEBUG: Input tensor min/max before model: {input_tensor.min():.4f}/{input_tensor.max():.4f}",
+                file=sys.stderr)
+
             outputs = model(input_tensor)
             print(f"DEBUG: Model outputs: {outputs}", file=sys.stderr)
-            print(f"DEBUG: Model outputs shape: {outputs.shape}", file=sys.stderr)
-            
+            print(f"DEBUG: Model outputs shape: {outputs.shape}",
+                  file=sys.stderr)
+
             # Apply softmax to get probabilities
             probabilities = torch.softmax(outputs, dim=1)
-            print(f"DEBUG: Softmax probabilities: {probabilities}", file=sys.stderr)
-            
-            up_probability = probabilities[0][1].item()  # Index 1 = Up
-            down_probability = probabilities[0][0].item()  # Index 0 = Down
-            
-            print(f"DEBUG: Final probabilities - Up: {up_probability:.6f}, Down: {down_probability:.6f}", file=sys.stderr)
-            
+            print(f"DEBUG: Softmax probabilities: {probabilities}",
+                  file=sys.stderr)
+
+            # FIXED: Match user's exact probability ordering
+            up_probability = probabilities[0][0].item()    # Index 0 = Up
+            down_probability = probabilities[0][1].item()  # Index 1 = Down
+
+            print(
+                f"DEBUG: Final probabilities - Up: {up_probability:.6f}, Down: {down_probability:.6f}",
+                file=sys.stderr)
+
             prediction = "Up" if up_probability > down_probability else "Down"
             confidence = max(up_probability, down_probability)
-        
+
         return {
             "prediction": prediction,
             "up_probability": up_probability,
             "down_probability": down_probability,
             "confidence": confidence,
             "model_type": f"{lookback_days}day",
-            "is_high_confidence": confidence >= 0.58  # User's threshold from guess_with_model
+            "is_high_confidence":
+            confidence >= 0.58  # User's threshold from guess_with_model
         }
-        
+
     except Exception as e:
         raise Exception(f"Prediction failed: {str(e)}")
+
 
 def get_main_model_path(lookback_days: int) -> str:
     """

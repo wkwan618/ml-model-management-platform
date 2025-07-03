@@ -43,7 +43,7 @@ export default function ChartTester() {
   const models = modelsData?.models || [];
 
   // Get main models for each lookback period
-  const mainModels = (models || []).filter(model => model.isMain);
+  const mainModels = (models || []).filter(model => model.isMainModel);
   const availableLookbackDays = Array.from(new Set(mainModels.map(m => m.lookbackDays))).sort();
 
   const testChartMutation = useMutation({

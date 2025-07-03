@@ -29,7 +29,10 @@ def test_chart_image(chart_path, model_path):
     print(f"Image size: {image.size}")
     
     # Resize to 64x60 for 20-day model
-    image = image.resize((64, 60), Image.LANCZOS)
+    try:
+        image = image.resize((64, 60), Image.LANCZOS)
+    except AttributeError:
+        image = image.resize((64, 60), Image.Resampling.LANCZOS)
     
     # Convert to tensor and binarize
     transform = transforms.ToTensor()
@@ -64,8 +67,12 @@ def test_chart_image(chart_path, model_path):
         return prediction, up_prob, down_prob
 
 if __name__ == "__main__":
-    chart_path = "../../attached_assets/U_2025-02-13_2025-03-13_2025-03-13_1751526929379.png"
-    model_path = "../../uploads/cnn20250627_20_5_mix-13.pth"
+    if len(sys.argv) != 3:
+        print("Usage: python test_chart.py <chart_path> <model_path>")
+        sys.exit(1)
+    
+    chart_path = sys.argv[1]
+    model_path = sys.argv[2]
     
     if os.path.exists(chart_path) and os.path.exists(model_path):
         test_chart_image(chart_path, model_path)

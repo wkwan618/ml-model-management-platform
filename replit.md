@@ -135,6 +135,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 3, 2025: REDUCED TO 28-DAY LOOKBACK - Changed from 60 days to 28 days for more focused moving averages
 ✓ July 3, 2025: REVERTED TO CLEAN DATA APPROACH - System eliminates NaN values for reliable ML model inputs
 ✓ July 3, 2025: MAXIMUM DATA FETCHING - System now fetches up to 9x lookback days (180 days for 20-day models) for properly positioned moving averages
+✓ July 3, 2025: IDENTIFIED CHART GENERATION ISSUE - User's chart gives opposite prediction (Up 61.85%) vs our system (Down 61.85%) with same model
 ```
 
 ## User Preferences

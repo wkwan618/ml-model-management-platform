@@ -42,7 +42,7 @@ class Model(nn.Module):
         self.conv2 = self.conv2.apply(self.init_weights)
 
         self.DropOut = nn.Dropout(p=0.3)
-        self.FC = nn.Linear(12288, 2)  # Updated to match transformOneImage(5,...) dimensions: (32,15) -> 12288 features
+        self.FC = nn.Linear(15360, 2)  # Updated to match uploaded model: (32,15) -> 15360 features
         self.init_weights(self.FC)
         # Removed softmax as CrossEntropyLoss will handle it
 

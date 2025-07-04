@@ -24,6 +24,12 @@ class FMPClient:
         import os
         self.api_key = api_key or os.getenv('FMP_API_KEY') or "demo"
         self.base_url = "https://financialmodelingprep.com/api/v3"
+        
+        # Debug API key status
+        if self.api_key == "demo":
+            print(f"WARNING: Using demo FMP API key - limited functionality", file=sys.stderr)
+        else:
+            print(f"INFO: Using FMP API key: {self.api_key[:8]}...", file=sys.stderr)
     
     def getTickerHistoricalPrices(self, ticker: str, start_date: str, end_date: str) -> List[PriceData]:
         """
@@ -45,10 +51,18 @@ class FMPClient:
         }
         
         try:
+            print(f"DEBUG: Making FMP API request to {url} with key: {self.api_key[:8]}...", file=sys.stderr)
             response = requests.get(url, params=params, timeout=30)
             response.raise_for_status()
             
             data = response.json()
+            
+            # Check for API key errors
+            if 'Error Message' in data:
+                print(f"FMP API ERROR: {data['Error Message']}", file=sys.stderr)
+                if 'API key' in data['Error Message'] or 'Invalid API' in data['Error Message']:
+                    raise Exception(f"FMP API Key Error: {data['Error Message']}")
+                return []
             
             if 'historical' not in data:
                 print(f"No historical data found for {ticker}", file=sys.stderr)

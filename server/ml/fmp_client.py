@@ -1,6 +1,7 @@
 """
 Financial Modeling Prep (FMP) API client for historical price data
 """
+import sys
 import requests
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
@@ -50,7 +51,7 @@ class FMPClient:
             data = response.json()
             
             if 'historical' not in data:
-                print(f"No historical data found for {ticker}")
+                print(f"No historical data found for {ticker}", file=sys.stderr)
                 return []
             
             historical_data = data['historical']
@@ -69,7 +70,7 @@ class FMPClient:
                     )
                     prices.append(price_data)
                 except (ValueError, KeyError) as e:
-                    print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}")
+                    print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}", file=sys.stderr)
                     continue
             
             # Sort by date (oldest first)
@@ -78,10 +79,10 @@ class FMPClient:
             return prices
             
         except requests.exceptions.RequestException as e:
-            print(f"Error fetching data from FMP for {ticker}: {e}")
+            print(f"Error fetching data from FMP for {ticker}: {e}", file=sys.stderr)
             return []
         except Exception as e:
-            print(f"Unexpected error fetching {ticker} data: {e}")
+            print(f"Unexpected error fetching {ticker} data: {e}", file=sys.stderr)
             return []
 
 # Global instance

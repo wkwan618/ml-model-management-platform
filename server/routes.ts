@@ -293,13 +293,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
           python.on('close', (code) => {
             if (code === 0) {
               try {
-                const result = JSON.parse(output.trim());
+                const trimmedOutput = output.trim();
+                console.log(`Raw Python output (first 500 chars): ${trimmedOutput.substring(0, 500)}`);
+                const result = JSON.parse(trimmedOutput);
                 resolve(result);
               } catch (e) {
-                reject(new Error(`Failed to parse Python output: ${e}`));
+                console.error(`JSON parse error: ${e}`);
+                console.error(`Python stdout: ${output}`);
+                console.error(`Python stderr: ${errorOutput}`);
+                reject(new Error(`Failed to parse Python output: ${e.message}. Output: ${output.substring(0, 200)}`));
               }
             } else {
-              reject(new Error(`Prediction API failed with code ${code}: ${errorOutput}`));
+              console.error(`Python process failed with code ${code}`);
+              console.error(`Python stderr: ${errorOutput}`);
+              console.error(`Python stdout: ${output}`);
+              reject(new Error(`Prediction API failed with code ${code}: ${errorOutput || output}`));
             }
           });
 

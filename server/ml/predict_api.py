@@ -198,20 +198,32 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
 
 def main():
     """Command line interface"""
-    if len(sys.argv) != 5:
-        print(json.dumps({
+    try:
+        if len(sys.argv) != 5:
+            print(json.dumps({
+                "success": False,
+                "error": "Usage: python predict_api.py <ticker> <as_of_date> <lookback_days> <model_path>"
+            }))
+            sys.exit(1)
+        
+        ticker = sys.argv[1]
+        as_of_date = sys.argv[2]
+        lookback_days = int(sys.argv[3])
+        model_path = sys.argv[4] if sys.argv[4] != "null" else None
+        
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
+        print(json.dumps(result))
+    except Exception as e:
+        # Ensure we always output valid JSON even on unexpected errors
+        error_result = {
             "success": False,
-            "error": "Usage: python predict_api.py <ticker> <as_of_date> <lookback_days> <model_path>"
-        }))
+            "error": f"Unexpected error in main: {str(e)}",
+            "ticker": sys.argv[1] if len(sys.argv) > 1 else "unknown",
+            "as_of_date": sys.argv[2] if len(sys.argv) > 2 else "unknown",
+            "lookback_days": sys.argv[3] if len(sys.argv) > 3 else "unknown"
+        }
+        print(json.dumps(error_result))
         sys.exit(1)
-    
-    ticker = sys.argv[1]
-    as_of_date = sys.argv[2]
-    lookback_days = int(sys.argv[3])
-    model_path = sys.argv[4] if sys.argv[4] != "null" else None
-    
-    result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
-    print(json.dumps(result))
 
 if __name__ == "__main__":
     main()

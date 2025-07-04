@@ -174,8 +174,31 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteModel(id: number): Promise<boolean> {
-    const result = await this.db.delete(models).where(eq(models.id, id));
-    return result.rowCount > 0;
+    console.log(`Storage.deleteModel called for ID: ${id}`);
+    
+    // First check if model exists
+    const existingModel = await this.getModel(id);
+    if (!existingModel) {
+      console.log(`Model ${id} does not exist in database`);
+      return false;
+    }
+    
+    console.log(`Found model to delete: ${existingModel.name}`);
+    
+    try {
+      await this.db.delete(models).where(eq(models.id, id));
+      console.log(`Delete operation completed`);
+      
+      // Check if model was actually deleted by trying to find it again
+      const checkDeleted = await this.getModel(id);
+      const wasDeleted = !checkDeleted;
+      console.log(`Model deletion confirmed: ${wasDeleted}`);
+      
+      return wasDeleted;
+    } catch (error) {
+      console.log(`Delete operation failed:`, error);
+      return false;
+    }
   }
 
   async setMainModel(id: number, lookbackDays: number): Promise<void> {

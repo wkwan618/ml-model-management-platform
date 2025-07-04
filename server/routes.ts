@@ -182,11 +182,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Invalid model ID" });
       }
 
+      console.log(`DELETE request for model ID: ${id}`);
+      
+      // First check if model exists
+      const model = await storage.getModel(id);
+      if (!model) {
+        console.log(`Model ${id} not found in database`);
+        return res.status(404).json({ error: "Model not found" });
+      }
+      
+      console.log(`Found model: ${model.name}, status: ${model.status}`);
+      
+      // Delete the physical file if it exists
+      try {
+        const filePath = path.join("uploads", model.filename);
+        await fs.unlink(filePath);
+        console.log(`Deleted file: ${filePath}`);
+      } catch (fileError) {
+        console.log(`File deletion failed (may not exist): ${fileError.message}`);
+      }
+
       const deleted = await storage.deleteModel(id);
       if (!deleted) {
+        console.log(`Database deletion failed for model ${id}`);
         return res.status(404).json({ error: "Model not found" });
       }
 
+      console.log(`Successfully deleted model ${id}`);
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting model:", error);

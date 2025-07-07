@@ -31,9 +31,6 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
     Generate chart and make ML prediction using user's actual models
     """
     try:
-        print(f"==== PYTHON PREDICTION SCRIPT START ====", file=sys.stderr)
-        print(f"6. INPUTS: ticker={ticker}, date={as_of_date}, days={lookback_days}", file=sys.stderr)
-        print(f"7. MODEL PATH: {model_file_path}", file=sys.stderr)
         # Fetch authentic market data
         end_date = pd.to_datetime(as_of_date)
         # CRITICAL: Get extensive data for properly positioned moving average line
@@ -46,25 +43,18 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             total_days_to_fetch = lookback_days * (extra_days_multiplier + attempt)
             start_date = end_date - pd.Timedelta(days=total_days_to_fetch)
             
-            print(f"8. ATTEMPT {attempt + 1}: FETCHING DATA from {start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')} (requesting {total_days_to_fetch} days)", file=sys.stderr)
-            
             fmp_client = FMPClient()
             price_data = fmp_client.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
             
             if not price_data:
                 raise Exception(f"No market data available for {ticker} from FMP")
             
-            print(f"9. DATA RECEIVED: {len(price_data)} trading days", file=sys.stderr)
-            
             # Check if we have enough data
             if len(price_data) >= min_required_days:
-                print(f"SUCCESS: Got {len(price_data)} days (need {min_required_days})", file=sys.stderr)
                 break
             elif len(price_data) >= lookback_days:
-                print(f"ACCEPTABLE: Got {len(price_data)} days (prefer {min_required_days}, minimum {lookback_days})", file=sys.stderr)
                 break
             else:
-                print(f"INSUFFICIENT: Got {len(price_data)} days, need at least {lookback_days}. Expanding search...", file=sys.stderr)
                 extra_days_multiplier += 1  # Expand search range
                 
                 if attempt == max_attempts - 1:
@@ -110,13 +100,6 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         volumes = stack['volume'].tolist()
         moving_averages = stack['movingAverage'].tolist()
         
-        # DEBUG: Print moving average values
-        print(f"DEBUG Moving averages: {moving_averages}", file=sys.stderr)
-        print(f"DEBUG NaN count in moving averages: {sum(1 for x in moving_averages if pd.isna(x))}", file=sys.stderr)
-        print(f"DEBUG Stack shape: {stack.shape}", file=sys.stderr)
-        print(f"DEBUG First 5 moving averages: {moving_averages[:5]}", file=sys.stderr)
-        print(f"DEBUG Last 5 moving averages: {moving_averages[-5:]}", file=sys.stderr)
-        
         # Generate chart using user's exact createOneChart function
         folder_path = "temp_charts"
         file_name = f"{ticker}_{as_of_date}_{lookback_days}day"
@@ -124,8 +107,6 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         # Ensure the temp_charts directory exists
         if not os.path.exists(folder_path):
             os.makedirs(folder_path)
-        
-        print(f"8. GENERATING NEW CHART: {folder_path}/{file_name}.png", file=sys.stderr)
         
         chart_result = createOneChart(
             tradingDates=trading_dates,
@@ -160,14 +141,9 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         if not model_file_path or not os.path.exists(model_file_path):
             raise Exception(f"Model file not found: {model_file_path}")
         
-        print(f"9. LOADING MODEL: {model_file_path}", file=sys.stderr)
-        print(f"10. FEEDING CHART TO MODEL: {chart_path}", file=sys.stderr)
-        
         # Import ML prediction functionality
         from predictor import predict_with_model
         prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
-        
-        print(f"11. MODEL PREDICTION COMPLETE: {prediction_result['prediction']} ({prediction_result['confidence']:.4f})", file=sys.stderr)
         
         # Combine results
         result = {

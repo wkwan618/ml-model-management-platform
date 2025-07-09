@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 def check_ticker_data():
     allTickers = [
         "AAPL", "TSLA", "BABA", "NVDA", "KO", "MSTR", "NFLX", "QQQ", "AMD", "JPM",
-        "CRWD", "SPOT", "LLY", "MCD", "IBM", "PEP", "GOOG", "AMZN", "META", "UBER", "WMT"
+        "COST", "MS", "LLY", "MCD", "IBM", "PEP", "GOOG", "AMZN", "META", "DIS", "WMT"
     ]
     
     start_date = "2015-01-01"

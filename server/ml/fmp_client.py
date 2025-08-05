@@ -31,9 +31,50 @@ class FMPClient:
         else:
             print(f"INFO: Using FMP API key: {self.api_key[:8]}...", file=sys.stderr)
     
+    def getRealTimeQuote(self, ticker: str) -> Optional[Dict]:
+        """
+        Get real-time quote data for a ticker
+        
+        Args:
+            ticker: Stock symbol (e.g., 'AAPL', 'SPY')
+            
+        Returns:
+            Dict with current price data or None if not available
+        """
+        url = f"{self.base_url}/quote/{ticker.upper()}"
+        params = {'apikey': self.api_key}
+        
+        try:
+            print(f"DEBUG: Getting real-time quote for {ticker}", file=sys.stderr)
+            response = requests.get(url, params=params, timeout=10)
+            response.raise_for_status()
+            
+            data = response.json()
+            
+            if isinstance(data, list) and len(data) > 0:
+                quote = data[0]  # FMP returns array with single quote
+                return {
+                    'symbol': quote.get('symbol'),
+                    'price': quote.get('price'),
+                    'open': quote.get('open'),
+                    'high': quote.get('dayHigh'),
+                    'low': quote.get('dayLow'),
+                    'volume': quote.get('volume'),
+                    'previousClose': quote.get('previousClose'),
+                    'change': quote.get('change'),
+                    'changesPercentage': quote.get('changesPercentage')
+                }
+            
+            return None
+            
+        except Exception as e:
+            print(f"Error fetching real-time quote for {ticker}: {e}", file=sys.stderr)
+            return None
+    
     def getTickerHistoricalPrices(self, ticker: str, start_date: str, end_date: str) -> List[PriceData]:
         """
         Get historical price data for a ticker between start and end dates
+        Enhanced to include intraday data for current trading day
         
         Args:
             ticker: Stock symbol (e.g., 'AAPL', 'SPY')
@@ -64,13 +105,9 @@ class FMPClient:
                     raise Exception(f"FMP API Key Error: {data['Error Message']}")
                 return []
             
-            if 'historical' not in data:
-                print(f"No historical data found for {ticker}", file=sys.stderr)
-                return []
+            historical_data = data.get('historical', [])
             
-            historical_data = data['historical']
-            
-            # Convert to PriceData objects and sort by date (oldest first)
+            # Convert to PriceData objects
             prices = []
             for item in historical_data:
                 try:
@@ -87,6 +124,14 @@ class FMPClient:
                     print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}", file=sys.stderr)
                     continue
             
+            # Check if we need to add intraday data for today
+            today = datetime.now().strftime('%Y-%m-%d')
+            if end_date >= today:
+                intraday_data = self._getIntradayDataForToday(ticker, today, prices)
+                if intraday_data:
+                    prices.append(intraday_data)
+                    print(f"DEBUG: Added intraday data for {ticker} on {today}", file=sys.stderr)
+            
             # Sort by date (oldest first)
             prices.sort(key=lambda x: x.date)
             
@@ -98,6 +143,59 @@ class FMPClient:
         except Exception as e:
             print(f"Unexpected error fetching {ticker} data: {e}", file=sys.stderr)
             return []
+    
+    def _getIntradayDataForToday(self, ticker: str, today: str, existing_prices: List[PriceData]) -> Optional[PriceData]:
+        """
+        Get intraday data for today if available
+        
+        Scenarios:
+        1. No opening yet: Return None (keep as is)
+        2. Has opening but no close: Use open, high so far, low so far, current price as close
+        3. Has opening and close: Include completed data
+        
+        Args:
+            ticker: Stock symbol
+            today: Today's date in YYYY-MM-DD format
+            existing_prices: List of existing price data to check for today's completed data
+            
+        Returns:
+            PriceData object for today or None
+        """
+        # Check if we already have completed data for today
+        for price in existing_prices:
+            if price.date == today:
+                print(f"DEBUG: Already have completed data for {ticker} on {today}", file=sys.stderr)
+                return None
+        
+        # Try to get real-time quote
+        quote = self.getRealTimeQuote(ticker)
+        if not quote:
+            return None
+        
+        # Check if market has opened (has opening price)
+        if not quote.get('open') or quote.get('open') == 0:
+            print(f"DEBUG: No opening price yet for {ticker} on {today}", file=sys.stderr)
+            return None
+        
+        # We have an opening price, create intraday data
+        open_price = float(quote['open'])
+        high_price = float(quote.get('high', quote.get('price', open_price)))
+        low_price = float(quote.get('low', quote.get('price', open_price)))
+        current_price = float(quote.get('price', open_price))
+        volume = int(quote.get('volume', 0))
+        
+        # Use current price as closing price for intraday data
+        intraday_price = PriceData(
+            date=today,
+            open=open_price,
+            high=high_price,
+            low=low_price,
+            close=current_price,  # Current price as "close" for intraday
+            volume=volume
+        )
+        
+        print(f"DEBUG: Created intraday data for {ticker}: O:{open_price:.2f}, H:{high_price:.2f}, L:{low_price:.2f}, C:{current_price:.2f}", file=sys.stderr)
+        return intraday_price
 
 # Global instance
 FMP = FMPClient()

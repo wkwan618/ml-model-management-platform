@@ -29,6 +29,7 @@ def get_memory_usage():
 def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None):
     """
     Generate chart and make ML prediction using user's actual models
+    Enhanced to handle non-trading days properly
     """
     try:
         # Fetch authentic market data
@@ -74,11 +75,21 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             for item in price_data
         ])
         
+        # Sort by date to ensure proper order
+        full_df['tradingDate'] = pd.to_datetime(full_df['tradingDate'])
+        full_df = full_df.sort_values('tradingDate').reset_index(drop=True)
+        
         # Calculate moving average using pandas rolling on FULL dataset
         full_df['movingAverage'] = full_df['close'].rolling(window=lookback_days).mean()
         
-        # Extract ONLY the final lookback_days window (with NaN-free moving averages)
-        df = full_df.tail(lookback_days).reset_index(drop=True)
+        # NEW LOGIC: For non-trading days, use the previous N trading days
+        # Find the last N trading days available in our dataset
+        # This handles weekends/holidays properly
+        if len(full_df) >= lookback_days:
+            df = full_df.tail(lookback_days).reset_index(drop=True)
+        else:
+            # Use all available data if we don't have enough
+            df = full_df.reset_index(drop=True)
         
         # Extract ONLY the lookback window (stack) - exactly like processDataToGraphData
         # Use the as_of_date to find the correct stack

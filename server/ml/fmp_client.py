@@ -135,6 +135,27 @@ class FMPClient:
             # Sort by date (oldest first)
             prices.sort(key=lambda x: x.date)
             
+            # CRITICAL FIX: Remove stale "today" bar from FMP historical data
+            # FMP often returns a placeholder daily bar for current date where OHLC ≈ yesterday's close
+            if len(prices) >= 2:
+                today_str = datetime.now().strftime('%Y-%m-%d')
+                last, prev = prices[-1], prices[-2]
+                eps = 0.001  # 0.1% tolerance
+                
+                def same_price(a, b):
+                    return abs(a - b) <= (b * eps) if b > 0 else abs(a - b) <= 0.01
+                
+                # Check if last bar is stale (today's date with yesterday's prices)
+                if (last.date >= today_str and 
+                    (same_price(last.close, prev.close) and 
+                     same_price(last.open, prev.close) and 
+                     same_price(last.high, prev.close) and 
+                     same_price(last.low, prev.close)) or 
+                    last.volume == 0):
+                    
+                    print(f"DEBUG: Removing stale 'today' bar for {ticker} on {last.date}: O:{last.open:.2f}, H:{last.high:.2f}, L:{last.low:.2f}, C:{last.close:.2f} (prev close: {prev.close:.2f})", file=sys.stderr)
+                    prices.pop()
+            
             return prices
             
         except requests.exceptions.RequestException as e:

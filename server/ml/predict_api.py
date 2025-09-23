@@ -156,13 +156,21 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         from predictor import predict_with_model
         prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
         
+        # Get the actual trading dates used (convert datetime objects to strings)
+        actual_trading_dates = [date.strftime('%Y-%m-%d') if hasattr(date, 'strftime') else str(date).split()[0] for date in trading_dates]
+        effective_as_of_date = actual_trading_dates[-1]  # Last trading date used
+        weekend_adjusted = effective_as_of_date != as_of_date
+        
         # Combine results
         result = {
             "success": True,
             "chart_path": chart_path,
             "chart_image": chart_image_base64,
             "ticker": ticker,
-            "as_of_date": as_of_date,
+            "as_of_date": as_of_date,  # Original requested date
+            "effective_as_of_date": effective_as_of_date,  # Actual last trading date used
+            "trading_dates": actual_trading_dates,  # All trading dates used in the chart
+            "weekend_adjusted": weekend_adjusted,  # True if requested date was not a trading day
             "lookback_days": lookback_days,
             "data_points": len(trading_dates),
             "prediction": prediction_result

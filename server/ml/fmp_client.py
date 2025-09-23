@@ -184,6 +184,18 @@ class FMPClient:
         current_price = float(quote.get('price', open_price))
         volume = int(quote.get('volume', 0))
         
+        # CRITICAL: Only include intraday data if current price is meaningfully different from open
+        # This prevents repetition issues when current price is stale/unchanged
+        price_change_threshold = 0.001  # 0.1% minimum change required
+        price_change_pct = abs(current_price - open_price) / open_price if open_price > 0 else 0
+        
+        if price_change_pct < price_change_threshold and existing_prices:
+            # Current price looks stale, check if it matches yesterday's close
+            latest_price = max(existing_prices, key=lambda x: x.date)
+            if abs(current_price - latest_price.close) < (latest_price.close * 0.001):
+                print(f"DEBUG: Current price {current_price} appears stale (matches yesterday's close {latest_price.close}), skipping intraday data for {ticker} on {today}", file=sys.stderr)
+                return None
+        
         # Use current price as closing price for intraday data
         intraday_price = PriceData(
             date=today,

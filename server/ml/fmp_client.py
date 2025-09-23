@@ -124,37 +124,25 @@ class FMPClient:
                     print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}", file=sys.stderr)
                     continue
             
-            # Check if we need to add intraday data for today
-            today = datetime.now().strftime('%Y-%m-%d')
-            if end_date >= today:
-                intraday_data = self._getIntradayDataForToday(ticker, today, prices)
-                if intraday_data:
-                    prices.append(intraday_data)
-                    print(f"DEBUG: Added intraday data for {ticker} on {today}", file=sys.stderr)
-            
             # Sort by date (oldest first)
             prices.sort(key=lambda x: x.date)
             
-            # CRITICAL FIX: Remove stale "today" bar from FMP historical data
-            # FMP often returns a placeholder daily bar for current date where OHLC ≈ yesterday's close
-            if len(prices) >= 2:
-                today_str = datetime.now().strftime('%Y-%m-%d')
-                last, prev = prices[-1], prices[-2]
-                eps = 0.001  # 0.1% tolerance
-                
-                def same_price(a, b):
-                    return abs(a - b) <= (b * eps) if b > 0 else abs(a - b) <= 0.01
-                
-                # Check if last bar is stale (today's date with yesterday's prices)
-                if (last.date >= today_str and 
-                    (same_price(last.close, prev.close) and 
-                     same_price(last.open, prev.close) and 
-                     same_price(last.high, prev.close) and 
-                     same_price(last.low, prev.close)) or 
-                    last.volume == 0):
-                    
-                    print(f"DEBUG: Removing stale 'today' bar for {ticker} on {last.date}: O:{last.open:.2f}, H:{last.high:.2f}, L:{last.low:.2f}, C:{last.close:.2f} (prev close: {prev.close:.2f})", file=sys.stderr)
-                    prices.pop()
+            # NEW APPROACH: Market hours based logic
+            today = datetime.now().strftime('%Y-%m-%d')
+            if end_date >= today:
+                # Check if market is open for trading
+                if self._isMarketOpen():
+                    # Market is open - try to add intraday data
+                    intraday_data = self._getIntradayDataForToday(ticker, today, prices)
+                    if intraday_data:
+                        prices.append(intraday_data)
+                        print(f"DEBUG: Market is open - Added intraday data for {ticker} on {today}", file=sys.stderr)
+                    else:
+                        print(f"DEBUG: Market is open but no valid intraday data for {ticker} on {today}", file=sys.stderr)
+                else:
+                    # Market is NOT open - remove any today data that FMP might have included
+                    prices = [p for p in prices if p.date < today]
+                    print(f"DEBUG: Market is closed - Excluded today ({today}) for {ticker}", file=sys.stderr)
             
             return prices
             
@@ -229,6 +217,54 @@ class FMPClient:
         
         print(f"DEBUG: Created intraday data for {ticker}: O:{open_price:.2f}, H:{high_price:.2f}, L:{low_price:.2f}, C:{current_price:.2f}", file=sys.stderr)
         return intraday_price
+    
+    def _isMarketOpen(self) -> bool:
+        """
+        Check if US stock market is currently open
+        
+        Market hours: Monday-Friday 9:30 AM - 4:00 PM ET
+        
+        Returns:
+            True if market is open, False otherwise
+        """
+        try:
+            import pytz
+            from datetime import datetime
+            
+            # Get current time in ET
+            et_tz = pytz.timezone('US/Eastern')
+            now_et = datetime.now(et_tz)
+            
+            # Check if it's a weekday (0=Monday, 6=Sunday)
+            if now_et.weekday() >= 5:  # Saturday or Sunday
+                return False
+            
+            # Check if it's during market hours (9:30 AM - 4:00 PM ET)
+            market_open = now_et.replace(hour=9, minute=30, second=0, microsecond=0)
+            market_close = now_et.replace(hour=16, minute=0, second=0, microsecond=0)
+            
+            is_open = market_open <= now_et <= market_close
+            print(f"DEBUG: Market hours check - Current ET time: {now_et.strftime('%Y-%m-%d %H:%M:%S')}, Market open: {is_open}", file=sys.stderr)
+            
+            return is_open
+            
+        except ImportError:
+            # Fallback: If pytz not available, use simple UTC-based check
+            # Assume market is open Mon-Fri 13:30-20:00 UTC (approximation)
+            now_utc = datetime.utcnow()
+            
+            if now_utc.weekday() >= 5:  # Weekend
+                return False
+            
+            # Simple UTC approximation (may not account for DST)
+            hour = now_utc.hour
+            is_open = 13 <= hour < 20  # Rough approximation
+            print(f"DEBUG: Fallback market check - UTC hour: {hour}, Market open: {is_open}", file=sys.stderr)
+            
+            return is_open
+        except Exception as e:
+            print(f"DEBUG: Error checking market hours: {e}, defaulting to closed", file=sys.stderr)
+            return False
 
 # Global instance
 FMP = FMPClient()

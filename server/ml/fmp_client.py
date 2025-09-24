@@ -127,22 +127,22 @@ class FMPClient:
             # Sort by date (oldest first)
             prices.sort(key=lambda x: x.date)
             
-            # NEW APPROACH: Market hours based logic
+            # NEW APPROACH: Price-based market activity detection
             today = datetime.now().strftime('%Y-%m-%d')
             if end_date >= today:
-                # Check if market is open for trading
-                if self._isMarketOpen():
-                    # Market is open - try to add intraday data
+                # Check if current price is different from yesterday (indicates market activity)
+                if self._isMarketActive(ticker, today, prices):
+                    # Market is active - try to add real-time data
                     intraday_data = self._getIntradayDataForToday(ticker, today, prices)
                     if intraday_data:
                         prices.append(intraday_data)
-                        print(f"DEBUG: Market is open - Added intraday data for {ticker} on {today}", file=sys.stderr)
+                        print(f"DEBUG: Market active - Added real-time data for {ticker} on {today}", file=sys.stderr)
                     else:
-                        print(f"DEBUG: Market is open but no valid intraday data for {ticker} on {today}", file=sys.stderr)
+                        print(f"DEBUG: Market active but no valid real-time data for {ticker} on {today}", file=sys.stderr)
                 else:
-                    # Market is NOT open - remove any today data that FMP might have included
+                    # Market is NOT active or price is stale - exclude today to prevent repetitions
                     prices = [p for p in prices if p.date < today]
-                    print(f"DEBUG: Market is closed - Excluded today ({today}) for {ticker}", file=sys.stderr)
+                    print(f"DEBUG: Market inactive or stale price - Excluded today ({today}) for {ticker}", file=sys.stderr)
             
             return prices
             
@@ -218,52 +218,55 @@ class FMPClient:
         print(f"DEBUG: Created intraday data for {ticker}: O:{open_price:.2f}, H:{high_price:.2f}, L:{low_price:.2f}, C:{current_price:.2f}", file=sys.stderr)
         return intraday_price
     
-    def _isMarketOpen(self) -> bool:
+    def _isMarketActive(self, ticker: str, today: str, existing_prices: List[PriceData]) -> bool:
         """
-        Check if US stock market is currently open
+        Check if market is active by comparing current price to previous day's close.
+        This approach works for any market (US, HK, etc.) without timezone logic.
         
-        Market hours: Monday-Friday 9:30 AM - 4:00 PM ET
+        Logic:
+        - If current price is different from yesterday's close -> Market is active
+        - If current price equals yesterday's close -> Market is closed or price is stale
         
+        Args:
+            ticker: Stock symbol
+            today: Today's date in YYYY-MM-DD format  
+            existing_prices: Historical price data
+            
         Returns:
-            True if market is open, False otherwise
+            True if market appears active (price changed), False otherwise
         """
         try:
-            import pytz
-            from datetime import datetime
-            
-            # Get current time in ET
-            et_tz = pytz.timezone('US/Eastern')
-            now_et = datetime.now(et_tz)
-            
-            # Check if it's a weekday (0=Monday, 6=Sunday)
-            if now_et.weekday() >= 5:  # Saturday or Sunday
+            # Get current real-time quote
+            quote = self.getRealTimeQuote(ticker)
+            if not quote or not quote.get('price'):
+                print(f"DEBUG: No real-time quote available for {ticker}", file=sys.stderr)
                 return False
             
-            # Check if it's during market hours (9:30 AM - 4:00 PM ET)
-            market_open = now_et.replace(hour=9, minute=30, second=0, microsecond=0)
-            market_close = now_et.replace(hour=16, minute=0, second=0, microsecond=0)
+            current_price = float(quote['price'])
             
-            is_open = market_open <= now_et <= market_close
-            print(f"DEBUG: Market hours check - Current ET time: {now_et.strftime('%Y-%m-%d %H:%M:%S')}, Market open: {is_open}", file=sys.stderr)
+            # Find the most recent trading day's close price
+            if not existing_prices:
+                print(f"DEBUG: No historical data to compare for {ticker}", file=sys.stderr)
+                return True  # Assume active if no history to compare
             
-            return is_open
+            # Get the latest historical price (should be previous trading day)
+            latest_historical = max(existing_prices, key=lambda x: x.date)
+            previous_close = latest_historical.close
             
-        except ImportError:
-            # Fallback: If pytz not available, use simple UTC-based check
-            # Assume market is open Mon-Fri 13:30-20:00 UTC (approximation)
-            now_utc = datetime.utcnow()
+            # Calculate price difference percentage
+            price_diff_pct = abs(current_price - previous_close) / previous_close if previous_close > 0 else 0
             
-            if now_utc.weekday() >= 5:  # Weekend
-                return False
+            # Threshold: If current price differs by more than 0.01% from previous close, consider market active
+            activity_threshold = 0.0001  # 0.01% minimum change to indicate market activity
             
-            # Simple UTC approximation (may not account for DST)
-            hour = now_utc.hour
-            is_open = 13 <= hour < 20  # Rough approximation
-            print(f"DEBUG: Fallback market check - UTC hour: {hour}, Market open: {is_open}", file=sys.stderr)
+            is_active = price_diff_pct > activity_threshold
             
-            return is_open
+            print(f"DEBUG: Price activity check for {ticker}: Current={current_price:.4f}, Previous close={previous_close:.4f}, Diff={price_diff_pct:.6f} ({price_diff_pct*100:.4f}%), Active={is_active}", file=sys.stderr)
+            
+            return is_active
+            
         except Exception as e:
-            print(f"DEBUG: Error checking market hours: {e}, defaulting to closed", file=sys.stderr)
+            print(f"DEBUG: Error checking market activity for {ticker}: {e}, defaulting to inactive", file=sys.stderr)
             return False
 
 # Global instance

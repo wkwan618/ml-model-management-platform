@@ -218,6 +218,33 @@ export default function ApiTester({ models }: ApiTesterProps) {
                       </div>
                     </div>
                     
+                    {/* Trading Dates and Closing Prices */}
+                    {testState.response.trading_dates && testState.response.closing_prices && (
+                      <div className="mt-4">
+                        <h6 className="text-sm font-medium text-gray-700 mb-3">Trading Data</h6>
+                        <div className="bg-white border rounded-lg p-3">
+                          <div className="space-y-2">
+                            {testState.response.trading_dates.map((date, index) => (
+                              <div key={date} className="flex justify-between items-center py-1 px-2 bg-gray-50 rounded">
+                                <span className="text-sm text-gray-600 font-mono">{date}</span>
+                                <span className="text-sm font-medium text-gray-900">
+                                  ${testState.response.closing_prices[index]?.toFixed(2) || 'N/A'}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          {testState.response.weekend_adjusted && (
+                            <div className="mt-2 pt-2 border-t border-gray-200">
+                              <div className="flex items-center text-xs text-amber-600">
+                                <span className="mr-1">⚠️</span>
+                                Weekend/holiday adjusted - using last trading day
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    
                     {/* Generated Chart Display */}
                     {(testState.response.chart_image || testState.response.chart_path) && (
                       <div className="mt-4">

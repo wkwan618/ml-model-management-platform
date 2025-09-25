@@ -216,6 +216,15 @@ export default function ApiTester({ models }: ApiTesterProps) {
                           {testState.response.lookback_days ? `${testState.response.lookback_days} days` : 'N/A'}
                         </span>
                       </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Closing Prices:</span>
+                        <span className="font-medium text-gray-900 font-mono text-xs">
+                          {testState.response.closing_prices ? 
+                            testState.response.closing_prices.map((price: number) => `$${price.toFixed(2)}`).join(', ') : 
+                            'N/A'
+                          }
+                        </span>
+                      </div>
                     </div>
                     
                     {/* Trading Dates and Closing Prices */}

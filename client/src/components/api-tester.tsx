@@ -224,7 +224,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
                         <h6 className="text-sm font-medium text-gray-700 mb-3">Trading Data</h6>
                         <div className="bg-white border rounded-lg p-3">
                           <div className="space-y-2">
-                            {testState.response.trading_dates.map((date, index) => (
+                            {testState.response.trading_dates.map((date: string, index: number) => (
                               <div key={date} className="flex justify-between items-center py-1 px-2 bg-gray-50 rounded">
                                 <span className="text-sm text-gray-600 font-mono">{date}</span>
                                 <span className="text-sm font-medium text-gray-900">

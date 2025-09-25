@@ -170,6 +170,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             "as_of_date": as_of_date,  # Original requested date
             "effective_as_of_date": effective_as_of_date,  # Actual last trading date used
             "trading_dates": actual_trading_dates,  # All trading dates used in the chart
+            "closing_prices": closes,  # Closing prices corresponding to trading_dates
             "weekend_adjusted": weekend_adjusted,  # True if requested date was not a trading day
             "lookback_days": lookback_days,
             "data_points": len(trading_dates),

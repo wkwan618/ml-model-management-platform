@@ -351,6 +351,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             lookback_days: lookbackDaysNum,
             ticker: ticker,
             as_of_date: asOfDate,
+            effective_as_of_date: result.effective_as_of_date,
+            trading_dates: result.trading_dates,
+            closing_prices: result.closing_prices,
+            weekend_adjusted: result.weekend_adjusted,
             prediction_id: predictionRecord.id,
             chart_path: result.chart_path ? result.chart_path.replace('temp_charts/', '') : result.chart_path, // Remove temp_charts/ prefix for frontend
             chart_image: result.chart_image || null,

@@ -139,10 +139,6 @@ class FMPClient:
                         print(f"DEBUG: Market active - Added real-time data for {ticker} on {today}", file=sys.stderr)
                     else:
                         print(f"DEBUG: Market active but no valid real-time data for {ticker} on {today}", file=sys.stderr)
-                else:
-                    # Market is NOT active or price is stale - exclude today to prevent repetitions
-                    prices = [p for p in prices if p.date < today]
-                    print(f"DEBUG: Market inactive or stale price - Excluded today ({today}) for {ticker}", file=sys.stderr)
             
             return prices
             

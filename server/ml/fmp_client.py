@@ -71,13 +71,19 @@ class FMPClient:
             print(f"Error fetching real-time quote for {ticker}: {e}", file=sys.stderr)
             return None
     
+    def _isCrypto(self, ticker: str) -> bool:
+        """Check if ticker is a cryptocurrency pair"""
+        crypto_suffixes = ['USD', 'USDT', 'EUR', 'BTC', 'ETH']
+        ticker_upper = ticker.upper()
+        return any(ticker_upper.endswith(suffix) for suffix in crypto_suffixes) and len(ticker_upper) > 3
+    
     def getTickerHistoricalPrices(self, ticker: str, start_date: str, end_date: str) -> List[PriceData]:
         """
         Get historical price data for a ticker between start and end dates
         Enhanced to include intraday data for current trading day
         
         Args:
-            ticker: Stock symbol (e.g., 'AAPL', 'SPY')
+            ticker: Stock symbol (e.g., 'AAPL', 'SPY') or crypto pair (e.g., 'BTCUSD')
             start_date: Start date in YYYY-MM-DD format
             end_date: End date in YYYY-MM-DD format
             
@@ -128,9 +134,12 @@ class FMPClient:
             prices.sort(key=lambda x: x.date)
             
             # NEW APPROACH: Price-based market activity detection
+            # Note: Crypto (24/7 markets) already includes current day in historical data, so skip intraday logic
             today = datetime.now().strftime('%Y-%m-%d')
-            if end_date >= today:
-                # Check if current price is different from yesterday (indicates market activity)
+            is_crypto = self._isCrypto(ticker)
+            
+            if end_date >= today and not is_crypto:
+                # For stocks only: Check if current price is different from yesterday (indicates market activity)
                 if self._isMarketActive(ticker, today, prices):
                     # Market is active - try to add real-time data
                     intraday_data = self._getIntradayDataForToday(ticker, today, prices)
@@ -139,6 +148,8 @@ class FMPClient:
                         print(f"DEBUG: Market active - Added real-time data for {ticker} on {today}", file=sys.stderr)
                     else:
                         print(f"DEBUG: Market active but no valid real-time data for {ticker} on {today}", file=sys.stderr)
+            elif is_crypto:
+                print(f"DEBUG: {ticker} is crypto (24/7 market) - using historical data as-is", file=sys.stderr)
             
             return prices
             

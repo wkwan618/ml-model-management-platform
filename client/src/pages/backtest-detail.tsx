@@ -265,6 +265,20 @@ export default function BacktestDetailPage() {
                   </p>
                 </div>
                 <div>
+                  <p className="text-gray-600 dark:text-gray-400">Trading Mode</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">
+                    {backtest.multipleBatch ? "Multiple Batch" : "Single Batch"}
+                  </p>
+                </div>
+                {backtest.multipleBatch && trades.length > 0 && (
+                  <div>
+                    <p className="text-gray-600 dark:text-gray-400">Batches Created</p>
+                    <p className="font-semibold text-gray-900 dark:text-white">
+                      {Math.max(...trades.map(t => t.batchNumber || 1))}
+                    </p>
+                  </div>
+                )}
+                <div>
                   <p className="text-gray-600 dark:text-gray-400">Sharpe Ratio</p>
                   <p className="font-semibold text-gray-900 dark:text-white">
                     {backtest.sharpeRatio?.toFixed(2) || "N/A"}
@@ -291,6 +305,9 @@ export default function BacktestDetailPage() {
                 <table className="w-full text-sm">
                   <thead className="border-b border-gray-200 dark:border-gray-700">
                     <tr className="text-left">
+                      {backtest.multipleBatch && (
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Batch</th>
+                      )}
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Ticker</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Direction</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Date</th>
@@ -309,6 +326,13 @@ export default function BacktestDetailPage() {
                         className="border-b border-gray-100 dark:border-gray-800"
                         data-testid={`row-trade-${idx}`}
                       >
+                        {backtest.multipleBatch && (
+                          <td className="py-2 text-gray-700 dark:text-gray-300">
+                            <span className="px-2 py-1 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded text-xs font-medium">
+                              #{trade.batchNumber}
+                            </span>
+                          </td>
+                        )}
                         <td className="py-2 font-medium text-gray-900 dark:text-white">
                           {trade.ticker}
                         </td>

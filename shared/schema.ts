@@ -8,11 +8,19 @@ export const models = pgTable("models", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   filename: text("filename").notNull(),
+  description: text("description"),
   status: text("status").notNull().default("pending"),
-  uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
-  lookbackDays: integer("lookback_days").notNull(),
-  sizeBytes: integer("size_bytes"),
+  inputSize: text("input_size"),
+  fileSize: integer("file_size"),
+  modelType: text("model_type"),
+  confidence: numeric("confidence", { precision: 5, scale: 4 }),
+  apiCalls: integer("api_calls").default(0).notNull(),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
   isActive: boolean("is_active").default(true).notNull(),
+  lookbackDays: integer("lookback_days").notNull(),
+  isMainModel: boolean("is_main_model").default(false).notNull(),
 });
 
 // Predictions table

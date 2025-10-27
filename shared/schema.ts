@@ -83,6 +83,7 @@ export const backtests = pgTable("backtests", {
   confidenceThreshold: real("confidence_threshold").notNull().default(0.58),
   startingCapital: real("starting_capital").notNull().default(10000),
   maxAllocationPct: real("max_allocation_pct").notNull().default(100),
+  multipleBatch: boolean("multiple_batch").notNull().default(false),
   status: text("status").notNull().default("pending"), // pending, running, completed, failed
   totalReturn: real("total_return"),
   totalReturnPct: real("total_return_pct"),
@@ -112,6 +113,7 @@ export const backtestTrades = pgTable("backtest_trades", {
   pnlPct: real("pnl_pct").notNull(),
   confidence: real("confidence").notNull(),
   prediction: text("prediction").notNull(), // up or down
+  batchNumber: integer("batch_number").notNull().default(1),
 });
 
 export const insertBacktestSchema = createInsertSchema(backtests).omit({
@@ -155,7 +157,8 @@ export const createBacktestSchema = z.object({
   }).default("long"),
   confidenceThreshold: z.number().min(0, "Confidence threshold must be between 0 and 1").max(1, "Confidence threshold must be between 0 and 1").default(0.58),
   startingCapital: z.number().positive("Starting capital must be positive").default(10000),
-  maxAllocationPct: z.number().min(1, "Allocation must be at least 1%").max(100, "Allocation cannot exceed 100%").default(100)
+  maxAllocationPct: z.number().min(1, "Allocation must be at least 1%").max(100, "Allocation cannot exceed 100%").default(100),
+  multipleBatch: z.boolean().default(false)
 });
 
 export type CreateBacktestRequest = z.infer<typeof createBacktestSchema>;

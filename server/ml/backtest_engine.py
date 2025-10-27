@@ -30,6 +30,7 @@ class Trade:
     pnlPct: float
     confidence: float
     prediction: str
+    batchNumber: int = 1
 
 
 @dataclass
@@ -44,6 +45,7 @@ class BacktestConfig:
     confidence_threshold: float
     starting_capital: float
     max_allocation_pct: float
+    multiple_batch: bool = False
     lookback_days: int = 20  # Default lookback period for model
 
 
@@ -56,6 +58,7 @@ class BacktestEngine:
         self.trades: List[Trade] = []
         self.equity_history: List[Dict] = []
         self.current_equity = config.starting_capital
+        self.active_positions: List[Dict] = []  # Track active positions with their exit dates
         
     def run_backtest(self) -> Dict:
         """
@@ -65,153 +68,11 @@ class BacktestEngine:
             Dictionary with trades and performance metrics
         """
         try:
-            # Parse dates
-            start_date = pd.to_datetime(self.config.from_date)
-            end_date = pd.to_datetime(self.config.to_date)
-            
-            # Initialize equity tracking
-            self.equity_history.append({
-                'date': start_date.strftime('%Y-%m-%d'),
-                'equity': self.current_equity
-            })
-            
-            # Generate trading dates (step by holding_period_days)
-            current_date = start_date
-            trading_dates = []
-            
-            while current_date <= end_date:
-                trading_dates.append(current_date)
-                current_date += timedelta(days=self.config.holding_period_days)
-            
-            print(f"Backtesting {len(self.config.tickers)} tickers over {len(trading_dates)} periods", file=sys.stderr)
-            
-            # Process each trading date
-            for date_idx, entry_date in enumerate(trading_dates):
-                entry_date_str = entry_date.strftime('%Y-%m-%d')
+            if self.config.multiple_batch:
+                return self._run_multiple_batch_backtest()
+            else:
+                return self._run_single_batch_backtest()
                 
-                # Calculate exit date (holding_period_days later)
-                exit_date = entry_date + timedelta(days=self.config.holding_period_days)
-                exit_date_str = exit_date.strftime('%Y-%m-%d')
-                
-                # Skip if exit date is beyond backtest range
-                if exit_date > end_date:
-                    print(f"Skipping {entry_date_str} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
-                    break
-                
-                print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: {entry_date_str} -> {exit_date_str}", file=sys.stderr)
-                
-                # Process each ticker for this date
-                for ticker in self.config.tickers:
-                    try:
-                        # Generate prediction using existing predict_api logic
-                        prediction_result = predict_with_chart(
-                            ticker=ticker,
-                            as_of_date=entry_date_str,
-                            lookback_days=self.config.lookback_days,
-                            model_file_path=self.config.model_path
-                        )
-                        
-                        if not prediction_result.get('success'):
-                            print(f"Prediction failed for {ticker} on {entry_date_str}: {prediction_result.get('error')}", file=sys.stderr)
-                            continue
-                        
-                        # Extract prediction details
-                        prediction = prediction_result['prediction']
-                        confidence = prediction.get('confidence', 0)
-                        pred_direction = prediction.get('prediction', 'Unknown')
-                        
-                        print(f"{ticker}: Prediction={pred_direction}, Confidence={confidence:.4f}", file=sys.stderr)
-                        
-                        # Check if prediction meets confidence threshold
-                        if confidence < self.config.confidence_threshold:
-                            print(f"Skipping {ticker} - confidence {confidence:.4f} below threshold {self.config.confidence_threshold}", file=sys.stderr)
-                            continue
-                        
-                        # Determine trade direction based on strategy and prediction
-                        should_trade, trade_direction = self._should_trade(pred_direction)
-                        
-                        if not should_trade:
-                            print(f"Skipping {ticker} - prediction {pred_direction} doesn't match strategy {self.config.strategy_type}", file=sys.stderr)
-                            continue
-                        
-                        # Get entry and exit prices
-                        entry_price = self._get_price_on_date(ticker, entry_date_str)
-                        exit_price = self._get_price_on_date(ticker, exit_date_str)
-                        
-                        if entry_price is None or exit_price is None:
-                            print(f"Skipping {ticker} - missing price data", file=sys.stderr)
-                            continue
-                        
-                        # Calculate position size
-                        max_position_value = self.current_equity * (self.config.max_allocation_pct / 100.0)
-                        shares = int(max_position_value / entry_price)
-                        
-                        if shares <= 0:
-                            print(f"Skipping {ticker} - insufficient capital for trade", file=sys.stderr)
-                            continue
-                        
-                        # Calculate P&L
-                        if trade_direction == 'long':
-                            pnl = (exit_price - entry_price) * shares
-                        else:  # short
-                            pnl = (entry_price - exit_price) * shares
-                        
-                        pnl_pct = (pnl / (entry_price * shares)) * 100
-                        
-                        # Create trade record
-                        trade = Trade(
-                            ticker=ticker,
-                            entryDate=entry_date_str,
-                            exitDate=exit_date_str,
-                            entryPrice=entry_price,
-                            exitPrice=exit_price,
-                            shares=shares,
-                            direction=trade_direction,
-                            pnl=pnl,
-                            pnlPct=pnl_pct,
-                            confidence=confidence,
-                            prediction=pred_direction
-                        )
-                        
-                        self.trades.append(trade)
-                        self.current_equity += pnl
-                        
-                        print(f"Trade executed: {ticker} {trade_direction} {shares} shares @ ${entry_price:.2f} -> ${exit_price:.2f}, P&L: ${pnl:.2f} ({pnl_pct:.2f}%)", file=sys.stderr)
-                        
-                    except Exception as e:
-                        print(f"Error processing {ticker} on {entry_date_str}: {str(e)}", file=sys.stderr)
-                        continue
-                
-                # Record equity after this trading period
-                self.equity_history.append({
-                    'date': exit_date_str,
-                    'equity': self.current_equity
-                })
-            
-            # Calculate performance metrics
-            performance = self._calculate_performance()
-            
-            # Format results
-            results = {
-                'success': True,
-                'trades': [asdict(trade) for trade in self.trades],
-                'performance': performance,
-                'config': {
-                    'model_path': self.config.model_path,
-                    'tickers': self.config.tickers,
-                    'from_date': self.config.from_date,
-                    'to_date': self.config.to_date,
-                    'holding_period_days': self.config.holding_period_days,
-                    'strategy_type': self.config.strategy_type,
-                    'confidence_threshold': self.config.confidence_threshold,
-                    'starting_capital': self.config.starting_capital,
-                    'max_allocation_pct': self.config.max_allocation_pct,
-                    'lookback_days': self.config.lookback_days
-                }
-            }
-            
-            return results
-            
         except Exception as e:
             return {
                 'success': False,
@@ -219,6 +80,404 @@ class BacktestEngine:
                 'trades': [],
                 'performance': {}
             }
+    
+    def _run_single_batch_backtest(self) -> Dict:
+        """
+        Execute single batch backtest (original behavior)
+        Creates one batch of positions at intervals of holding_period_days
+        """
+        # Parse dates
+        start_date = pd.to_datetime(self.config.from_date)
+        end_date = pd.to_datetime(self.config.to_date)
+        
+        # Initialize equity tracking
+        self.equity_history.append({
+            'date': start_date.strftime('%Y-%m-%d'),
+            'equity': self.current_equity
+        })
+        
+        # Generate trading dates (step by holding_period_days)
+        current_date = start_date
+        trading_dates = []
+        
+        while current_date <= end_date:
+            trading_dates.append(current_date)
+            current_date += timedelta(days=self.config.holding_period_days)
+        
+        print(f"Backtesting {len(self.config.tickers)} tickers over {len(trading_dates)} periods", file=sys.stderr)
+        
+        # Process each trading date
+        for date_idx, entry_date in enumerate(trading_dates):
+            entry_date_str = entry_date.strftime('%Y-%m-%d')
+            
+            # Calculate exit date (holding_period_days later)
+            exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+            exit_date_str = exit_date.strftime('%Y-%m-%d')
+            
+            # Skip if exit date is beyond backtest range
+            if exit_date > end_date:
+                print(f"Skipping {entry_date_str} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
+                break
+            
+            print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: {entry_date_str} -> {exit_date_str}", file=sys.stderr)
+            
+            # Process each ticker for this date
+            for ticker in self.config.tickers:
+                try:
+                    # Generate prediction using existing predict_api logic
+                    prediction_result = predict_with_chart(
+                        ticker=ticker,
+                        as_of_date=entry_date_str,
+                        lookback_days=self.config.lookback_days,
+                        model_file_path=self.config.model_path
+                    )
+                    
+                    if not prediction_result.get('success'):
+                        print(f"Prediction failed for {ticker} on {entry_date_str}: {prediction_result.get('error')}", file=sys.stderr)
+                        continue
+                    
+                    # Extract prediction details
+                    prediction = prediction_result['prediction']
+                    confidence = prediction.get('confidence', 0)
+                    pred_direction = prediction.get('prediction', 'Unknown')
+                    
+                    print(f"{ticker}: Prediction={pred_direction}, Confidence={confidence:.4f}", file=sys.stderr)
+                    
+                    # Check if prediction meets confidence threshold
+                    if confidence < self.config.confidence_threshold:
+                        print(f"Skipping {ticker} - confidence {confidence:.4f} below threshold {self.config.confidence_threshold}", file=sys.stderr)
+                        continue
+                    
+                    # Determine trade direction based on strategy and prediction
+                    should_trade, trade_direction = self._should_trade(pred_direction)
+                    
+                    if not should_trade:
+                        print(f"Skipping {ticker} - prediction {pred_direction} doesn't match strategy {self.config.strategy_type}", file=sys.stderr)
+                        continue
+                    
+                    # Get entry and exit prices
+                    entry_price = self._get_price_on_date(ticker, entry_date_str)
+                    exit_price = self._get_price_on_date(ticker, exit_date_str)
+                    
+                    if entry_price is None or exit_price is None:
+                        print(f"Skipping {ticker} - missing price data", file=sys.stderr)
+                        continue
+                    
+                    # Calculate position size
+                    max_position_value = self.current_equity * (self.config.max_allocation_pct / 100.0)
+                    shares = int(max_position_value / entry_price)
+                    
+                    if shares <= 0:
+                        print(f"Skipping {ticker} - insufficient capital for trade", file=sys.stderr)
+                        continue
+                    
+                    # Calculate P&L
+                    if trade_direction == 'long':
+                        pnl = (exit_price - entry_price) * shares
+                    else:  # short
+                        pnl = (entry_price - exit_price) * shares
+                    
+                    pnl_pct = (pnl / (entry_price * shares)) * 100
+                    
+                    # Create trade record
+                    trade = Trade(
+                        ticker=ticker,
+                        entryDate=entry_date_str,
+                        exitDate=exit_date_str,
+                        entryPrice=entry_price,
+                        exitPrice=exit_price,
+                        shares=shares,
+                        direction=trade_direction,
+                        pnl=pnl,
+                        pnlPct=pnl_pct,
+                        confidence=confidence,
+                        prediction=pred_direction,
+                        batchNumber=1
+                    )
+                    
+                    self.trades.append(trade)
+                    self.current_equity += pnl
+                    
+                    print(f"Trade executed: {ticker} {trade_direction} {shares} shares @ ${entry_price:.2f} -> ${exit_price:.2f}, P&L: ${pnl:.2f} ({pnl_pct:.2f}%)", file=sys.stderr)
+                    
+                except Exception as e:
+                    print(f"Error processing {ticker} on {entry_date_str}: {str(e)}", file=sys.stderr)
+                    continue
+            
+            # Record equity after this trading period
+            self.equity_history.append({
+                'date': exit_date_str,
+                'equity': self.current_equity
+            })
+        
+        # Calculate performance metrics
+        performance = self._calculate_performance()
+        
+        # Format results
+        results = {
+            'success': True,
+            'trades': [asdict(trade) for trade in self.trades],
+            'performance': performance,
+            'config': {
+                'model_path': self.config.model_path,
+                'tickers': self.config.tickers,
+                'from_date': self.config.from_date,
+                'to_date': self.config.to_date,
+                'holding_period_days': self.config.holding_period_days,
+                'strategy_type': self.config.strategy_type,
+                'confidence_threshold': self.config.confidence_threshold,
+                'starting_capital': self.config.starting_capital,
+                'max_allocation_pct': self.config.max_allocation_pct,
+                'lookback_days': self.config.lookback_days,
+                'multiple_batch': False
+            }
+        }
+        
+        return results
+    
+    def _run_multiple_batch_backtest(self) -> Dict:
+        """
+        Execute multiple batch backtest
+        Opens new positions every trading day while managing active positions
+        """
+        # Parse dates
+        start_date = pd.to_datetime(self.config.from_date)
+        end_date = pd.to_datetime(self.config.to_date)
+        
+        # Generate ALL trading days from start_date to end_date
+        all_trading_days = pd.bdate_range(start=start_date, end=end_date)
+        
+        print(f"Multiple batch backtesting {len(self.config.tickers)} tickers over {len(all_trading_days)} trading days", file=sys.stderr)
+        
+        batch_number = 1
+        
+        # Process each trading day
+        for day_idx, current_date in enumerate(all_trading_days):
+            current_date_str = current_date.strftime('%Y-%m-%d')
+            
+            print(f"\nProcessing day {day_idx + 1}/{len(all_trading_days)}: {current_date_str} (Batch {batch_number})", file=sys.stderr)
+            
+            # Step 1: Close positions that have reached their exit date
+            positions_to_close = []
+            for position in self.active_positions:
+                if pd.to_datetime(position['exit_date']) <= current_date:
+                    positions_to_close.append(position)
+            
+            # Close the positions
+            for position in positions_to_close:
+                exit_price = self._get_price_on_date(position['ticker'], current_date_str)
+                
+                if exit_price is None:
+                    print(f"Warning: Could not get exit price for {position['ticker']} on {current_date_str}, skipping close", file=sys.stderr)
+                    continue
+                
+                # Calculate P&L
+                if position['direction'] == 'long':
+                    pnl = (exit_price - position['entry_price']) * position['shares']
+                else:  # short
+                    pnl = (position['entry_price'] - exit_price) * position['shares']
+                
+                pnl_pct = (pnl / (position['entry_price'] * position['shares'])) * 100
+                
+                # Create completed trade record
+                trade = Trade(
+                    ticker=position['ticker'],
+                    entryDate=position['entry_date'],
+                    exitDate=current_date_str,
+                    entryPrice=position['entry_price'],
+                    exitPrice=exit_price,
+                    shares=position['shares'],
+                    direction=position['direction'],
+                    pnl=pnl,
+                    pnlPct=pnl_pct,
+                    confidence=position['confidence'],
+                    prediction=position['prediction'],
+                    batchNumber=position['batch_number']
+                )
+                
+                self.trades.append(trade)
+                self.current_equity += pnl
+                
+                print(f"Closed position: {position['ticker']} {position['direction']} {position['shares']} shares @ ${position['entry_price']:.2f} -> ${exit_price:.2f}, P&L: ${pnl:.2f} ({pnl_pct:.2f}%)", file=sys.stderr)
+                
+                # Remove from active positions
+                self.active_positions.remove(position)
+            
+            # Step 2: Calculate available budget
+            available_budget = self._get_available_budget()
+            
+            print(f"Current equity: ${self.current_equity:.2f}, Available budget: ${available_budget:.2f}, Active positions: {len(self.active_positions)}", file=sys.stderr)
+            
+            # Step 3: Run predictions for all tickers and open new positions
+            for ticker in self.config.tickers:
+                try:
+                    # Generate prediction
+                    prediction_result = predict_with_chart(
+                        ticker=ticker,
+                        as_of_date=current_date_str,
+                        lookback_days=self.config.lookback_days,
+                        model_file_path=self.config.model_path
+                    )
+                    
+                    if not prediction_result.get('success'):
+                        print(f"Prediction failed for {ticker} on {current_date_str}: {prediction_result.get('error')}", file=sys.stderr)
+                        continue
+                    
+                    # Extract prediction details
+                    prediction = prediction_result['prediction']
+                    confidence = prediction.get('confidence', 0)
+                    pred_direction = prediction.get('prediction', 'Unknown')
+                    
+                    print(f"{ticker}: Prediction={pred_direction}, Confidence={confidence:.4f}", file=sys.stderr)
+                    
+                    # Check if prediction meets confidence threshold
+                    if confidence < self.config.confidence_threshold:
+                        print(f"Skipping {ticker} - confidence {confidence:.4f} below threshold {self.config.confidence_threshold}", file=sys.stderr)
+                        continue
+                    
+                    # Determine trade direction based on strategy and prediction
+                    should_trade, trade_direction = self._should_trade(pred_direction)
+                    
+                    if not should_trade:
+                        print(f"Skipping {ticker} - prediction {pred_direction} doesn't match strategy {self.config.strategy_type}", file=sys.stderr)
+                        continue
+                    
+                    # Get entry price
+                    entry_price = self._get_price_on_date(ticker, current_date_str)
+                    
+                    if entry_price is None:
+                        print(f"Skipping {ticker} - missing price data", file=sys.stderr)
+                        continue
+                    
+                    # Calculate position size using available budget
+                    max_position_value = available_budget * (self.config.max_allocation_pct / 100.0)
+                    shares = int(max_position_value / entry_price)
+                    
+                    if shares <= 0:
+                        print(f"Skipping {ticker} - insufficient available budget for trade", file=sys.stderr)
+                        continue
+                    
+                    # Calculate exit date
+                    exit_date = current_date + timedelta(days=self.config.holding_period_days)
+                    exit_date_str = exit_date.strftime('%Y-%m-%d')
+                    
+                    # Skip if exit date is beyond backtest range
+                    if exit_date > end_date:
+                        print(f"Skipping {ticker} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
+                        continue
+                    
+                    # Create active position
+                    position = {
+                        'entry_date': current_date_str,
+                        'exit_date': exit_date_str,
+                        'ticker': ticker,
+                        'shares': shares,
+                        'entry_price': entry_price,
+                        'direction': trade_direction,
+                        'confidence': confidence,
+                        'prediction': pred_direction,
+                        'batch_number': batch_number
+                    }
+                    
+                    self.active_positions.append(position)
+                    
+                    # Update available budget (capital is now tied up)
+                    available_budget -= (shares * entry_price)
+                    
+                    print(f"Opened position: {ticker} {trade_direction} {shares} shares @ ${entry_price:.2f}, exit planned for {exit_date_str}", file=sys.stderr)
+                    
+                except Exception as e:
+                    print(f"Error processing {ticker} on {current_date_str}: {str(e)}", file=sys.stderr)
+                    continue
+            
+            # Step 4: Track equity history daily
+            self.equity_history.append({
+                'date': current_date_str,
+                'equity': self.current_equity
+            })
+            
+            # Increment batch number for next day
+            batch_number += 1
+        
+        # Close any remaining active positions at end of backtest
+        print(f"\nClosing {len(self.active_positions)} remaining positions at end of backtest", file=sys.stderr)
+        for position in self.active_positions[:]:
+            exit_price = self._get_price_on_date(position['ticker'], end_date.strftime('%Y-%m-%d'))
+            
+            if exit_price is None:
+                print(f"Warning: Could not get exit price for {position['ticker']}, using entry price", file=sys.stderr)
+                exit_price = position['entry_price']
+            
+            # Calculate P&L
+            if position['direction'] == 'long':
+                pnl = (exit_price - position['entry_price']) * position['shares']
+            else:  # short
+                pnl = (position['entry_price'] - exit_price) * position['shares']
+            
+            pnl_pct = (pnl / (position['entry_price'] * position['shares'])) * 100
+            
+            # Create completed trade record
+            trade = Trade(
+                ticker=position['ticker'],
+                entryDate=position['entry_date'],
+                exitDate=end_date.strftime('%Y-%m-%d'),
+                entryPrice=position['entry_price'],
+                exitPrice=exit_price,
+                shares=position['shares'],
+                direction=position['direction'],
+                pnl=pnl,
+                pnlPct=pnl_pct,
+                confidence=position['confidence'],
+                prediction=position['prediction'],
+                batchNumber=position['batch_number']
+            )
+            
+            self.trades.append(trade)
+            self.current_equity += pnl
+        
+        self.active_positions = []
+        
+        # Calculate performance metrics
+        performance = self._calculate_performance()
+        
+        # Format results
+        results = {
+            'success': True,
+            'trades': [asdict(trade) for trade in self.trades],
+            'performance': performance,
+            'config': {
+                'model_path': self.config.model_path,
+                'tickers': self.config.tickers,
+                'from_date': self.config.from_date,
+                'to_date': self.config.to_date,
+                'holding_period_days': self.config.holding_period_days,
+                'strategy_type': self.config.strategy_type,
+                'confidence_threshold': self.config.confidence_threshold,
+                'starting_capital': self.config.starting_capital,
+                'max_allocation_pct': self.config.max_allocation_pct,
+                'lookback_days': self.config.lookback_days,
+                'multiple_batch': True
+            }
+        }
+        
+        return results
+    
+    def _get_available_budget(self) -> float:
+        """
+        Calculate available budget by subtracting capital tied up in active positions
+        from current equity
+        
+        Returns:
+            Available budget for new positions
+        """
+        tied_up_capital = 0.0
+        
+        for position in self.active_positions:
+            tied_up_capital += position['shares'] * position['entry_price']
+        
+        available = self.current_equity - tied_up_capital
+        
+        return max(0.0, available)  # Ensure non-negative
     
     def _should_trade(self, prediction: str) -> tuple[bool, str]:
         """
@@ -425,7 +684,8 @@ def main():
             confidence_threshold=float(args['confidence_threshold']),
             starting_capital=float(args['starting_capital']),
             max_allocation_pct=float(args['max_allocation_pct']),
-            lookback_days=int(args.get('lookback_days', 20))
+            lookback_days=int(args.get('lookback_days', 20)),
+            multiple_batch=bool(args.get('multiple_batch', False))
         )
         
         # Validate strategy type

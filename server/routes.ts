@@ -567,6 +567,249 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ===== BACKTESTING ENDPOINTS =====
+  
+  // Get all backtests
+  app.get("/api/backtests", async (req, res) => {
+    try {
+      const backtests = await storage.getAllBacktests();
+      res.json({ backtests });
+    } catch (error) {
+      console.error("Error fetching backtests:", error);
+      res.status(500).json({ error: "Failed to fetch backtests" });
+    }
+  });
+
+  // Get specific backtest with trades
+  app.get("/api/backtests/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid backtest ID" });
+      }
+
+      const backtest = await storage.getBacktest(id);
+      if (!backtest) {
+        return res.status(404).json({ error: "Backtest not found" });
+      }
+
+      const trades = await storage.getBacktestTrades(id);
+      
+      res.json({ 
+        backtest,
+        trades 
+      });
+    } catch (error) {
+      console.error("Error fetching backtest:", error);
+      res.status(500).json({ error: "Failed to fetch backtest" });
+    }
+  });
+
+  // Run a new backtest
+  app.post("/api/backtests", async (req, res) => {
+    try {
+      const {
+        modelId,
+        name,
+        tickers,
+        fromDate,
+        toDate,
+        holdingPeriodDays = 7,
+        strategyType = "long",
+        confidenceThreshold = 0.58,
+        startingCapital = 10000,
+        maxAllocationPct = 100
+      } = req.body;
+
+      // Validate required fields
+      if (!modelId || !name || !tickers || !fromDate || !toDate) {
+        return res.status(400).json({ 
+          error: "Missing required fields: modelId, name, tickers, fromDate, toDate" 
+        });
+      }
+
+      // Get the model to verify it exists and get model path
+      const model = await storage.getModel(modelId);
+      if (!model) {
+        return res.status(404).json({ error: "Model not found" });
+      }
+
+      if (model.status !== "ready") {
+        return res.status(400).json({ error: "Model is not ready for backtesting" });
+      }
+
+      // Create backtest record
+      const backtest = await storage.createBacktest({
+        modelId,
+        name,
+        tickers: Array.isArray(tickers) ? tickers.join(',') : tickers,
+        fromDate,
+        toDate,
+        holdingPeriodDays,
+        strategyType,
+        confidenceThreshold,
+        startingCapital,
+        maxAllocationPct,
+        status: "running"
+      });
+
+      // Run backtest asynchronously
+      const modelPath = `uploads/${model.filename}`;
+      const tickerArray = Array.isArray(tickers) ? tickers : tickers.split(',').map((t: string) => t.trim());
+      
+      const backtestArgs = JSON.stringify({
+        model_path: modelPath,
+        tickers: tickerArray,
+        from_date: fromDate,
+        to_date: toDate,
+        holding_period_days: holdingPeriodDays,
+        strategy_type: strategyType,
+        confidence_threshold: confidenceThreshold,
+        starting_capital: startingCapital,
+        max_allocation_pct: maxAllocationPct,
+        lookback_days: model.lookbackDays
+      });
+
+      console.log(`Running backtest ${backtest.id} with args:`, backtestArgs);
+
+      // Spawn Python process for backtesting
+      const python = spawn('python3', [
+        'server/ml/backtest_engine.py',
+        backtestArgs
+      ], {
+        cwd: process.cwd()
+      });
+
+      let output = '';
+      let errorOutput = '';
+
+      python.stdout.on('data', (data) => {
+        output += data.toString();
+      });
+
+      python.stderr.on('data', (data) => {
+        errorOutput += data.toString();
+        console.error(`Backtest ${backtest.id} stderr:`, data.toString());
+      });
+
+      python.on('close', async (code) => {
+        try {
+          if (code === 0) {
+            const result = JSON.parse(output.trim());
+            
+            if (!result.success) {
+              await storage.updateBacktest(backtest.id, {
+                status: "failed",
+                errorMessage: result.error || "Backtest failed"
+              });
+              return;
+            }
+
+            const { trades, performance } = result;
+
+            // Save all trades to database
+            for (const trade of trades) {
+              await storage.createBacktestTrade({
+                backtestId: backtest.id,
+                ticker: trade.ticker,
+                entryDate: trade.entryDate,
+                exitDate: trade.exitDate,
+                entryPrice: trade.entryPrice,
+                exitPrice: trade.exitPrice,
+                shares: trade.shares,
+                direction: trade.direction,
+                pnl: trade.pnl,
+                pnlPct: trade.pnlPct,
+                confidence: trade.confidence,
+                prediction: trade.prediction
+              });
+            }
+
+            // Generate equity curve chart
+            const chartPath = `temp_charts/backtest_${backtest.id}_equity.png`;
+            const chartArgs = JSON.stringify({
+              equity_history: performance.equityHistory,
+              output_path: chartPath,
+              ticker_list_str: tickerArray.join(', ')
+            });
+
+            const chartPython = spawn('python3', [
+              'server/ml/generate_equity_chart.py',
+              chartArgs
+            ], {
+              cwd: process.cwd()
+            });
+
+            let chartOutput = '';
+            chartPython.stdout.on('data', (data) => {
+              chartOutput += data.toString();
+            });
+
+            chartPython.on('close', async (chartCode) => {
+              let finalChartPath = null;
+              if (chartCode === 0) {
+                try {
+                  const chartResult = JSON.parse(chartOutput.trim());
+                  if (chartResult.success) {
+                    finalChartPath = chartResult.chart_path.replace('temp_charts/', '');
+                  }
+                } catch (e) {
+                  console.error("Error parsing chart result:", e);
+                }
+              }
+
+              // Calculate win rate and other metrics
+              const winningTrades = trades.filter((t: any) => t.pnl > 0).length;
+              const losingTrades = trades.filter((t: any) => t.pnl < 0).length;
+              const winRate = trades.length > 0 ? (winningTrades / trades.length) * 100 : 0;
+
+              // Update backtest with results
+              await storage.updateBacktest(backtest.id, {
+                status: "completed",
+                completedAt: new Date(),
+                totalReturn: performance.totalReturn,
+                totalReturnPct: performance.totalReturnPct,
+                winRate: winRate,
+                totalTrades: performance.totalTrades,
+                winningTrades: winningTrades,
+                losingTrades: losingTrades,
+                sharpeRatio: performance.sharpeRatio || null,
+                maxDrawdown: performance.maxDrawdown || null,
+                equityChartPath: finalChartPath
+              });
+
+              console.log(`Backtest ${backtest.id} completed successfully`);
+            });
+          } else {
+            await storage.updateBacktest(backtest.id, {
+              status: "failed",
+              errorMessage: errorOutput || "Backtest process failed"
+            });
+            console.error(`Backtest ${backtest.id} failed with code ${code}`);
+          }
+        } catch (error: any) {
+          await storage.updateBacktest(backtest.id, {
+            status: "failed",
+            errorMessage: error.message
+          });
+          console.error(`Error processing backtest ${backtest.id} results:`, error);
+        }
+      });
+
+      // Return immediately with pending status
+      res.json({ 
+        backtest: {
+          ...backtest,
+          status: "running"
+        }
+      });
+
+    } catch (error: any) {
+      console.error("Error creating backtest:", error);
+      res.status(500).json({ error: "Failed to create backtest" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

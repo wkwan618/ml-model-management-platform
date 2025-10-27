@@ -1,64 +1,91 @@
-import { pgTable, text, serial, integer, boolean, timestamp, real } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, numeric, boolean, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import { sql } from "drizzle-orm";
 
+// Models table
 export const models = pgTable("models", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   filename: text("filename").notNull(),
-  description: text("description"),
-  status: text("status").notNull().default("uploading"), // uploading, loading, ready, error
-  inputSize: text("input_size"), // e.g., "64x60"
-  fileSize: integer("file_size"), // in bytes
-  modelType: text("model_type").default("cnn"),
-  lookbackDays: integer("lookback_days").notNull(), // 5, 20, or 60
-  isMainModel: boolean("is_main_model").default(false), // Only one main model per lookbackDays
-  confidence: real("confidence"),
-  apiCalls: integer("api_calls").default(0),
-  errorMessage: text("error_message"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-  isActive: boolean("is_active").default(true),
+  status: text("status").notNull().default("pending"),
+  uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
+  lookbackDays: integer("lookback_days").notNull(),
+  sizeBytes: integer("size_bytes"),
+  isActive: boolean("is_active").default(true).notNull(),
 });
 
+// Predictions table
 export const predictions = pgTable("predictions", {
   id: serial("id").primaryKey(),
-  modelId: integer("model_id").references(() => models.id).notNull(),
+  modelId: integer("model_id").notNull().references(() => models.id, { onDelete: "cascade" }),
   ticker: text("ticker").notNull(),
   asOfDate: text("as_of_date").notNull(),
-  prediction: text("prediction").notNull(), // "up" or "down"
-  confidence: real("confidence").notNull(),
-  upProbability: real("up_probability"),
-  downProbability: real("down_probability"),
-  processingTime: real("processing_time"), // in seconds
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  prediction: text("prediction").notNull(),
+  confidence: numeric("confidence", { precision: 5, scale: 4 }),
+  processingTimeMs: integer("processing_time_ms"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  chartImage: text("chart_image"),
+});
+
+// Backtesting tables
+export const backtests = pgTable("backtests", {
+  id: serial("id").primaryKey(),
+  modelId: integer("model_id").notNull().references(() => models.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  tickers: text("tickers").array().notNull(),
+  fromDate: text("from_date").notNull(),
+  toDate: text("to_date").notNull(),
+  holdingPeriodDays: integer("holding_period_days").notNull().default(7),
+  strategyType: text("strategy_type").notNull().default("long"),
+  confidenceThreshold: numeric("confidence_threshold", { precision: 3, scale: 2 }).notNull().default("0.58"),
+  startingCapital: numeric("starting_capital", { precision: 12, scale: 2 }).notNull(),
+  maxAllocationPct: numeric("max_allocation_pct", { precision: 5, scale: 2 }).notNull().default("100"),
+  multipleBatch: boolean("multiple_batch").notNull().default(false),
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  completedAt: timestamp("completed_at"),
+  totalReturn: numeric("total_return", { precision: 12, scale: 2 }),
+  totalReturnPct: numeric("total_return_pct", { precision: 8, scale: 4 }),
+  winRate: numeric("win_rate", { precision: 5, scale: 2 }),
+  totalTrades: integer("total_trades"),
+  winningTrades: integer("winning_trades"),
+  losingTrades: integer("losing_trades"),
+  sharpeRatio: numeric("sharpe_ratio", { precision: 8, scale: 4 }),
+  maxDrawdown: numeric("max_drawdown", { precision: 8, scale: 4 }),
+  equityChartPath: text("equity_chart_path"),
+  errorMessage: text("error_message"),
+});
+
+export const backtestTrades = pgTable("backtest_trades", {
+  id: serial("id").primaryKey(),
+  backtestId: integer("backtest_id").notNull().references(() => backtests.id, { onDelete: "cascade" }),
+  ticker: text("ticker").notNull(),
+  direction: text("direction").notNull(),
+  entryDate: text("entry_date").notNull(),
+  exitDate: text("exit_date").notNull(),
+  entryPrice: numeric("entry_price", { precision: 12, scale: 4 }).notNull(),
+  exitPrice: numeric("exit_price", { precision: 12, scale: 4 }).notNull(),
+  shares: numeric("shares", { precision: 12, scale: 4 }).notNull(),
+  pnl: numeric("pnl", { precision: 12, scale: 2 }).notNull(),
+  pnlPct: numeric("pnl_pct", { precision: 8, scale: 4 }).notNull(),
+  confidence: numeric("confidence", { precision: 5, scale: 4 }),
+  batchNumber: integer("batch_number").notNull().default(1),
 });
 
 export const insertModelSchema = createInsertSchema(models).omit({
   id: true,
-  createdAt: true,
-  updatedAt: true,
-});
-
-export const insertPredictionSchema = createInsertSchema(predictions).omit({
-  id: true,
-  createdAt: true,
-  processingTime: true,
+  uploadedAt: true,
+  status: true,
 });
 
 export type InsertModel = z.infer<typeof insertModelSchema>;
 export type Model = typeof models.$inferSelect;
-export type InsertPrediction = z.infer<typeof insertPredictionSchema>;
-export type Prediction = typeof predictions.$inferSelect;
 
-// API schemas for file upload and prediction
 export const uploadModelSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-  lookbackDays: z.enum(["5", "20", "60"], {
-    errorMap: () => ({ message: "Lookback days must be 5, 20, or 60" })
-  }).transform(val => parseInt(val)),
-  replaceExisting: z.boolean().optional().default(false),
+  name: z.string().min(1, "Model name is required").max(200, "Name is too long"),
+  lookbackDays: z.number().int().positive("Lookback days must be a positive integer"),
+  file: z.instanceof(File, { message: "Model file is required" }),
 });
 
 export const predictSchema = z.object({
@@ -70,51 +97,14 @@ export const predictSchema = z.object({
 export type UploadModel = z.infer<typeof uploadModelSchema>;
 export type PredictRequest = z.infer<typeof predictSchema>;
 
-// Backtesting tables
-export const backtests = pgTable("backtests", {
-  id: serial("id").primaryKey(),
-  modelId: integer("model_id").references(() => models.id).notNull(),
-  name: text("name").notNull(),
-  tickers: text("tickers").notNull(), // Comma-separated list
-  fromDate: text("from_date").notNull(),
-  toDate: text("to_date").notNull(),
-  holdingPeriodDays: integer("holding_period_days").notNull().default(7),
-  strategyType: text("strategy_type").notNull().default("long"), // long, short, long_short
-  confidenceThreshold: real("confidence_threshold").notNull().default(0.58),
-  startingCapital: real("starting_capital").notNull().default(10000),
-  maxAllocationPct: real("max_allocation_pct").notNull().default(100),
-  multipleBatch: boolean("multiple_batch").notNull().default(false),
-  status: text("status").notNull().default("pending"), // pending, running, completed, failed
-  totalReturn: real("total_return"),
-  totalReturnPct: real("total_return_pct"),
-  winRate: real("win_rate"),
-  totalTrades: integer("total_trades"),
-  winningTrades: integer("winning_trades"),
-  losingTrades: integer("losing_trades"),
-  sharpeRatio: real("sharpe_ratio"),
-  maxDrawdown: real("max_drawdown"),
-  equityChartPath: text("equity_chart_path"),
-  errorMessage: text("error_message"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  completedAt: timestamp("completed_at"),
+export type Prediction = typeof predictions.$inferSelect;
+
+export const insertPredictionSchema = createInsertSchema(predictions).omit({
+  id: true,
+  createdAt: true,
 });
 
-export const backtestTrades = pgTable("backtest_trades", {
-  id: serial("id").primaryKey(),
-  backtestId: integer("backtest_id").references(() => backtests.id).notNull(),
-  ticker: text("ticker").notNull(),
-  entryDate: text("entry_date").notNull(),
-  exitDate: text("exit_date").notNull(),
-  entryPrice: real("entry_price").notNull(),
-  exitPrice: real("exit_price").notNull(),
-  shares: real("shares").notNull(),
-  direction: text("direction").notNull(), // long or short
-  pnl: real("pnl").notNull(),
-  pnlPct: real("pnl_pct").notNull(),
-  confidence: real("confidence").notNull(),
-  prediction: text("prediction").notNull(), // up or down
-  batchNumber: integer("batch_number").notNull().default(1),
-});
+export type InsertPrediction = z.infer<typeof insertPredictionSchema>;
 
 export const insertBacktestSchema = createInsertSchema(backtests).omit({
   id: true,
@@ -158,13 +148,7 @@ export const createBacktestSchema = z.object({
   confidenceThreshold: z.number().min(0, "Confidence threshold must be between 0 and 1").max(1, "Confidence threshold must be between 0 and 1").default(0.58),
   startingCapital: z.number().positive("Starting capital must be positive").default(10000),
   maxAllocationPct: z.number().min(0.1, "Allocation must be at least 0.1%").max(100, "Allocation cannot exceed 100%").default(100),
-  multipleBatch: z.boolean().default(false)
-}).refine(
-  (data) => !data.multipleBatch || data.maxAllocationPct < 100,
-  {
-    message: "Multiple Batch Mode requires Max Allocation to be less than 100% to create multiple batches",
-    path: ["maxAllocationPct"]
-  }
+  multipleBatch: z.boolean().default(false),
 });
 
 export type CreateBacktestRequest = z.infer<typeof createBacktestSchema>;

@@ -154,6 +154,11 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ October 27, 2025: VALIDATION & ERROR HANDLING - Added Zod validation schemas for backtest creation and graceful handling of incomplete/running backtests
 ✓ October 27, 2025: END-TO-END TESTING PASSED - Comprehensive playwright tests verify full backtesting workflow from creation to results display
 ✓ October 27, 2025: BACKTEST DELETION FEATURE - Added delete functionality with confirmation dialogs on both listing and detail pages, includes cascade deletion of trades and equity chart files
+✓ October 27, 2025: MULTIPLE BATCH MODE COMPLETE - Implemented incremental capital deployment strategy where system creates new positions daily until budget exhausted
+✓ October 27, 2025: BATCH TRACKING - Added batchNumber field to trades table, UI conditionally shows batch column with batch numbers (#1, #2, #3, etc.)
+✓ October 27, 2025: BUDGET MANAGEMENT - Python engine tracks available capital by subtracting active position values from current equity, preventing overallocation
+✓ October 27, 2025: VALIDATION ENHANCED - Added Zod validation requiring maxAllocationPct < 100 when multipleBatch is enabled to ensure multiple batches are created
+✓ October 27, 2025: UI IMPROVEMENTS - Added comprehensive explanatory text, examples, and warnings to help users understand Multiple Batch Mode behavior
 ```
 
 ## User Preferences

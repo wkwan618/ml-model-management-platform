@@ -1,4 +1,5 @@
-import { Brain, BarChart3, Box, FlaskRound, Book, Settings, User, FileImage } from "lucide-react";
+import { Brain, BarChart3, Box, FlaskRound, Book, Settings, User, FileImage, Activity } from "lucide-react";
+import { Link, useLocation } from "wouter";
 
 interface SidebarProps {
   activeTab: string;
@@ -6,6 +7,8 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ activeTab, onTabChange }: SidebarProps) {
+  const [location] = useLocation();
+  
   const menuItems = [
     { id: "dashboard", label: "Dashboard", icon: BarChart3 },
     { id: "models", label: "Models", icon: Box },
@@ -51,6 +54,22 @@ export default function Sidebar({ activeTab, onTabChange }: SidebarProps) {
               </li>
             );
           })}
+          
+          {/* Backtesting Link */}
+          <li>
+            <Link 
+              href="/backtesting"
+              className={`w-full flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors ${
+                location.startsWith("/backtest")
+                  ? "bg-blue-50 text-primary font-medium"
+                  : "text-gray-600 hover:bg-gray-50"
+              }`}
+              data-testid="link-backtesting"
+            >
+              <Activity className="w-5 h-5" />
+              <span>Backtesting</span>
+            </Link>
+          </li>
         </ul>
       </nav>
       

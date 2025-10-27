@@ -1,0 +1,402 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Loader2, Plus, TrendingUp, TrendingDown, Activity } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
+import type { Backtest } from "@shared/schema";
+
+export default function BacktestingPage() {
+  const { toast } = useToast();
+  const [showForm, setShowForm] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+
+  // Form state
+  const [formData, setFormData] = useState({
+    modelId: "",
+    name: "",
+    tickers: "",
+    fromDate: "",
+    toDate: "",
+    holdingPeriodDays: "7",
+    strategyType: "long",
+    confidenceThreshold: "0.58",
+    startingCapital: "10000",
+    maxAllocationPct: "100"
+  });
+
+  // Fetch models for dropdown
+  const { data: modelsData } = useQuery<{ models: any[] }>({
+    queryKey: ["/api/models"]
+  });
+
+  // Fetch all backtests
+  const { data: backtestsData, isLoading } = useQuery<{ backtests: Backtest[] }>({
+    queryKey: ["/api/backtests"]
+  });
+
+  const handleRunBacktest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsRunning(true);
+
+    try {
+      const response = await apiRequest<{ backtest: Backtest }>({
+        method: "POST",
+        url: "/api/backtests",
+        data: {
+          modelId: parseInt(formData.modelId),
+          name: formData.name,
+          tickers: formData.tickers.split(',').map(t => t.trim()).filter(Boolean),
+          fromDate: formData.fromDate,
+          toDate: formData.toDate,
+          holdingPeriodDays: parseInt(formData.holdingPeriodDays),
+          strategyType: formData.strategyType,
+          confidenceThreshold: parseFloat(formData.confidenceThreshold),
+          startingCapital: parseFloat(formData.startingCapital),
+          maxAllocationPct: parseFloat(formData.maxAllocationPct)
+        }
+      });
+
+      toast({
+        title: "Backtest Started",
+        description: `Backtest "${response.backtest.name}" is now running. This may take a few moments.`
+      });
+
+      // Reset form and close
+      setFormData({
+        modelId: "",
+        name: "",
+        tickers: "",
+        fromDate: "",
+        toDate: "",
+        holdingPeriodDays: "7",
+        strategyType: "long",
+        confidenceThreshold: "0.58",
+        startingCapital: "10000",
+        maxAllocationPct: "100"
+      });
+      setShowForm(false);
+
+      // Refetch backtests after a short delay
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["/api/backtests"] });
+      }, 1000);
+
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to start backtest",
+        variant: "destructive"
+      });
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const backtests = backtestsData?.backtests || [];
+  const readyModels = modelsData?.models.filter(m => m.status === "ready") || [];
+
+  return (
+    <div className="container mx-auto px-4 py-8">
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Portfolio Backtesting</h1>
+          <p className="text-gray-600 dark:text-gray-400 mt-2">
+            Test your ML models on historical data to evaluate trading strategies
+          </p>
+        </div>
+        <Button 
+          onClick={() => setShowForm(!showForm)} 
+          data-testid="button-new-backtest"
+          className="gap-2"
+        >
+          <Plus className="w-4 h-4" />
+          New Backtest
+        </Button>
+      </div>
+
+      {showForm && (
+        <Card className="mb-8 border-2 border-blue-200 dark:border-blue-800">
+          <CardHeader>
+            <CardTitle>Configure New Backtest</CardTitle>
+            <CardDescription>
+              Set parameters for your backtesting simulation
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleRunBacktest} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="name">Backtest Name</Label>
+                  <Input
+                    id="name"
+                    data-testid="input-backtest-name"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="Q4 2024 Strategy Test"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="model">Model</Label>
+                  <Select
+                    value={formData.modelId}
+                    onValueChange={(value) => setFormData({ ...formData, modelId: value })}
+                    required
+                  >
+                    <SelectTrigger id="model" data-testid="select-model">
+                      <SelectValue placeholder="Select a model" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {readyModels.map((model) => (
+                        <SelectItem key={model.id} value={model.id.toString()}>
+                          {model.name} ({model.lookbackDays}-day)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="tickers">Tickers (comma-separated)</Label>
+                  <Input
+                    id="tickers"
+                    data-testid="input-tickers"
+                    value={formData.tickers}
+                    onChange={(e) => setFormData({ ...formData, tickers: e.target.value })}
+                    placeholder="AAPL, MSFT, GOOGL, TSLA"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="strategy">Strategy Type</Label>
+                  <Select
+                    value={formData.strategyType}
+                    onValueChange={(value) => setFormData({ ...formData, strategyType: value })}
+                  >
+                    <SelectTrigger id="strategy" data-testid="select-strategy">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="long">Long Only</SelectItem>
+                      <SelectItem value="short">Short Only</SelectItem>
+                      <SelectItem value="long_short">Long/Short</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="fromDate">From Date</Label>
+                  <Input
+                    id="fromDate"
+                    data-testid="input-from-date"
+                    type="date"
+                    value={formData.fromDate}
+                    onChange={(e) => setFormData({ ...formData, fromDate: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="toDate">To Date</Label>
+                  <Input
+                    id="toDate"
+                    data-testid="input-to-date"
+                    type="date"
+                    value={formData.toDate}
+                    onChange={(e) => setFormData({ ...formData, toDate: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="holdingPeriod">Holding Period (days)</Label>
+                  <Input
+                    id="holdingPeriod"
+                    data-testid="input-holding-period"
+                    type="number"
+                    min="1"
+                    value={formData.holdingPeriodDays}
+                    onChange={(e) => setFormData({ ...formData, holdingPeriodDays: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="confidence">Confidence Threshold</Label>
+                  <Input
+                    id="confidence"
+                    data-testid="input-confidence"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="1"
+                    value={formData.confidenceThreshold}
+                    onChange={(e) => setFormData({ ...formData, confidenceThreshold: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="capital">Starting Capital ($)</Label>
+                  <Input
+                    id="capital"
+                    data-testid="input-capital"
+                    type="number"
+                    min="1"
+                    value={formData.startingCapital}
+                    onChange={(e) => setFormData({ ...formData, startingCapital: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="allocation">Max Allocation (%)</Label>
+                  <Input
+                    id="allocation"
+                    data-testid="input-allocation"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={formData.maxAllocationPct}
+                    onChange={(e) => setFormData({ ...formData, maxAllocationPct: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-2 justify-end pt-4">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setShowForm(false)}
+                  data-testid="button-cancel"
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={isRunning}
+                  data-testid="button-run-backtest"
+                >
+                  {isRunning && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  Run Backtest
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {isLoading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+        </div>
+      ) : backtests.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <Activity className="w-12 h-12 mx-auto text-gray-400 mb-4" />
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+              No backtests yet
+            </h3>
+            <p className="text-gray-600 dark:text-gray-400 mb-4">
+              Start your first backtest to evaluate model performance on historical data
+            </p>
+            <Button onClick={() => setShowForm(true)} data-testid="button-create-first">
+              Create First Backtest
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4">
+          {backtests.map((backtest) => (
+            <Link key={backtest.id} href={`/backtests/${backtest.id}`}>
+              <Card className="hover:shadow-md transition-shadow cursor-pointer" data-testid={`card-backtest-${backtest.id}`}>
+                <CardHeader>
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <CardTitle className="text-xl">{backtest.name}</CardTitle>
+                      <CardDescription className="mt-1">
+                        {backtest.tickers} • {backtest.fromDate} to {backtest.toDate}
+                      </CardDescription>
+                    </div>
+                    <div className="flex flex-col items-end gap-2">
+                      {backtest.status === "running" && (
+                        <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 text-sm rounded-full flex items-center gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Running
+                        </span>
+                      )}
+                      {backtest.status === "completed" && backtest.totalReturnPct !== null && (
+                        <span 
+                          className={`px-3 py-1 text-sm font-semibold rounded-full flex items-center gap-1 ${
+                            backtest.totalReturnPct >= 0 
+                              ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300" 
+                              : "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300"
+                          }`}
+                        >
+                          {backtest.totalReturnPct >= 0 ? (
+                            <TrendingUp className="w-3 h-3" />
+                          ) : (
+                            <TrendingDown className="w-3 h-3" />
+                          )}
+                          {backtest.totalReturnPct >= 0 ? "+" : ""}{backtest.totalReturnPct?.toFixed(2)}%
+                        </span>
+                      )}
+                      {backtest.status === "failed" && (
+                        <span className="px-3 py-1 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 text-sm rounded-full">
+                          Failed
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </CardHeader>
+                {backtest.status === "completed" && (
+                  <CardContent>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                      <div>
+                        <p className="text-gray-600 dark:text-gray-400">Total Return</p>
+                        <p className={`font-semibold ${
+                          (backtest.totalReturn || 0) >= 0 
+                            ? "text-green-600 dark:text-green-400" 
+                            : "text-red-600 dark:text-red-400"
+                        }`}>
+                          ${backtest.totalReturn?.toFixed(2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-gray-600 dark:text-gray-400">Win Rate</p>
+                        <p className="font-semibold text-gray-900 dark:text-white">
+                          {backtest.winRate?.toFixed(1)}%
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-gray-600 dark:text-gray-400">Total Trades</p>
+                        <p className="font-semibold text-gray-900 dark:text-white">
+                          {backtest.totalTrades}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-gray-600 dark:text-gray-400">Strategy</p>
+                        <p className="font-semibold text-gray-900 dark:text-white capitalize">
+                          {backtest.strategyType?.replace('_', '/')}
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                )}
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

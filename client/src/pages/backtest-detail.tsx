@@ -1,0 +1,315 @@
+import { useParams } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Loader2, ArrowLeft, TrendingUp, TrendingDown, DollarSign } from "lucide-react";
+import { Link } from "wouter";
+import type { Backtest, BacktestTrade } from "@shared/schema";
+
+export default function BacktestDetailPage() {
+  const params = useParams<{ id: string }>();
+  const backtestId = parseInt(params.id || "0");
+
+  const { data, isLoading } = useQuery<{ 
+    backtest: Backtest; 
+    trades: BacktestTrade[] 
+  }>({
+    queryKey: ["/api/backtests", backtestId],
+    enabled: !!backtestId
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center items-center min-h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
+  if (!data?.backtest) {
+    return (
+      <div className="container mx-auto px-4 py-8">
+        <div className="text-center">
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+            Backtest not found
+          </h2>
+          <Link href="/backtesting">
+            <Button variant="outline" className="mt-4">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back to Backtests
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { backtest, trades } = data;
+
+  return (
+    <div className="container mx-auto px-4 py-8">
+      <div className="mb-6">
+        <Link href="/backtesting">
+          <Button variant="outline" size="sm" className="mb-4" data-testid="button-back">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+        </Link>
+        
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-white" data-testid="text-backtest-name">
+              {backtest.name}
+            </h1>
+            <p className="text-gray-600 dark:text-gray-400 mt-2">
+              {backtest.tickers} • {backtest.fromDate} to {backtest.toDate}
+            </p>
+          </div>
+          {backtest.status === "running" && (
+            <span className="px-4 py-2 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded-full flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Running...
+            </span>
+          )}
+          {backtest.status === "failed" && (
+            <span className="px-4 py-2 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded-full">
+              Failed
+            </span>
+          )}
+        </div>
+      </div>
+
+      {backtest.status === "failed" && backtest.errorMessage && (
+        <Card className="mb-6 border-red-200 dark:border-red-800">
+          <CardHeader>
+            <CardTitle className="text-red-600 dark:text-red-400">Error</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-gray-700 dark:text-gray-300">{backtest.errorMessage}</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {backtest.status === "completed" && (
+        <>
+          {/* Performance Summary */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Total Return</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-baseline gap-2">
+                  <span className={`text-2xl font-bold ${
+                    (backtest.totalReturn || 0) >= 0 
+                      ? "text-green-600 dark:text-green-400" 
+                      : "text-red-600 dark:text-red-400"
+                  }`} data-testid="text-total-return">
+                    {backtest.totalReturn && backtest.totalReturn >= 0 ? "+" : ""}
+                    ${backtest.totalReturn?.toFixed(2)}
+                  </span>
+                  <span className={`text-sm ${
+                    (backtest.totalReturnPct || 0) >= 0 
+                      ? "text-green-600 dark:text-green-400" 
+                      : "text-red-600 dark:text-red-400"
+                  }`}>
+                    ({backtest.totalReturnPct && backtest.totalReturnPct >= 0 ? "+" : ""}
+                    {backtest.totalReturnPct?.toFixed(2)}%)
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Win Rate</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-gray-900 dark:text-white" data-testid="text-win-rate">
+                  {backtest.winRate?.toFixed(1)}%
+                </div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">
+                  {backtest.winningTrades} wins / {backtest.losingTrades} losses
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Total Trades</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-gray-900 dark:text-white" data-testid="text-total-trades">
+                  {backtest.totalTrades}
+                </div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">
+                  {backtest.strategyType?.replace('_', '/')} strategy
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Starting Capital</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-gray-900 dark:text-white">
+                  ${backtest.startingCapital?.toLocaleString()}
+                </div>
+                <div className="text-sm text-gray-600 dark:text-gray-400">
+                  {backtest.holdingPeriodDays}-day holding period
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Equity Curve */}
+          {backtest.equityChartPath && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Equity Curve</CardTitle>
+                <CardDescription>Portfolio value over time</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <img 
+                  src={`/charts/${backtest.equityChartPath}`}
+                  alt="Equity Curve"
+                  className="w-full rounded-lg"
+                  data-testid="img-equity-chart"
+                />
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Configuration Details */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>Configuration</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div>
+                  <p className="text-gray-600 dark:text-gray-400">Confidence Threshold</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">
+                    {(backtest.confidenceThreshold * 100).toFixed(0)}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-600 dark:text-gray-400">Max Allocation</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">
+                    {backtest.maxAllocationPct}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-600 dark:text-gray-400">Sharpe Ratio</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">
+                    {backtest.sharpeRatio?.toFixed(2) || "N/A"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-gray-600 dark:text-gray-400">Max Drawdown</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">
+                    {backtest.maxDrawdown?.toFixed(2) || "N/A"}%
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Trade History */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Trade History</CardTitle>
+              <CardDescription>{trades.length} trades executed</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-gray-200 dark:border-gray-700">
+                    <tr className="text-left">
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Ticker</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Direction</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Date</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Exit Date</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Price</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Exit Price</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Shares</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">P&L</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Return %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trades.map((trade, idx) => (
+                      <tr 
+                        key={trade.id}
+                        className="border-b border-gray-100 dark:border-gray-800"
+                        data-testid={`row-trade-${idx}`}
+                      >
+                        <td className="py-2 font-medium text-gray-900 dark:text-white">
+                          {trade.ticker}
+                        </td>
+                        <td className="py-2">
+                          <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                            trade.direction === "long" 
+                              ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300"
+                              : "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300"
+                          }`}>
+                            {trade.direction?.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          {trade.entryDate}
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          {trade.exitDate}
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          ${trade.entryPrice?.toFixed(2)}
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          ${trade.exitPrice?.toFixed(2)}
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          {trade.shares}
+                        </td>
+                        <td className={`py-2 font-semibold ${
+                          (trade.pnl || 0) >= 0 
+                            ? "text-green-600 dark:text-green-400" 
+                            : "text-red-600 dark:text-red-400"
+                        }`}>
+                          {trade.pnl && trade.pnl >= 0 ? "+" : ""}${trade.pnl?.toFixed(2)}
+                        </td>
+                        <td className={`py-2 font-semibold ${
+                          (trade.pnlPct || 0) >= 0 
+                            ? "text-green-600 dark:text-green-400" 
+                            : "text-red-600 dark:text-red-400"
+                        }`}>
+                          {trade.pnlPct && trade.pnlPct >= 0 ? "+" : ""}{trade.pnlPct?.toFixed(2)}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {backtest.status === "running" && (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <Loader2 className="w-12 h-12 mx-auto text-blue-500 animate-spin mb-4" />
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+              Backtest is running...
+            </h3>
+            <p className="text-gray-600 dark:text-gray-400">
+              This may take a few minutes depending on the date range and number of tickers.
+              You can leave this page and come back later.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

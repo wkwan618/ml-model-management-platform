@@ -355,17 +355,23 @@ export default function BacktestingPage() {
                   data-testid="switch-multiple-batch"
                 />
                 <div className="flex-1">
-                  <Label htmlFor="multipleBatch" className="cursor-pointer">
+                  <Label htmlFor="multipleBatch" className="cursor-pointer font-semibold">
                     Multiple Batch Mode
                   </Label>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Reinvest unused capital daily to create overlapping positions. Each batch follows its own holding period.
-                    {formData.multipleBatch && formData.maxAllocationPct !== "100" && (
-                      <span className="block mt-1 text-blue-600 dark:text-blue-400">
-                        With {formData.maxAllocationPct}% allocation, multiple batches will be created until all capital is deployed
-                      </span>
-                    )}
+                  <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                    When enabled, the system creates new positions every trading day (instead of waiting for holding periods to complete). 
+                    Available capital is recalculated daily by subtracting funds tied up in active positions.
                   </p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                    <strong>Example:</strong> With 10% allocation per position, the system will create approximately 10 batches over 10 days, 
+                    each following its own {formData.holdingPeriodDays || "N"}-day holding period. This creates overlapping positions.
+                  </p>
+                  {formData.multipleBatch && formData.maxAllocationPct === "100" && (
+                    <p className="text-sm text-amber-600 dark:text-amber-400 mt-2 font-medium">
+                      ⚠️ 100% allocation with Multiple Batch will use all capital on day 1 (same as single batch). 
+                      Use a lower allocation (e.g., 10-25%) to create multiple batches.
+                    </p>
+                  )}
                 </div>
               </div>
 

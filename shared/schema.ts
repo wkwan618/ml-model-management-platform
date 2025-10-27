@@ -157,8 +157,14 @@ export const createBacktestSchema = z.object({
   }).default("long"),
   confidenceThreshold: z.number().min(0, "Confidence threshold must be between 0 and 1").max(1, "Confidence threshold must be between 0 and 1").default(0.58),
   startingCapital: z.number().positive("Starting capital must be positive").default(10000),
-  maxAllocationPct: z.number().min(1, "Allocation must be at least 1%").max(100, "Allocation cannot exceed 100%").default(100),
+  maxAllocationPct: z.number().min(0.1, "Allocation must be at least 0.1%").max(100, "Allocation cannot exceed 100%").default(100),
   multipleBatch: z.boolean().default(false)
+}).refine(
+  (data) => !data.multipleBatch || data.maxAllocationPct < 100,
+  {
+    message: "Multiple Batch Mode requires Max Allocation to be less than 100% to create multiple batches",
+    path: ["maxAllocationPct"]
+  }
 });
 
 export type CreateBacktestRequest = z.infer<typeof createBacktestSchema>;

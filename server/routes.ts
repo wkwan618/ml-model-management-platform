@@ -628,7 +628,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         strategyType,
         confidenceThreshold,
         startingCapital,
-        maxAllocationPct
+        maxAllocationPct,
+        multipleBatch
       } = validationResult.data;
 
       // Get the model to verify it exists and get model path
@@ -653,6 +654,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         confidenceThreshold,
         startingCapital,
         maxAllocationPct,
+        multipleBatch,
         status: "running"
       });
 
@@ -670,6 +672,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         confidence_threshold: confidenceThreshold,
         starting_capital: startingCapital,
         max_allocation_pct: maxAllocationPct,
+        multiple_batch: multipleBatch,
         lookback_days: model.lookbackDays
       });
 
@@ -724,7 +727,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 pnl: trade.pnl,
                 pnlPct: trade.pnlPct,
                 confidence: trade.confidence,
-                prediction: trade.prediction
+                prediction: trade.prediction,
+                batchNumber: trade.batchNumber || 1
               });
             }
 

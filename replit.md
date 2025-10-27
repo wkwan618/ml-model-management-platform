@@ -4,6 +4,8 @@
 
 This is a full-stack web application for hosting and serving PyTorch machine learning models, specifically designed for financial chart analysis. The platform manages exactly three model types (5-day, 20-day, and 60-day) with automatic routing based on lookback periods. Each model type has one main model that handles all prediction requests for that timeframe.
 
+**NEW: Portfolio Backtesting System** - The platform now includes a comprehensive backtesting system that allows users to simulate historical trading strategies using their ML models, with configurable parameters, detailed performance metrics, and visual equity curves.
+
 ## System Architecture
 
 The application follows a modern full-stack architecture with clear separation between frontend, backend, and machine learning components:
@@ -32,6 +34,8 @@ The application follows a modern full-stack architecture with clear separation b
 ### Database Schema
 - **Models Table**: Stores model metadata including name, status, file information, and performance metrics
 - **Predictions Table**: Tracks prediction history with confidence scores and processing times
+- **Backtests Table**: Stores backtest configuration, status, and performance results (total return, win rate, Sharpe ratio, max drawdown)
+- **Backtest Trades Table**: Records individual trade entries/exits with P&L calculations for each backtest
 - **Migration System**: Drizzle Kit for schema management and database migrations
 
 ### ML Pipeline
@@ -142,6 +146,13 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ July 3, 2025: CRITICAL BREAKTHROUGH - Switched back to torchvision transforms and achieved exact 75% Up prediction matching user's environment
 ✓ July 3, 2025: FIXED PROBABILITY INDEXING - Corrected model output interpretation (index 0 = Up, index 1 = Down) to match user's testing code
 ✓ July 3, 2025: TORCHVISION INTEGRATION - System now uses official transforms.Compose() pipeline exactly as user's transformOneImage function
+✓ October 27, 2025: IMPLEMENTED PORTFOLIO BACKTESTING SYSTEM - Full end-to-end backtesting infrastructure with database schema, Python simulation engine, and React frontend
+✓ October 27, 2025: BACKTESTING ENGINE COMPLETE - Python script simulates trades over historical periods with configurable strategies (long/short/long_short), holding periods, and confidence thresholds
+✓ October 27, 2025: EQUITY CURVE GENERATION - Matplotlib-based chart generation showing portfolio value over time with performance metrics
+✓ October 27, 2025: BACKTEST API ENDPOINTS - RESTful APIs for creating, listing, and retrieving backtests with detailed trade history
+✓ October 27, 2025: BACKTEST UI COMPLETE - React pages for configuring backtests and viewing results with performance metrics, equity curves, and trade tables
+✓ October 27, 2025: VALIDATION & ERROR HANDLING - Added Zod validation schemas for backtest creation and graceful handling of incomplete/running backtests
+✓ October 27, 2025: END-TO-END TESTING PASSED - Comprehensive playwright tests verify full backtesting workflow from creation to results display
 ```
 
 ## User Preferences

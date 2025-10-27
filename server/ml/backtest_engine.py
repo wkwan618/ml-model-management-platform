@@ -282,6 +282,8 @@ class BacktestEngine:
                 'totalTrades': 0,
                 'winningTrades': 0,
                 'losingTrades': 0,
+                'sharpeRatio': None,
+                'maxDrawdown': None,
                 'equityHistory': self.equity_history
             }
         
@@ -301,6 +303,12 @@ class BacktestEngine:
         avg_win = winning_pnl / winning_trades if winning_trades > 0 else 0
         avg_loss = losing_pnl / losing_trades if losing_trades > 0 else 0
         
+        # Calculate Sharpe Ratio
+        sharpe_ratio = self._calculate_sharpe_ratio()
+        
+        # Calculate Max Drawdown
+        max_drawdown = self._calculate_max_drawdown()
+        
         return {
             'totalReturn': round(total_return, 2),
             'totalReturnPct': round(total_return_pct, 2),
@@ -310,8 +318,76 @@ class BacktestEngine:
             'losingTrades': losing_trades,
             'avgWin': round(avg_win, 2),
             'avgLoss': round(avg_loss, 2),
+            'sharpeRatio': round(sharpe_ratio, 2) if sharpe_ratio is not None else None,
+            'maxDrawdown': round(max_drawdown, 2) if max_drawdown is not None else None,
             'equityHistory': self.equity_history
         }
+    
+    def _calculate_sharpe_ratio(self) -> Optional[float]:
+        """
+        Calculate Sharpe Ratio from equity history
+        Assumes risk-free rate of 0 for simplicity
+        """
+        if len(self.equity_history) < 2:
+            return None
+        
+        # Calculate period returns
+        returns = []
+        for i in range(1, len(self.equity_history)):
+            prev_equity = self.equity_history[i - 1]['equity']
+            curr_equity = self.equity_history[i]['equity']
+            
+            if prev_equity > 0:
+                period_return = (curr_equity - prev_equity) / prev_equity
+                returns.append(period_return)
+        
+        if not returns or len(returns) < 2:
+            return None
+        
+        # Calculate mean and standard deviation of returns
+        import numpy as np
+        returns_array = np.array(returns)
+        mean_return = np.mean(returns_array)
+        std_return = np.std(returns_array, ddof=1)
+        
+        # Avoid division by zero
+        if std_return == 0:
+            return None
+        
+        # Sharpe ratio (assuming risk-free rate = 0)
+        sharpe_ratio = mean_return / std_return
+        
+        # Annualize the Sharpe ratio
+        # Approximate periods per year based on holding period
+        periods_per_year = 252 / self.config.holding_period_days  # 252 trading days per year
+        annualized_sharpe = sharpe_ratio * (periods_per_year ** 0.5)
+        
+        return annualized_sharpe
+    
+    def _calculate_max_drawdown(self) -> Optional[float]:
+        """
+        Calculate maximum drawdown from equity history
+        Returns as a percentage (negative value)
+        """
+        if len(self.equity_history) < 2:
+            return None
+        
+        max_drawdown = 0.0
+        peak_equity = self.equity_history[0]['equity']
+        
+        for point in self.equity_history:
+            equity = point['equity']
+            
+            # Update peak if new high
+            if equity > peak_equity:
+                peak_equity = equity
+            
+            # Calculate drawdown from peak
+            if peak_equity > 0:
+                drawdown = ((equity - peak_equity) / peak_equity) * 100
+                max_drawdown = min(max_drawdown, drawdown)
+        
+        return max_drawdown if max_drawdown < 0 else None
 
 
 def main():

@@ -36,6 +36,7 @@ export interface IStorage {
   getBacktest(id: number): Promise<Backtest | undefined>;
   getAllBacktests(): Promise<Backtest[]>;
   updateBacktest(id: number, updates: Partial<Backtest>): Promise<Backtest | undefined>;
+  deleteBacktest(id: number): Promise<boolean>;
   createBacktestTrade(trade: InsertBacktestTrade): Promise<BacktestTrade>;
   getBacktestTrades(backtestId: number): Promise<BacktestTrade[]>;
 }
@@ -165,6 +166,10 @@ export class MemStorage implements IStorage {
   }
 
   async updateBacktest(id: number, updates: Partial<Backtest>): Promise<Backtest | undefined> {
+    throw new Error("Backtesting not supported in memory storage");
+  }
+
+  async deleteBacktest(id: number): Promise<boolean> {
     throw new Error("Backtesting not supported in memory storage");
   }
 
@@ -308,6 +313,21 @@ export class DatabaseStorage implements IStorage {
       .where(eq(backtests.id, id))
       .returning();
     return backtest;
+  }
+
+  async deleteBacktest(id: number): Promise<boolean> {
+    try {
+      // First delete associated trades (cascade delete)
+      await this.db.delete(backtestTrades).where(eq(backtestTrades.backtestId, id));
+      
+      // Then delete the backtest
+      await this.db.delete(backtests).where(eq(backtests.id, id));
+      
+      return true;
+    } catch (error) {
+      console.error(`Error deleting backtest ${id}:`, error);
+      return false;
+    }
   }
 
   async createBacktestTrade(trade: InsertBacktestTrade): Promise<BacktestTrade> {

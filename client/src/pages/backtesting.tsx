@@ -5,7 +5,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Plus, TrendingUp, TrendingDown, Activity } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Loader2, Plus, TrendingUp, TrendingDown, Activity, Trash2 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
@@ -15,6 +25,8 @@ export default function BacktestingPage() {
   const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [backtestToDelete, setBacktestToDelete] = useState<number | null>(null);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -119,6 +131,38 @@ export default function BacktestingPage() {
       });
     } finally {
       setIsRunning(false);
+    }
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, backtestId: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setBacktestToDelete(backtestId);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!backtestToDelete) return;
+
+    try {
+      await apiRequest("DELETE", `/api/backtests/${backtestToDelete}`, undefined);
+      
+      toast({
+        title: "Backtest Deleted",
+        description: "The backtest has been successfully deleted"
+      });
+
+      // Refresh the list
+      queryClient.invalidateQueries({ queryKey: ["/api/backtests"] });
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete backtest",
+        variant: "destructive"
+      });
+    } finally {
+      setDeleteDialogOpen(false);
+      setBacktestToDelete(null);
     }
   };
 
@@ -341,46 +385,58 @@ export default function BacktestingPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {backtests.map((backtest) => (
-            <Link key={backtest.id} href={`/backtests/${backtest.id}`}>
-              <Card className="hover:shadow-md transition-shadow cursor-pointer" data-testid={`card-backtest-${backtest.id}`}>
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="text-xl">{backtest.name}</CardTitle>
-                      <CardDescription className="mt-1">
-                        {backtest.tickers} • {backtest.fromDate} to {backtest.toDate}
-                      </CardDescription>
-                    </div>
-                    <div className="flex flex-col items-end gap-2">
-                      {backtest.status === "running" && (
-                        <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 text-sm rounded-full flex items-center gap-1">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          Running
-                        </span>
-                      )}
-                      {backtest.status === "completed" && backtest.totalReturnPct !== null && (
-                        <span 
-                          className={`px-3 py-1 text-sm font-semibold rounded-full flex items-center gap-1 ${
-                            backtest.totalReturnPct >= 0 
-                              ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300" 
-                              : "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300"
-                          }`}
-                        >
-                          {backtest.totalReturnPct >= 0 ? (
-                            <TrendingUp className="w-3 h-3" />
-                          ) : (
-                            <TrendingDown className="w-3 h-3" />
+            <div key={backtest.id} className="relative">
+              <Link href={`/backtests/${backtest.id}`}>
+                <Card className="hover:shadow-md transition-shadow cursor-pointer" data-testid={`card-backtest-${backtest.id}`}>
+                  <CardHeader>
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <CardTitle className="text-xl">{backtest.name}</CardTitle>
+                        <CardDescription className="mt-1">
+                          {backtest.tickers} • {backtest.fromDate} to {backtest.toDate}
+                        </CardDescription>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="flex flex-col items-end gap-2">
+                          {backtest.status === "running" && (
+                            <span className="px-3 py-1 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 text-sm rounded-full flex items-center gap-1">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Running
+                            </span>
                           )}
-                          {backtest.totalReturnPct >= 0 ? "+" : ""}{backtest.totalReturnPct?.toFixed(2)}%
-                        </span>
-                      )}
-                      {backtest.status === "failed" && (
-                        <span className="px-3 py-1 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 text-sm rounded-full">
-                          Failed
-                        </span>
-                      )}
+                          {backtest.status === "completed" && backtest.totalReturnPct !== null && (
+                            <span 
+                              className={`px-3 py-1 text-sm font-semibold rounded-full flex items-center gap-1 ${
+                                backtest.totalReturnPct >= 0 
+                                  ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300" 
+                                  : "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300"
+                              }`}
+                            >
+                              {backtest.totalReturnPct >= 0 ? (
+                                <TrendingUp className="w-3 h-3" />
+                              ) : (
+                                <TrendingDown className="w-3 h-3" />
+                              )}
+                              {backtest.totalReturnPct >= 0 ? "+" : ""}{backtest.totalReturnPct?.toFixed(2)}%
+                            </span>
+                          )}
+                          {backtest.status === "failed" && (
+                            <span className="px-3 py-1 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 text-sm rounded-full">
+                              Failed
+                            </span>
+                          )}
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                          onClick={(e) => handleDeleteClick(e, backtest.id)}
+                          data-testid={`button-delete-backtest-${backtest.id}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
                 </CardHeader>
                 {backtest.status === "completed" && (
                   <CardContent>
@@ -418,9 +474,32 @@ export default function BacktestingPage() {
                 )}
               </Card>
             </Link>
+            </div>
           ))}
         </div>
       )}
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Backtest?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the backtest
+              and all associated trade history.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteConfirm}
+              className="bg-red-600 hover:bg-red-700"
+              data-testid="button-confirm-delete"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

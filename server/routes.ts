@@ -813,6 +813,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete a backtest
+  app.delete("/api/backtests/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid backtest ID" });
+      }
+
+      const success = await storage.deleteBacktest(id);
+      if (!success) {
+        return res.status(404).json({ error: "Backtest not found" });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting backtest:", error);
+      res.status(500).json({ error: "Failed to delete backtest" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

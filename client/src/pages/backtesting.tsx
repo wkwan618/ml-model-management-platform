@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,7 +40,8 @@ export default function BacktestingPage() {
     strategyType: "long",
     confidenceThreshold: "0.58",
     startingCapital: "10000",
-    maxAllocationPct: "100"
+    maxAllocationPct: "100",
+    multipleBatch: false
   });
 
   // Fetch models for dropdown
@@ -94,7 +96,8 @@ export default function BacktestingPage() {
           strategyType: formData.strategyType,
           confidenceThreshold: parseFloat(formData.confidenceThreshold),
           startingCapital: parseFloat(formData.startingCapital),
-          maxAllocationPct: parseFloat(formData.maxAllocationPct)
+          maxAllocationPct: parseFloat(formData.maxAllocationPct),
+          multipleBatch: formData.multipleBatch
         }
       );
 
@@ -114,7 +117,8 @@ export default function BacktestingPage() {
         strategyType: "long",
         confidenceThreshold: "0.58",
         startingCapital: "10000",
-        maxAllocationPct: "100"
+        maxAllocationPct: "100",
+        multipleBatch: false
       });
       setShowForm(false);
 
@@ -326,7 +330,7 @@ export default function BacktestingPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="allocation">Max Allocation (%)</Label>
+                  <Label htmlFor="allocation">Max Allocation per Position (%)</Label>
                   <Input
                     id="allocation"
                     data-testid="input-allocation"
@@ -337,6 +341,31 @@ export default function BacktestingPage() {
                     onChange={(e) => setFormData({ ...formData, maxAllocationPct: e.target.value })}
                     required
                   />
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Maximum percentage of available capital to allocate per position
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2 pt-4 pb-2 border-t border-gray-200 dark:border-gray-700">
+                <Switch
+                  id="multipleBatch"
+                  checked={formData.multipleBatch}
+                  onCheckedChange={(checked) => setFormData({ ...formData, multipleBatch: checked })}
+                  data-testid="switch-multiple-batch"
+                />
+                <div className="flex-1">
+                  <Label htmlFor="multipleBatch" className="cursor-pointer">
+                    Multiple Batch Mode
+                  </Label>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Reinvest unused capital daily to create overlapping positions. Each batch follows its own holding period.
+                    {formData.multipleBatch && formData.maxAllocationPct !== "100" && (
+                      <span className="block mt-1 text-blue-600 dark:text-blue-400">
+                        With {formData.maxAllocationPct}% allocation, multiple batches will be created until all capital is deployed
+                      </span>
+                    )}
+                  </p>
                 </div>
               </div>
 

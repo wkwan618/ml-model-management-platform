@@ -235,7 +235,7 @@ export default function BacktestingPage() {
                   </Select>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2 md:col-span-2">
                   <Label htmlFor="tickers">Tickers (comma-separated)</Label>
                   <Input
                     id="tickers"
@@ -245,6 +245,29 @@ export default function BacktestingPage() {
                     placeholder="AAPL, MSFT, GOOGL, TSLA"
                     required
                   />
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    <span className="text-sm text-gray-600 dark:text-gray-400 self-center">Quick Select:</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setFormData({ ...formData, tickers: "AAPL, MSFT, GOOGL, AMZN, META, TSLA, NVDA, NFLX" })}
+                      data-testid="button-mag8"
+                      className="text-xs"
+                    >
+                      MAG 8
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setFormData({ ...formData, tickers: "AAPL, MSFT, GOOGL, AMZN, NVDA, META, TSLA, BRK.B, LLY, V, UNH, WMT, JPM, XOM, MA, AVGO, JNJ, PG, ORCL, HD, COST, ABBV, CVX, MRK, NFLX, KO, BAC, CRM, ADBE, PEP, AMD, TMO, ACN, CSCO, LIN, MCD, WFC, ABT, QCOM, TXN, DIS, GE, INTU, CMCSA, DHR, VZ, PM, NEE, IBM, AMGN, CAT" })}
+                      data-testid="button-sp500-top50"
+                      className="text-xs"
+                    >
+                      Top 50 S&P 500
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="space-y-2">

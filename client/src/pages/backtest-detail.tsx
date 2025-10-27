@@ -1,14 +1,30 @@
-import { useParams } from "wouter";
+import { useState } from "react";
+import { useParams, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, ArrowLeft, TrendingUp, TrendingDown, DollarSign } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Loader2, ArrowLeft, TrendingUp, TrendingDown, DollarSign, Trash2 } from "lucide-react";
 import { Link } from "wouter";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { Backtest, BacktestTrade } from "@shared/schema";
 
 export default function BacktestDetailPage() {
   const params = useParams<{ id: string }>();
   const backtestId = parseInt(params.id || "0");
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const { data, isLoading } = useQuery<{ 
     backtest: Backtest; 
@@ -17,6 +33,29 @@ export default function BacktestDetailPage() {
     queryKey: [`/api/backtests/${backtestId}`],
     enabled: !!backtestId
   });
+
+  const handleDelete = async () => {
+    try {
+      await apiRequest("DELETE", `/api/backtests/${backtestId}`, undefined);
+      
+      toast({
+        title: "Backtest Deleted",
+        description: "The backtest has been successfully deleted"
+      });
+
+      // Invalidate cache and navigate back to list
+      queryClient.invalidateQueries({ queryKey: ["/api/backtests"] });
+      setLocation("/backtesting");
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete backtest",
+        variant: "destructive"
+      });
+    } finally {
+      setDeleteDialogOpen(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -65,17 +104,28 @@ export default function BacktestDetailPage() {
               {backtest.tickers} • {backtest.fromDate} to {backtest.toDate}
             </p>
           </div>
-          {backtest.status === "running" && (
-            <span className="px-4 py-2 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded-full flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Running...
-            </span>
-          )}
-          {backtest.status === "failed" && (
-            <span className="px-4 py-2 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded-full">
-              Failed
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {backtest.status === "running" && (
+              <span className="px-4 py-2 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded-full flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Running...
+              </span>
+            )}
+            {backtest.status === "failed" && (
+              <span className="px-4 py-2 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded-full">
+                Failed
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="icon"
+              className="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-700"
+              onClick={() => setDeleteDialogOpen(true)}
+              data-testid="button-delete-backtest"
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -324,6 +374,28 @@ export default function BacktestDetailPage() {
           </CardContent>
         </Card>
       )}
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Backtest?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the backtest
+              and all associated trade history.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              className="bg-red-600 hover:bg-red-700"
+              data-testid="button-confirm-delete"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

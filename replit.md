@@ -153,6 +153,7 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ October 27, 2025: BACKTEST UI COMPLETE - React pages for configuring backtests and viewing results with performance metrics, equity curves, and trade tables
 ✓ October 27, 2025: VALIDATION & ERROR HANDLING - Added Zod validation schemas for backtest creation and graceful handling of incomplete/running backtests
 ✓ October 27, 2025: END-TO-END TESTING PASSED - Comprehensive playwright tests verify full backtesting workflow from creation to results display
+✓ October 27, 2025: BACKTEST DELETION FEATURE - Added delete functionality with confirmation dialogs on both listing and detail pages, includes cascade deletion of trades and equity chart files
 ```
 
 ## User Preferences

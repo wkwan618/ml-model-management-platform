@@ -69,3 +69,72 @@ export const predictSchema = z.object({
 
 export type UploadModel = z.infer<typeof uploadModelSchema>;
 export type PredictRequest = z.infer<typeof predictSchema>;
+
+// Backtesting tables
+export const backtests = pgTable("backtests", {
+  id: serial("id").primaryKey(),
+  modelId: integer("model_id").references(() => models.id).notNull(),
+  name: text("name").notNull(),
+  tickers: text("tickers").notNull(), // Comma-separated list
+  fromDate: text("from_date").notNull(),
+  toDate: text("to_date").notNull(),
+  holdingPeriodDays: integer("holding_period_days").notNull().default(7),
+  strategyType: text("strategy_type").notNull().default("long"), // long, short, long_short
+  confidenceThreshold: real("confidence_threshold").notNull().default(0.58),
+  startingCapital: real("starting_capital").notNull().default(10000),
+  maxAllocationPct: real("max_allocation_pct").notNull().default(100),
+  status: text("status").notNull().default("pending"), // pending, running, completed, failed
+  totalReturn: real("total_return"),
+  totalReturnPct: real("total_return_pct"),
+  winRate: real("win_rate"),
+  totalTrades: integer("total_trades"),
+  winningTrades: integer("winning_trades"),
+  losingTrades: integer("losing_trades"),
+  sharpeRatio: real("sharpe_ratio"),
+  maxDrawdown: real("max_drawdown"),
+  equityChartPath: text("equity_chart_path"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  completedAt: timestamp("completed_at"),
+});
+
+export const backtestTrades = pgTable("backtest_trades", {
+  id: serial("id").primaryKey(),
+  backtestId: integer("backtest_id").references(() => backtests.id).notNull(),
+  ticker: text("ticker").notNull(),
+  entryDate: text("entry_date").notNull(),
+  exitDate: text("exit_date").notNull(),
+  entryPrice: real("entry_price").notNull(),
+  exitPrice: real("exit_price").notNull(),
+  shares: real("shares").notNull(),
+  direction: text("direction").notNull(), // long or short
+  pnl: real("pnl").notNull(),
+  pnlPct: real("pnl_pct").notNull(),
+  confidence: real("confidence").notNull(),
+  prediction: text("prediction").notNull(), // up or down
+});
+
+export const insertBacktestSchema = createInsertSchema(backtests).omit({
+  id: true,
+  createdAt: true,
+  completedAt: true,
+  totalReturn: true,
+  totalReturnPct: true,
+  winRate: true,
+  totalTrades: true,
+  winningTrades: true,
+  losingTrades: true,
+  sharpeRatio: true,
+  maxDrawdown: true,
+  equityChartPath: true,
+  errorMessage: true,
+});
+
+export const insertBacktestTradeSchema = createInsertSchema(backtestTrades).omit({
+  id: true,
+});
+
+export type InsertBacktest = z.infer<typeof insertBacktestSchema>;
+export type Backtest = typeof backtests.$inferSelect;
+export type InsertBacktestTrade = z.infer<typeof insertBacktestTradeSchema>;
+export type BacktestTrade = typeof backtestTrades.$inferSelect;

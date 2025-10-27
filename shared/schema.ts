@@ -138,3 +138,24 @@ export type InsertBacktest = z.infer<typeof insertBacktestSchema>;
 export type Backtest = typeof backtests.$inferSelect;
 export type InsertBacktestTrade = z.infer<typeof insertBacktestTradeSchema>;
 export type BacktestTrade = typeof backtestTrades.$inferSelect;
+
+// API schema for creating backtests
+export const createBacktestSchema = z.object({
+  modelId: z.number().int().positive("Model ID must be a positive integer"),
+  name: z.string().min(1, "Backtest name is required").max(200, "Name is too long"),
+  tickers: z.union([
+    z.string().min(1, "At least one ticker is required"),
+    z.array(z.string().min(1, "Ticker cannot be empty")).min(1, "At least one ticker is required")
+  ]),
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "From date must be in YYYY-MM-DD format"),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "To date must be in YYYY-MM-DD format"),
+  holdingPeriodDays: z.number().int().min(1, "Holding period must be at least 1 day").max(365, "Holding period cannot exceed 365 days").default(7),
+  strategyType: z.enum(["long", "short", "long_short"], {
+    errorMap: () => ({ message: "Strategy must be long, short, or long_short" })
+  }).default("long"),
+  confidenceThreshold: z.number().min(0, "Confidence threshold must be between 0 and 1").max(1, "Confidence threshold must be between 0 and 1").default(0.58),
+  startingCapital: z.number().positive("Starting capital must be positive").default(10000),
+  maxAllocationPct: z.number().min(1, "Allocation must be at least 1%").max(100, "Allocation cannot exceed 100%").default(100)
+});
+
+export type CreateBacktestRequest = z.infer<typeof createBacktestSchema>;

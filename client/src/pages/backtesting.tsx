@@ -45,13 +45,37 @@ export default function BacktestingPage() {
     setIsRunning(true);
 
     try {
-      const response = await apiRequest<{ backtest: Backtest }>({
-        method: "POST",
-        url: "/api/backtests",
-        data: {
+      // Client-side validation
+      const tickerArray = formData.tickers.split(',').map(t => t.trim()).filter(Boolean);
+      if (tickerArray.length === 0) {
+        toast({
+          title: "Validation Error",
+          description: "Please enter at least one ticker symbol",
+          variant: "destructive"
+        });
+        setIsRunning(false);
+        return;
+      }
+
+      const fromDateObj = new Date(formData.fromDate);
+      const toDateObj = new Date(formData.toDate);
+      if (toDateObj <= fromDateObj) {
+        toast({
+          title: "Validation Error",
+          description: "End date must be after start date",
+          variant: "destructive"
+        });
+        setIsRunning(false);
+        return;
+      }
+
+      const response = await apiRequest<{ backtest: Backtest }>(
+        "POST",
+        "/api/backtests",
+        {
           modelId: parseInt(formData.modelId),
           name: formData.name,
-          tickers: formData.tickers.split(',').map(t => t.trim()).filter(Boolean),
+          tickers: tickerArray,
           fromDate: formData.fromDate,
           toDate: formData.toDate,
           holdingPeriodDays: parseInt(formData.holdingPeriodDays),
@@ -60,7 +84,7 @@ export default function BacktestingPage() {
           startingCapital: parseFloat(formData.startingCapital),
           maxAllocationPct: parseFloat(formData.maxAllocationPct)
         }
-      });
+      );
 
       toast({
         title: "Backtest Started",

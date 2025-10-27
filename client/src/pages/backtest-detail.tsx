@@ -14,7 +14,7 @@ export default function BacktestDetailPage() {
     backtest: Backtest; 
     trades: BacktestTrade[] 
   }>({
-    queryKey: ["/api/backtests", backtestId],
+    queryKey: [`/api/backtests/${backtestId}`],
     enabled: !!backtestId
   });
 
@@ -105,17 +105,25 @@ export default function BacktestDetailPage() {
                       ? "text-green-600 dark:text-green-400" 
                       : "text-red-600 dark:text-red-400"
                   }`} data-testid="text-total-return">
-                    {backtest.totalReturn && backtest.totalReturn >= 0 ? "+" : ""}
-                    ${backtest.totalReturn?.toFixed(2)}
+                    {backtest.totalReturn !== null && backtest.totalReturn !== undefined ? (
+                      <>
+                        {backtest.totalReturn >= 0 ? "+" : ""}
+                        ${backtest.totalReturn.toFixed(2)}
+                      </>
+                    ) : (
+                      <span className="text-gray-400">Calculating...</span>
+                    )}
                   </span>
-                  <span className={`text-sm ${
-                    (backtest.totalReturnPct || 0) >= 0 
-                      ? "text-green-600 dark:text-green-400" 
-                      : "text-red-600 dark:text-red-400"
-                  }`}>
-                    ({backtest.totalReturnPct && backtest.totalReturnPct >= 0 ? "+" : ""}
-                    {backtest.totalReturnPct?.toFixed(2)}%)
-                  </span>
+                  {backtest.totalReturnPct !== null && backtest.totalReturnPct !== undefined && (
+                    <span className={`text-sm ${
+                      backtest.totalReturnPct >= 0 
+                        ? "text-green-600 dark:text-green-400" 
+                        : "text-red-600 dark:text-red-400"
+                    }`}>
+                      ({backtest.totalReturnPct >= 0 ? "+" : ""}
+                      {backtest.totalReturnPct.toFixed(2)}%)
+                    </span>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -126,10 +134,16 @@ export default function BacktestDetailPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold text-gray-900 dark:text-white" data-testid="text-win-rate">
-                  {backtest.winRate?.toFixed(1)}%
+                  {backtest.winRate !== null && backtest.winRate !== undefined 
+                    ? `${backtest.winRate.toFixed(1)}%` 
+                    : <span className="text-gray-400">Calculating...</span>
+                  }
                 </div>
                 <div className="text-sm text-gray-600 dark:text-gray-400">
-                  {backtest.winningTrades} wins / {backtest.losingTrades} losses
+                  {backtest.winningTrades !== null && backtest.losingTrades !== null
+                    ? `${backtest.winningTrades} wins / ${backtest.losingTrades} losses`
+                    : "Processing..."
+                  }
                 </div>
               </CardContent>
             </Card>

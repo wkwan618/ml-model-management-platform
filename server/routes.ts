@@ -2,7 +2,7 @@ import type { Express } from "express";
 import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertModelSchema, uploadModelSchema, predictSchema } from "@shared/schema";
+import { insertModelSchema, uploadModelSchema, predictSchema, createBacktestSchema } from "@shared/schema";
 import multer from "multer";
 import path from "path";
 import fs from "fs/promises";
@@ -608,25 +608,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Run a new backtest
   app.post("/api/backtests", async (req, res) => {
     try {
+      // Validate request body with Zod
+      const validationResult = createBacktestSchema.safeParse(req.body);
+      
+      if (!validationResult.success) {
+        return res.status(400).json({ 
+          error: "Validation failed",
+          details: validationResult.error.format()
+        });
+      }
+
       const {
         modelId,
         name,
         tickers,
         fromDate,
         toDate,
-        holdingPeriodDays = 7,
-        strategyType = "long",
-        confidenceThreshold = 0.58,
-        startingCapital = 10000,
-        maxAllocationPct = 100
-      } = req.body;
-
-      // Validate required fields
-      if (!modelId || !name || !tickers || !fromDate || !toDate) {
-        return res.status(400).json({ 
-          error: "Missing required fields: modelId, name, tickers, fromDate, toDate" 
-        });
-      }
+        holdingPeriodDays,
+        strategyType,
+        confidenceThreshold,
+        startingCapital,
+        maxAllocationPct
+      } = validationResult.data;
 
       // Get the model to verify it exists and get model path
       const model = await storage.getModel(modelId);

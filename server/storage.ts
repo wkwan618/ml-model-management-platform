@@ -1,6 +1,19 @@
-import { models, predictions, type Model, type InsertModel, type Prediction, type InsertPrediction } from "@shared/schema";
+import { 
+  models, 
+  predictions, 
+  backtests, 
+  backtestTrades,
+  type Model, 
+  type InsertModel, 
+  type Prediction, 
+  type InsertPrediction,
+  type Backtest,
+  type InsertBacktest,
+  type BacktestTrade,
+  type InsertBacktestTrade
+} from "@shared/schema";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { eq, and } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import postgres from "postgres";
 
 export interface IStorage {
@@ -17,6 +30,14 @@ export interface IStorage {
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;
   getPredictionsByModel(modelId: number): Promise<Prediction[]>;
   incrementApiCalls(modelId: number): Promise<void>;
+  
+  // Backtest management
+  createBacktest(backtest: InsertBacktest): Promise<Backtest>;
+  getBacktest(id: number): Promise<Backtest | undefined>;
+  getAllBacktests(): Promise<Backtest[]>;
+  updateBacktest(id: number, updates: Partial<Backtest>): Promise<Backtest | undefined>;
+  createBacktestTrade(trade: InsertBacktestTrade): Promise<BacktestTrade>;
+  getBacktestTrades(backtestId: number): Promise<BacktestTrade[]>;
 }
 
 export class MemStorage implements IStorage {
@@ -130,6 +151,30 @@ export class MemStorage implements IStorage {
       this.models.set(modelId, model);
     }
   }
+
+  async createBacktest(insertBacktest: InsertBacktest): Promise<Backtest> {
+    throw new Error("Backtesting not supported in memory storage");
+  }
+
+  async getBacktest(id: number): Promise<Backtest | undefined> {
+    throw new Error("Backtesting not supported in memory storage");
+  }
+
+  async getAllBacktests(): Promise<Backtest[]> {
+    throw new Error("Backtesting not supported in memory storage");
+  }
+
+  async updateBacktest(id: number, updates: Partial<Backtest>): Promise<Backtest | undefined> {
+    throw new Error("Backtesting not supported in memory storage");
+  }
+
+  async createBacktestTrade(trade: InsertBacktestTrade): Promise<BacktestTrade> {
+    throw new Error("Backtesting not supported in memory storage");
+  }
+
+  async getBacktestTrades(backtestId: number): Promise<BacktestTrade[]> {
+    throw new Error("Backtesting not supported in memory storage");
+  }
 }
 
 // Database implementation using PostgreSQL
@@ -240,6 +285,41 @@ export class DatabaseStorage implements IStorage {
         })
         .where(eq(models.id, modelId));
     }
+  }
+
+  async createBacktest(insertBacktest: InsertBacktest): Promise<Backtest> {
+    const [backtest] = await this.db.insert(backtests).values(insertBacktest).returning();
+    return backtest;
+  }
+
+  async getBacktest(id: number): Promise<Backtest | undefined> {
+    const [backtest] = await this.db.select().from(backtests).where(eq(backtests.id, id));
+    return backtest;
+  }
+
+  async getAllBacktests(): Promise<Backtest[]> {
+    return await this.db.select().from(backtests).orderBy(desc(backtests.createdAt));
+  }
+
+  async updateBacktest(id: number, updates: Partial<Backtest>): Promise<Backtest | undefined> {
+    const [backtest] = await this.db
+      .update(backtests)
+      .set(updates)
+      .where(eq(backtests.id, id))
+      .returning();
+    return backtest;
+  }
+
+  async createBacktestTrade(trade: InsertBacktestTrade): Promise<BacktestTrade> {
+    const [backtestTrade] = await this.db.insert(backtestTrades).values(trade).returning();
+    return backtestTrade;
+  }
+
+  async getBacktestTrades(backtestId: number): Promise<BacktestTrade[]> {
+    return await this.db
+      .select()
+      .from(backtestTrades)
+      .where(eq(backtestTrades.backtestId, backtestId));
   }
 }
 

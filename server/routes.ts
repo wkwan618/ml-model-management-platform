@@ -643,10 +643,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Create backtest record
+      const tickerArray = Array.isArray(tickers) ? tickers : tickers.split(',').map((t: string) => t.trim());
+      
       const backtest = await storage.createBacktest({
         modelId,
         name,
-        tickers: Array.isArray(tickers) ? tickers.join(',') : tickers,
+        tickers: tickerArray,
         fromDate,
         toDate,
         holdingPeriodDays,
@@ -660,7 +662,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Run backtest asynchronously
       const modelPath = `uploads/${model.filename}`;
-      const tickerArray = Array.isArray(tickers) ? tickers : tickers.split(',').map((t: string) => t.trim());
       
       const backtestArgs = JSON.stringify({
         model_path: modelPath,

@@ -94,7 +94,6 @@ export type Model = typeof models.$inferSelect;
 export const uploadModelSchema = z.object({
   name: z.string().min(1, "Model name is required").max(200, "Name is too long"),
   lookbackDays: z.number().int().positive("Lookback days must be a positive integer"),
-  file: z.instanceof(File, { message: "Model file is required" }),
 });
 
 export const predictSchema = z.object({

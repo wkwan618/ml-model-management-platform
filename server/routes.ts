@@ -95,7 +95,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const validation = uploadModelSchema.safeParse({
         name: req.body.name,
         lookbackDays: parseInt(req.body.lookbackDays),
-        file: req.file,
       });
 
       if (!validation.success) {

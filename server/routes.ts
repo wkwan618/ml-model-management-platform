@@ -94,9 +94,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const validation = uploadModelSchema.safeParse({
         name: req.body.name,
-        description: req.body.description,
-        lookbackDays: req.body.lookbackDays,
-        replaceExisting: req.body.replaceExisting === 'true',
+        lookbackDays: parseInt(req.body.lookbackDays),
+        file: req.file,
       });
 
       if (!validation.success) {
@@ -105,7 +104,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const { name, description, lookbackDays, replaceExisting } = validation.data;
+      const { name, lookbackDays } = validation.data;
+      const description = req.body.description || '';
+      const replaceExisting = req.body.replaceExisting === 'true';
 
       // Check if there's already a main model for this lookback period
       const existingMainModel = await storage.getMainModelByLookbackDays(lookbackDays);

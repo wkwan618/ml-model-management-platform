@@ -69,15 +69,16 @@ export const backtestTrades = pgTable("backtest_trades", {
   id: serial("id").primaryKey(),
   backtestId: integer("backtest_id").notNull().references(() => backtests.id, { onDelete: "cascade" }),
   ticker: text("ticker").notNull(),
-  direction: text("direction").notNull(),
   entryDate: text("entry_date").notNull(),
   exitDate: text("exit_date").notNull(),
   entryPrice: numeric("entry_price", { precision: 12, scale: 4 }).notNull(),
   exitPrice: numeric("exit_price", { precision: 12, scale: 4 }).notNull(),
   shares: numeric("shares", { precision: 12, scale: 4 }).notNull(),
+  direction: text("direction").notNull(),
   pnl: numeric("pnl", { precision: 12, scale: 2 }).notNull(),
   pnlPct: numeric("pnl_pct", { precision: 8, scale: 4 }).notNull(),
-  confidence: numeric("confidence", { precision: 5, scale: 4 }),
+  confidence: numeric("confidence", { precision: 5, scale: 4 }).notNull(),
+  prediction: text("prediction").notNull(),
   batchNumber: integer("batch_number").notNull().default(1),
 });
 

@@ -28,7 +28,8 @@ export default function BacktestDetailPage() {
 
   const { data, isLoading } = useQuery<{ 
     backtest: Backtest; 
-    trades: BacktestTrade[] 
+    trades: BacktestTrade[];
+    model: any;
   }>({
     queryKey: [`/api/backtests/${backtestId}`],
     enabled: !!backtestId
@@ -83,7 +84,7 @@ export default function BacktestDetailPage() {
     );
   }
 
-  const { backtest, trades } = data;
+  const { backtest, trades, model } = data;
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -101,7 +102,7 @@ export default function BacktestDetailPage() {
               {backtest.name}
             </h1>
             <p className="text-gray-600 dark:text-gray-400 mt-2">
-              {backtest.tickers} • {backtest.fromDate} to {backtest.toDate}
+              {model ? `${model.name} (${model.lookbackDays}-day)` : 'Model not found'} • {backtest.fromDate} to {backtest.toDate}
             </p>
           </div>
           <div className="flex items-center gap-2">

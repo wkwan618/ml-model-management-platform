@@ -594,10 +594,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const trades = await storage.getBacktestTrades(id);
+      const model = await storage.getModel(backtest.modelId);
       
       res.json({ 
         backtest,
-        trades 
+        trades,
+        model 
       });
     } catch (error) {
       console.error("Error fetching backtest:", error);

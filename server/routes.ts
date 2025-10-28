@@ -567,7 +567,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/backtests", async (req, res) => {
     try {
       const backtests = await storage.getAllBacktests();
-      res.json({ backtests });
+      
+      // Enrich each backtest with model information
+      const enrichedBacktests = await Promise.all(
+        backtests.map(async (backtest) => {
+          const model = await storage.getModel(backtest.modelId);
+          return {
+            ...backtest,
+            modelName: model?.name || "Unknown Model",
+            lookbackDays: model?.lookbackDays || null
+          };
+        })
+      );
+      
+      res.json({ backtests: enrichedBacktests });
     } catch (error) {
       console.error("Error fetching backtests:", error);
       res.status(500).json({ error: "Failed to fetch backtests" });

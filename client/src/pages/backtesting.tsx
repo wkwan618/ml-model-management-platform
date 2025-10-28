@@ -451,7 +451,7 @@ export default function BacktestingPage() {
                       <div className="flex-1">
                         <CardTitle className="text-xl">{backtest.name}</CardTitle>
                         <CardDescription className="mt-1">
-                          {backtest.tickers} • {backtest.fromDate} to {backtest.toDate}
+                          {(backtest as any).modelName} ({(backtest as any).lookbackDays}-day) • {backtest.fromDate} to {backtest.toDate}
                         </CardDescription>
                       </div>
                       <div className="flex items-center gap-2">

@@ -120,7 +120,7 @@ export default function UploadZone() {
       setUploadState(prev => ({
         ...prev,
         file,
-        name: file.name.replace('.pth', ''),
+        name: file.name.replace(/\.(pth|pt)$/, ''),
         error: null,
       }));
     }
@@ -129,7 +129,7 @@ export default function UploadZone() {
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'application/octet-stream': ['.pth'],
+      'application/octet-stream': ['.pth', '.pt'],
     },
     maxFiles: 1,
     maxSize: 50 * 1024 * 1024, // 50MB
@@ -138,7 +138,7 @@ export default function UploadZone() {
       if (file.errors[0]?.code === 'file-too-large') {
         setUploadState(prev => ({ ...prev, error: 'File is too large. Maximum size is 50MB.' }));
       } else if (file.errors[0]?.code === 'file-invalid-type') {
-        setUploadState(prev => ({ ...prev, error: 'Invalid file type. Only .pth files are supported.' }));
+        setUploadState(prev => ({ ...prev, error: 'Invalid file type. Only .pth and .pt files are supported.' }));
       } else {
         setUploadState(prev => ({ ...prev, error: 'File upload failed. Please try again.' }));
       }
@@ -182,7 +182,7 @@ export default function UploadZone() {
             <p className="text-gray-500 mb-4">
               or <span className="text-primary hover:underline font-medium">browse files</span>
             </p>
-            <p className="text-sm text-gray-400">Supports .pth files up to 50MB</p>
+            <p className="text-sm text-gray-400">Supports .pth and .pt files up to 50MB</p>
           </div>
         ) : (
           <div className="space-y-6">

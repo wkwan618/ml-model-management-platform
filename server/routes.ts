@@ -19,10 +19,10 @@ const upload = multer({
     }
   }),
   fileFilter: (req, file, cb) => {
-    if (file.originalname.endsWith('.pth')) {
+    if (file.originalname.endsWith('.pth') || file.originalname.endsWith('.pt')) {
       cb(null, true);
     } else {
-      cb(new Error('Only .pth files are allowed'));
+      cb(new Error('Only .pth and .pt files are allowed'));
     }
   },
   limits: {

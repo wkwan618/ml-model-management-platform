@@ -110,16 +110,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Check if there's already a main model for this lookback period
       const existingMainModel = await storage.getMainModelByLookbackDays(lookbackDays);
       
-      if (existingMainModel && !replaceExisting) {
-        return res.status(409).json({ 
-          error: `A main model already exists for ${lookbackDays}-day lookback period. Set replaceExisting=true to replace it.`,
-          existingModel: {
-            id: existingMainModel.id,
-            name: existingMainModel.name,
-            status: existingMainModel.status
-          }
-        });
-      }
+      // Determine if this will be set as the main model
+      const willBeMainModel = replaceExisting || !existingMainModel;
       
       // Get file stats
       const stats = await fs.stat(req.file.path);
@@ -154,8 +146,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             confidence: 0.8 + Math.random() * 0.2, // Random confidence between 0.8-1.0
           });
           
-          // Set as main model for this lookback period
-          await storage.setMainModel(model.id, lookbackDays);
+          // Only set as main model if replacing existing or no main model exists
+          if (willBeMainModel) {
+            await storage.setMainModel(model.id, lookbackDays);
+          }
         } catch (error) {
           await storage.updateModel(model.id, {
             status: "error",

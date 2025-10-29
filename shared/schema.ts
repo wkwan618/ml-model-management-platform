@@ -31,6 +31,8 @@ export const predictions = pgTable("predictions", {
   asOfDate: text("as_of_date").notNull(),
   prediction: text("prediction").notNull(),
   confidence: numeric("confidence", { precision: 5, scale: 4 }),
+  upProbability: numeric("up_probability", { precision: 10, scale: 9 }),
+  downProbability: numeric("down_probability", { precision: 10, scale: 9 }),
   processingTimeMs: integer("processing_time_ms"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   chartImage: text("chart_image"),

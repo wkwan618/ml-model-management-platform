@@ -45,7 +45,7 @@ def test_chart_image(chart_path, model_path):
     
     # Load model
     model = Model20d()
-    checkpoint = torch.load(model_path, map_location='cpu')
+    checkpoint = torch.load(model_path, map_location='cpu', weights_only=False)
     if 'model_state_dict' in checkpoint:
         model.load_state_dict(checkpoint['model_state_dict'])
     else:

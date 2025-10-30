@@ -122,7 +122,8 @@ def predict_with_model(chart_path: str, lookback_days: int,
         # Load model weights
         if os.path.exists(model_file_path):
             checkpoint = torch.load(model_file_path,
-                                    map_location=torch.device('cpu'))
+                                    map_location=torch.device('cpu'),
+                                    weights_only=False)
 
             # Handle different checkpoint formats
             if 'model_state_dict' in checkpoint:

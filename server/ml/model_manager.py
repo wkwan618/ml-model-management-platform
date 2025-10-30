@@ -28,7 +28,7 @@ class ModelManager:
                 
                 # Load the model
                 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-                model = torch.load(model_path, map_location=device)
+                model = torch.load(model_path, map_location=device, weights_only=False)
                 
                 # Set model to evaluation mode
                 if hasattr(model, 'eval'):
@@ -137,7 +137,7 @@ class ModelManager:
                 return False, "File does not exist"
             
             # Try to load the model to validate it
-            torch.load(file_path, map_location='cpu')
+            torch.load(file_path, map_location='cpu', weights_only=False)
             return True, "Model file is valid"
             
         except Exception as e:

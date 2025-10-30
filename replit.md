@@ -159,6 +159,10 @@ The application is configured for Replit's autoscale deployment with the followi
 ✓ October 27, 2025: BUDGET MANAGEMENT - Python engine tracks available capital by subtracting active position values from current equity, preventing overallocation
 ✓ October 27, 2025: VALIDATION ENHANCED - Added Zod validation requiring maxAllocationPct < 100 when multipleBatch is enabled to ensure multiple batches are created
 ✓ October 27, 2025: UI IMPROVEMENTS - Added comprehensive explanatory text, examples, and warnings to help users understand Multiple Batch Mode behavior
+✓ October 30, 2025: CUSTOM ALLOCATION FEATURE - Added support for setting individual max allocation percentages per ticker (in addition to fixed allocation across all tickers)
+✓ October 30, 2025: ALLOCATION TYPE SELECTION - UI now offers radio button selection between Fixed and Custom allocation modes with dynamic per-ticker input fields
+✓ October 30, 2025: ALLOCATION VALIDATION - Comprehensive client-side and server-side validation ensures all tickers have valid allocations (0.1-100%) in custom mode
+✓ October 30, 2025: PYTORCH 2.6 COMPATIBILITY FIX - Added weights_only=False to all torch.load() calls to handle PyTorch 2.6's new security defaults (weights_only=True became default, which blocks models containing numpy arrays)
 ```
 
 ## User Preferences

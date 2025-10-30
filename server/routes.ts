@@ -813,6 +813,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       });
 
+      // Handle Python process spawn errors
+      python.on('error', async (error) => {
+        await storage.updateBacktest(backtest.id, {
+          status: "failed",
+          errorMessage: `Failed to start backtest process: ${error.message}`
+        });
+        console.error(`Backtest ${backtest.id} process spawn error:`, error);
+      });
+
       // Return immediately with pending status
       res.json({ 
         backtest: {

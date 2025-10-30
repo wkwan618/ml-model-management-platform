@@ -46,6 +46,8 @@ class BacktestConfig:
     starting_capital: float
     max_allocation_pct: float
     multiple_batch: bool = False
+    allocation_type: str = "fixed"  # 'fixed' or 'custom'
+    custom_allocations: Dict[str, float] = None  # Ticker -> allocation percentage mapping
     lookback_days: int = 20  # Default lookback period for model
 
 
@@ -59,6 +61,20 @@ class BacktestEngine:
         self.equity_history: List[Dict] = []
         self.current_equity = config.starting_capital
         self.active_positions: List[Dict] = []  # Track active positions with their exit dates
+    
+    def _get_allocation_pct_for_ticker(self, ticker: str) -> float:
+        """
+        Get the allocation percentage for a specific ticker
+        
+        Args:
+            ticker: Ticker symbol
+            
+        Returns:
+            Allocation percentage (0-100)
+        """
+        if self.config.allocation_type == "custom" and self.config.custom_allocations:
+            return self.config.custom_allocations.get(ticker, self.config.max_allocation_pct)
+        return self.config.max_allocation_pct
         
     def run_backtest(self) -> Dict:
         """
@@ -163,8 +179,9 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - missing price data", file=sys.stderr)
                         continue
                     
-                    # Calculate position size
-                    max_position_value = self.current_equity * (self.config.max_allocation_pct / 100.0)
+                    # Calculate position size using allocation for this ticker
+                    allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+                    max_position_value = self.current_equity * (allocation_pct / 100.0)
                     shares = int(max_position_value / entry_price)
                     
                     if shares <= 0:
@@ -349,8 +366,9 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - missing price data", file=sys.stderr)
                         continue
                     
-                    # Calculate position size using available budget
-                    max_position_value = available_budget * (self.config.max_allocation_pct / 100.0)
+                    # Calculate position size using available budget and allocation for this ticker
+                    allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+                    max_position_value = available_budget * (allocation_pct / 100.0)
                     shares = int(max_position_value / entry_price)
                     
                     if shares <= 0:
@@ -685,7 +703,9 @@ def main():
             starting_capital=float(args['starting_capital']),
             max_allocation_pct=float(args['max_allocation_pct']),
             lookback_days=int(args.get('lookback_days', 20)),
-            multiple_batch=bool(args.get('multiple_batch', False))
+            multiple_batch=bool(args.get('multiple_batch', False)),
+            allocation_type=args.get('allocation_type', 'fixed'),
+            custom_allocations=args.get('custom_allocations', {})
         )
         
         # Validate strategy type

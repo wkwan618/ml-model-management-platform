@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, integer, numeric, boolean, varchar } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, numeric, boolean, varchar, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -52,6 +52,8 @@ export const backtests = pgTable("backtests", {
   startingCapital: numeric("starting_capital", { precision: 12, scale: 2 }).notNull(),
   maxAllocationPct: numeric("max_allocation_pct", { precision: 5, scale: 2 }).notNull().default("100"),
   multipleBatch: boolean("multiple_batch").notNull().default(false),
+  allocationType: text("allocation_type").notNull().default("fixed"),
+  customAllocations: jsonb("custom_allocations"),
   status: text("status").notNull().default("pending"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   completedAt: timestamp("completed_at"),
@@ -159,6 +161,19 @@ export const createBacktestSchema = z.object({
   startingCapital: z.number().positive("Starting capital must be positive").default(10000),
   maxAllocationPct: z.number().min(0.1, "Allocation must be at least 0.1%").max(100, "Allocation cannot exceed 100%").default(100),
   multipleBatch: z.boolean().default(false),
-});
+  allocationType: z.enum(["fixed", "custom"]).default("fixed"),
+  customAllocations: z.record(z.string(), z.number().min(0.1).max(100)).optional(),
+}).refine(
+  (data) => {
+    if (data.allocationType === "custom") {
+      return data.customAllocations !== undefined && Object.keys(data.customAllocations).length > 0;
+    }
+    return true;
+  },
+  {
+    message: "Custom allocations are required when allocation type is custom",
+    path: ["customAllocations"],
+  }
+);
 
 export type CreateBacktestRequest = z.infer<typeof createBacktestSchema>;

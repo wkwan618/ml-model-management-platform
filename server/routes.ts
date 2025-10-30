@@ -638,7 +638,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         confidenceThreshold,
         startingCapital,
         maxAllocationPct,
-        multipleBatch
+        multipleBatch,
+        allocationType,
+        customAllocations
       } = validationResult.data;
 
       // Get the model to verify it exists and get model path
@@ -666,6 +668,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         startingCapital,
         maxAllocationPct,
         multipleBatch,
+        allocationType,
+        customAllocations: customAllocations || null,
         status: "running"
       });
 
@@ -683,6 +687,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         starting_capital: startingCapital,
         max_allocation_pct: maxAllocationPct,
         multiple_batch: multipleBatch,
+        allocation_type: allocationType,
+        custom_allocations: customAllocations || {},
         lookback_days: model.lookbackDays
       });
 

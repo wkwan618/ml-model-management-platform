@@ -47,8 +47,8 @@ class BacktestConfig:
     max_allocation_pct: float
     multiple_batch: bool = False
     allocation_type: str = "fixed"  # 'fixed' or 'custom'
-    custom_allocations: Dict[str, float] = None  # Ticker -> allocation percentage mapping
     lookback_days: int = 20  # Default lookback period for model
+    custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
 
 
 class BacktestEngine:

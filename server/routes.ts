@@ -656,6 +656,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create backtest record
       const tickerArray = Array.isArray(tickers) ? tickers : tickers.split(',').map((t: string) => t.trim());
       
+      // Validate custom allocations if custom type is selected
+      if (allocationType === "custom") {
+        if (!customAllocations || Object.keys(customAllocations).length === 0) {
+          return res.status(400).json({ error: "Custom allocations are required when allocation type is custom" });
+        }
+        
+        // Ensure all tickers have allocations
+        const missingTickers = tickerArray.filter(ticker => !(ticker in customAllocations));
+        if (missingTickers.length > 0) {
+          return res.status(400).json({ 
+            error: `Missing custom allocations for tickers: ${missingTickers.join(', ')}` 
+          });
+        }
+      }
+      
       const backtest = await storage.createBacktest({
         modelId,
         name,
@@ -664,16 +679,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         toDate,
         holdingPeriodDays,
         strategyType,
-        confidenceThreshold,
-        startingCapital,
-        maxAllocationPct,
+        confidenceThreshold: confidenceThreshold.toString(),
+        startingCapital: startingCapital.toString(),
+        maxAllocationPct: maxAllocationPct.toString(),
         multipleBatch,
         allocationType,
         customAllocations: customAllocations || null,
         status: "running"
       });
 
-      // Run backtest asynchronously
+      // Run backtest asynchronously - use original numeric values for Python
       const modelPath = `uploads/${model.filename}`;
       
       const backtestArgs = JSON.stringify({

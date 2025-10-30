@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,7 +42,9 @@ export default function BacktestingPage() {
     confidenceThreshold: "0.58",
     startingCapital: "10000",
     maxAllocationPct: "100",
-    multipleBatch: false
+    multipleBatch: false,
+    allocationType: "fixed" as "fixed" | "custom",
+    customAllocations: {} as Record<string, string>
   });
 
   // Fetch models for dropdown
@@ -53,6 +56,21 @@ export default function BacktestingPage() {
   const { data: backtestsData, isLoading } = useQuery<{ backtests: Backtest[] }>({
     queryKey: ["/api/backtests"]
   });
+
+  // Update custom allocations when tickers change
+  useEffect(() => {
+    if (formData.allocationType === "custom" && formData.tickers) {
+      const tickerArray = formData.tickers.split(',').map(t => t.trim()).filter(Boolean);
+      const newAllocations: Record<string, string> = {};
+      
+      // Keep existing allocations for tickers that are still in the list
+      tickerArray.forEach(ticker => {
+        newAllocations[ticker] = formData.customAllocations[ticker] || "";
+      });
+      
+      setFormData(prev => ({ ...prev, customAllocations: newAllocations }));
+    }
+  }, [formData.tickers, formData.allocationType]);
 
   const handleRunBacktest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,6 +101,54 @@ export default function BacktestingPage() {
         return;
       }
 
+      // Validate custom allocations if custom type is selected
+      if (formData.allocationType === "custom") {
+        const missingAllocations: string[] = [];
+        const invalidAllocations: string[] = [];
+        
+        tickerArray.forEach(ticker => {
+          const allocation = formData.customAllocations[ticker];
+          if (!allocation || allocation.trim() === "") {
+            missingAllocations.push(ticker);
+          } else {
+            const allocValue = parseFloat(allocation);
+            if (isNaN(allocValue) || allocValue < 0.1 || allocValue > 100) {
+              invalidAllocations.push(ticker);
+            }
+          }
+        });
+
+        if (missingAllocations.length > 0) {
+          toast({
+            title: "Validation Error",
+            description: `Please set allocation percentages for: ${missingAllocations.join(', ')}`,
+            variant: "destructive"
+          });
+          setIsRunning(false);
+          return;
+        }
+
+        if (invalidAllocations.length > 0) {
+          toast({
+            title: "Validation Error",
+            description: `Allocation must be between 0.1% and 100% for: ${invalidAllocations.join(', ')}`,
+            variant: "destructive"
+          });
+          setIsRunning(false);
+          return;
+        }
+      }
+
+      // Convert custom allocations to numbers
+      const customAllocations = formData.allocationType === "custom"
+        ? Object.fromEntries(
+            Object.entries(formData.customAllocations).map(([ticker, value]) => [
+              ticker,
+              parseFloat(value) || 0
+            ])
+          )
+        : undefined;
+
       const response = await apiRequest<{ backtest: Backtest }>(
         "POST",
         "/api/backtests",
@@ -97,7 +163,9 @@ export default function BacktestingPage() {
           confidenceThreshold: parseFloat(formData.confidenceThreshold),
           startingCapital: parseFloat(formData.startingCapital),
           maxAllocationPct: parseFloat(formData.maxAllocationPct),
-          multipleBatch: formData.multipleBatch
+          multipleBatch: formData.multipleBatch,
+          allocationType: formData.allocationType,
+          customAllocations
         }
       );
 
@@ -118,7 +186,9 @@ export default function BacktestingPage() {
         confidenceThreshold: "0.58",
         startingCapital: "10000",
         maxAllocationPct: "100",
-        multipleBatch: false
+        multipleBatch: false,
+        allocationType: "fixed",
+        customAllocations: {}
       });
       setShowForm(false);
 
@@ -352,21 +422,81 @@ export default function BacktestingPage() {
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="allocation">Max Allocation per Position (%)</Label>
-                  <Input
-                    id="allocation"
-                    data-testid="input-allocation"
-                    type="number"
-                    min="1"
-                    max="100"
-                    value={formData.maxAllocationPct}
-                    onChange={(e) => setFormData({ ...formData, maxAllocationPct: e.target.value })}
-                    required
-                  />
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Maximum percentage of available capital to allocate per position
-                  </p>
+                <div className="space-y-3 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+                  <Label className="text-base font-semibold">Position Sizing</Label>
+                  
+                  <RadioGroup
+                    value={formData.allocationType}
+                    onValueChange={(value: "fixed" | "custom") => 
+                      setFormData({ ...formData, allocationType: value })
+                    }
+                  >
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="fixed" id="allocation-fixed" data-testid="radio-allocation-fixed" />
+                      <Label htmlFor="allocation-fixed" className="cursor-pointer font-normal">
+                        Fixed Allocation (same % for all tickers)
+                      </Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <RadioGroupItem value="custom" id="allocation-custom" data-testid="radio-allocation-custom" />
+                      <Label htmlFor="allocation-custom" className="cursor-pointer font-normal">
+                        Custom Allocation (set % for each ticker)
+                      </Label>
+                    </div>
+                  </RadioGroup>
+
+                  {formData.allocationType === "fixed" ? (
+                    <div className="space-y-2 mt-3">
+                      <Label htmlFor="allocation">Max Allocation per Position (%)</Label>
+                      <Input
+                        id="allocation"
+                        data-testid="input-allocation"
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={formData.maxAllocationPct}
+                        onChange={(e) => setFormData({ ...formData, maxAllocationPct: e.target.value })}
+                        required
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Maximum percentage of available capital to allocate per position
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 mt-3">
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Set the maximum allocation percentage for each ticker symbol:
+                      </p>
+                      {formData.tickers.split(',').map(t => t.trim()).filter(Boolean).map((ticker) => (
+                        <div key={ticker} className="flex items-center gap-2">
+                          <Label className="w-20 font-mono font-semibold">{ticker}</Label>
+                          <Input
+                            type="number"
+                            min="0.1"
+                            max="100"
+                            step="0.1"
+                            placeholder="Allocation %"
+                            value={formData.customAllocations[ticker] || ""}
+                            onChange={(e) => setFormData({
+                              ...formData,
+                              customAllocations: {
+                                ...formData.customAllocations,
+                                [ticker]: e.target.value
+                              }
+                            })}
+                            data-testid={`input-allocation-${ticker}`}
+                            required
+                          />
+                          <span className="text-sm text-gray-500">%</span>
+                        </div>
+                      ))}
+                      {formData.tickers.split(',').map(t => t.trim()).filter(Boolean).length === 0 && (
+                        <p className="text-sm text-gray-500 dark:text-gray-400 italic">
+                          Enter ticker symbols above to set custom allocations
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -99,10 +99,12 @@ class FMPClient:
             if not conn:
                 return
             
+            # Define today once outside the loop
+            today = datetime.now().strftime('%Y-%m-%d')
+            
             with conn.cursor() as cursor:
                 for price in prices:
                     # Only cache historical data, not today's intraday data
-                    today = datetime.now().strftime('%Y-%m-%d')
                     if price.date >= today:
                         continue
                     

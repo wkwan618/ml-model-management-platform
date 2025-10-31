@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, integer, numeric, boolean, varchar, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, numeric, boolean, varchar, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { sql } from "drizzle-orm";
@@ -97,7 +97,9 @@ export const priceCache = pgTable("price_cache", {
   close: numeric("close", { precision: 12, scale: 4 }).notNull(),
   volume: integer("volume").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => ({
+  tickerDateIdx: uniqueIndex("price_cache_ticker_date_idx").on(table.ticker, table.date),
+}));
 
 export const insertModelSchema = createInsertSchema(models).omit({
   id: true,

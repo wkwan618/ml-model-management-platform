@@ -209,35 +209,35 @@ class FMPClient:
                 print(f"DEBUG: Making FMP API request to {url} with key: {self.api_key[:8]}...", file=sys.stderr)
                 response = requests.get(url, params=params, timeout=30)
                 response.raise_for_status()
-            
-            data = response.json()
-            
-            # Check for API key errors
-            if 'Error Message' in data:
-                print(f"FMP API ERROR: {data['Error Message']}", file=sys.stderr)
-                if 'API key' in data['Error Message'] or 'Invalid API' in data['Error Message']:
-                    raise Exception(f"FMP API Key Error: {data['Error Message']}")
-                return []
-            
-            historical_data = data.get('historical', [])
-            
-            # Convert to PriceData objects
-            prices = []
-            for item in historical_data:
-                try:
-                    price_data = PriceData(
-                        date=item['date'],
-                        open=float(item['open']),
-                        high=float(item['high']),
-                        low=float(item['low']),
-                        close=float(item['close']),
-                        volume=int(item['volume']) if item['volume'] else 0
-                    )
-                    prices.append(price_data)
-                except (ValueError, KeyError) as e:
-                    print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}", file=sys.stderr)
-                    continue
-            
+                
+                data = response.json()
+                
+                # Check for API key errors
+                if 'Error Message' in data:
+                    print(f"FMP API ERROR: {data['Error Message']}", file=sys.stderr)
+                    if 'API key' in data['Error Message'] or 'Invalid API' in data['Error Message']:
+                        raise Exception(f"FMP API Key Error: {data['Error Message']}")
+                    return []
+                
+                historical_data = data.get('historical', [])
+                
+                # Convert to PriceData objects
+                prices = []
+                for item in historical_data:
+                    try:
+                        price_data = PriceData(
+                            date=item['date'],
+                            open=float(item['open']),
+                            high=float(item['high']),
+                            low=float(item['low']),
+                            close=float(item['close']),
+                            volume=int(item['volume']) if item['volume'] else 0
+                        )
+                        prices.append(price_data)
+                    except (ValueError, KeyError) as e:
+                        print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}", file=sys.stderr)
+                        continue
+                
                 # Sort by date (oldest first)
                 prices.sort(key=lambda x: x.date)
                 

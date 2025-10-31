@@ -86,6 +86,19 @@ export const backtestTrades = pgTable("backtest_trades", {
   batchNumber: integer("batch_number").notNull().default(1),
 });
 
+// Price cache table for FMP API responses
+export const priceCache = pgTable("price_cache", {
+  id: serial("id").primaryKey(),
+  ticker: text("ticker").notNull(),
+  date: text("date").notNull(),
+  open: numeric("open", { precision: 12, scale: 4 }).notNull(),
+  high: numeric("high", { precision: 12, scale: 4 }).notNull(),
+  low: numeric("low", { precision: 12, scale: 4 }).notNull(),
+  close: numeric("close", { precision: 12, scale: 4 }).notNull(),
+  volume: integer("volume").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const insertModelSchema = createInsertSchema(models).omit({
   id: true,
   uploadedAt: true,

@@ -2,10 +2,13 @@
 Financial Modeling Prep (FMP) API client for historical price data
 """
 import sys
+import os
 import requests
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 from dataclasses import dataclass
+import psycopg2
+from psycopg2.extras import RealDictCursor
 
 @dataclass
 class PriceData:
@@ -21,15 +24,102 @@ class FMPClient:
     """Client for Financial Modeling Prep API"""
     
     def __init__(self, api_key: str = None):
-        import os
         self.api_key = api_key or os.getenv('FMP_API_KEY') or "demo"
         self.base_url = "https://financialmodelingprep.com/api/v3"
+        self.database_url = os.getenv('DATABASE_URL')
         
         # Debug API key status
         if self.api_key == "demo":
             print(f"WARNING: Using demo FMP API key - limited functionality", file=sys.stderr)
         else:
             print(f"INFO: Using FMP API key: {self.api_key[:8]}...", file=sys.stderr)
+    
+    def _get_db_connection(self):
+        """Get database connection"""
+        if not self.database_url:
+            return None
+        return psycopg2.connect(self.database_url)
+    
+    def _get_cached_prices(self, ticker: str, start_date: str, end_date: str) -> List[PriceData]:
+        """
+        Get cached price data from database
+        
+        Args:
+            ticker: Stock symbol
+            start_date: Start date in YYYY-MM-DD format
+            end_date: End date in YYYY-MM-DD format
+            
+        Returns:
+            List of PriceData objects from cache, empty list if not cached
+        """
+        try:
+            conn = self._get_db_connection()
+            if not conn:
+                return []
+            
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                    SELECT ticker, date, open, high, low, close, volume
+                    FROM price_cache
+                    WHERE ticker = %s AND date >= %s AND date <= %s
+                    ORDER BY date ASC
+                    """,
+                    (ticker.upper(), start_date, end_date)
+                )
+                rows = cursor.fetchall()
+                
+                prices = []
+                for row in rows:
+                    prices.append(PriceData(
+                        date=row['date'],
+                        open=float(row['open']),
+                        high=float(row['high']),
+                        low=float(row['low']),
+                        close=float(row['close']),
+                        volume=int(row['volume'])
+                    ))
+                
+                conn.close()
+                return prices
+        except Exception as e:
+            print(f"Error reading from price cache: {e}", file=sys.stderr)
+            return []
+    
+    def _store_prices_in_cache(self, ticker: str, prices: List[PriceData]) -> None:
+        """
+        Store price data in cache
+        
+        Args:
+            ticker: Stock symbol
+            prices: List of PriceData objects to cache
+        """
+        try:
+            conn = self._get_db_connection()
+            if not conn:
+                return
+            
+            with conn.cursor() as cursor:
+                for price in prices:
+                    # Only cache historical data, not today's intraday data
+                    today = datetime.now().strftime('%Y-%m-%d')
+                    if price.date >= today:
+                        continue
+                    
+                    cursor.execute(
+                        """
+                        INSERT INTO price_cache (ticker, date, open, high, low, close, volume)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (ticker, date) DO NOTHING
+                        """,
+                        (ticker.upper(), price.date, price.open, price.high, price.low, price.close, price.volume)
+                    )
+                
+                conn.commit()
+                conn.close()
+                print(f"DEBUG: Cached {len([p for p in prices if p.date < today])} price records for {ticker}", file=sys.stderr)
+        except Exception as e:
+            print(f"Error storing prices in cache: {e}", file=sys.stderr)
     
     def getRealTimeQuote(self, ticker: str) -> Optional[Dict]:
         """
@@ -90,17 +180,35 @@ class FMPClient:
         Returns:
             List of PriceData objects sorted by date (oldest first)
         """
-        url = f"{self.base_url}/historical-price-full/{ticker.upper()}"
-        params = {
-            'from': start_date,
-            'to': end_date,
-            'apikey': self.api_key
-        }
+        # Check cache first (but only for historical data, not today)
+        today = datetime.now().strftime('%Y-%m-%d')
+        cache_end_date = end_date if end_date < today else (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
         
-        try:
-            print(f"DEBUG: Making FMP API request to {url} with key: {self.api_key[:8]}...", file=sys.stderr)
-            response = requests.get(url, params=params, timeout=30)
-            response.raise_for_status()
+        cached_prices = self._get_cached_prices(ticker, start_date, cache_end_date)
+        
+        # Calculate expected trading days (approximate)
+        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
+        end_dt = datetime.strptime(cache_end_date, '%Y-%m-%d')
+        days_diff = (end_dt - start_dt).days
+        expected_trading_days = int(days_diff * 5 / 7)  # Rough estimate: 5 trading days per week
+        
+        # If we have substantial cached data (>90% coverage), use it
+        if len(cached_prices) >= expected_trading_days * 0.9 and len(cached_prices) > 0:
+            print(f"DEBUG: Using {len(cached_prices)} cached price records for {ticker} (API call avoided)", file=sys.stderr)
+            prices = cached_prices
+        else:
+            # Fetch from API
+            url = f"{self.base_url}/historical-price-full/{ticker.upper()}"
+            params = {
+                'from': start_date,
+                'to': end_date,
+                'apikey': self.api_key
+            }
+            
+            try:
+                print(f"DEBUG: Making FMP API request to {url} with key: {self.api_key[:8]}...", file=sys.stderr)
+                response = requests.get(url, params=params, timeout=30)
+                response.raise_for_status()
             
             data = response.json()
             
@@ -130,35 +238,31 @@ class FMPClient:
                     print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}", file=sys.stderr)
                     continue
             
-            # Sort by date (oldest first)
-            prices.sort(key=lambda x: x.date)
-            
-            # NEW APPROACH: Price-based market activity detection
-            # Note: Crypto (24/7 markets) already includes current day in historical data, so skip intraday logic
-            today = datetime.now().strftime('%Y-%m-%d')
-            is_crypto = self._isCrypto(ticker)
-            
-            if end_date >= today and not is_crypto:
-                # For stocks only: Check if current price is different from yesterday (indicates market activity)
-                if self._isMarketActive(ticker, today, prices):
-                    # Market is active - try to add real-time data
-                    intraday_data = self._getIntradayDataForToday(ticker, today, prices)
-                    if intraday_data:
-                        prices.append(intraday_data)
-                        print(f"DEBUG: Market active - Added real-time data for {ticker} on {today}", file=sys.stderr)
-                    else:
-                        print(f"DEBUG: Market active but no valid real-time data for {ticker} on {today}", file=sys.stderr)
-            elif is_crypto:
-                print(f"DEBUG: {ticker} is crypto (24/7 market) - using historical data as-is", file=sys.stderr)
-            
-            return prices
-            
-        except requests.exceptions.RequestException as e:
-            print(f"Error fetching data from FMP for {ticker}: {e}", file=sys.stderr)
-            return []
-        except Exception as e:
-            print(f"Unexpected error fetching {ticker} data: {e}", file=sys.stderr)
-            return []
+                # Sort by date (oldest first)
+                prices.sort(key=lambda x: x.date)
+                
+                # Store fetched prices in cache
+                self._store_prices_in_cache(ticker, prices)
+                    
+            except requests.exceptions.RequestException as e:
+                print(f"Error fetching data from FMP for {ticker}: {e}", file=sys.stderr)
+                return []
+            except Exception as e:
+                print(f"Unexpected error fetching {ticker} data: {e}", file=sys.stderr)
+                return []
+        
+        # Handle intraday data for today (both cached and fresh data)
+        today = datetime.now().strftime('%Y-%m-%d')
+        is_crypto = self._isCrypto(ticker)
+        
+        if end_date >= today and not is_crypto:
+            if self._isMarketActive(ticker, today, prices):
+                intraday_data = self._getIntradayDataForToday(ticker, today, prices)
+                if intraday_data:
+                    prices.append(intraday_data)
+                    print(f"DEBUG: Added real-time data for {ticker} on {today}", file=sys.stderr)
+        
+        return prices
     
     def _getIntradayDataForToday(self, ticker: str, today: str, existing_prices: List[PriceData]) -> Optional[PriceData]:
         """

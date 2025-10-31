@@ -11,6 +11,7 @@ dependencies = [
     "pillow>=11.2.1",
     "predictor>=0.1.2",
     "psutil>=7.0.0",
+    "psycopg2-binary>=2.9.11",
     "pytz>=2025.2",
     "requests>=2.32.4",
     "torch>=2.7.1",

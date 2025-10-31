@@ -18,6 +18,7 @@ interface TestState {
   ticker: string;
   asOfDate: string;
   lookbackDays: string;
+  modelId: string | null;
   testing: boolean;
   response: any;
   error: string | null;
@@ -28,6 +29,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
     ticker: "SPY",
     asOfDate: new Date().toISOString().split('T')[0], // Today's date
     lookbackDays: "20",
+    modelId: null,
     testing: false,
     response: null,
     error: null,
@@ -36,12 +38,16 @@ export default function ApiTester({ models }: ApiTesterProps) {
   const { toast } = useToast();
 
   const testMutation = useMutation({
-    mutationFn: async (data: { ticker: string; asOfDate: string; lookbackDays: string }) => {
-      return await apiRequest("POST", `/api/predict`, {
+    mutationFn: async (data: { ticker: string; asOfDate: string; lookbackDays: string; modelId?: string | null }) => {
+      const payload: any = {
         ticker: data.ticker,
         asOfDate: data.asOfDate,
         lookbackDays: data.lookbackDays,
-      });
+      };
+      if (data.modelId) {
+        payload.modelId = parseInt(data.modelId);
+      }
+      return await apiRequest("POST", `/api/predict`, payload);
     },
     onSuccess: (data) => {
       setTestState(prev => ({ ...prev, response: data, error: null, testing: false }));
@@ -77,6 +83,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
       ticker: testState.ticker.toUpperCase(),
       asOfDate: testState.asOfDate,
       lookbackDays: testState.lookbackDays,
+      modelId: testState.modelId,
     });
   };
 
@@ -121,7 +128,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
                 <Label className="text-sm font-medium text-gray-700 mb-2">Model Type (Lookback Days)</Label>
                 <Select 
                   value={testState.lookbackDays} 
-                  onValueChange={(value) => setTestState(prev => ({ ...prev, lookbackDays: value }))}
+                  onValueChange={(value) => setTestState(prev => ({ ...prev, lookbackDays: value, modelId: null }))}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -132,7 +139,32 @@ export default function ApiTester({ models }: ApiTesterProps) {
                     <SelectItem value="60">60-Day Model</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-gray-500 mt-1">System automatically routes to the main model for the selected type</p>
+                <p className="text-xs text-gray-500 mt-1">Select the lookback period for predictions</p>
+              </div>
+              
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-2">Specific Model (Optional)</Label>
+                <Select 
+                  value={testState.modelId || "auto"} 
+                  onValueChange={(value) => setTestState(prev => ({ ...prev, modelId: value === "auto" ? null : value }))}
+                >
+                  <SelectTrigger data-testid="select-model">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto (Use Main Model)</SelectItem>
+                    {models
+                      .filter(m => m.lookbackDays === parseInt(testState.lookbackDays) && m.status === "ready")
+                      .map(m => (
+                        <SelectItem key={m.id} value={m.id.toString()}>
+                          {m.name} {m.isMainModel ? "(Main)" : ""}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-gray-500 mt-1">
+                  {testState.modelId ? `Using specific model` : `Using main model for ${testState.lookbackDays}-day predictions`}
+                </p>
               </div>
               
               <Button

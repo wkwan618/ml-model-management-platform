@@ -119,6 +119,7 @@ export const predictSchema = z.object({
   ticker: z.string().min(1, "Ticker symbol is required").max(10, "Ticker symbol too long"),
   asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format"),
   lookbackDays: z.string().regex(/^(5|20|60)$/, "Must be 5, 20, or 60"),
+  modelId: z.number().int().positive().optional(),
 });
 
 export type UploadModel = z.infer<typeof uploadModelSchema>;

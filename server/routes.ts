@@ -213,9 +213,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Predict endpoint - uses ticker and asOfDate to generate chart, then runs prediction
   app.post("/api/predict", async (req, res) => {
     try {
-      const { ticker, asOfDate, lookbackDays } = req.body;
+      const { ticker, asOfDate, lookbackDays, modelId } = req.body;
 
-      const validation = predictSchema.safeParse({ ticker, asOfDate, lookbackDays });
+      const validation = predictSchema.safeParse({ ticker, asOfDate, lookbackDays, modelId });
       if (!validation.success) {
         return res.status(400).json({ 
           error: "Invalid request", 
@@ -225,17 +225,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const lookbackDaysNum = parseInt(lookbackDays);
       
-      // Get the main model for this lookback period
-      const mainModel = await storage.getMainModelByLookbackDays(lookbackDaysNum);
-      if (!mainModel) {
-        return res.status(404).json({ 
-          error: `No main model found for ${lookbackDaysNum}-day predictions.` 
-        });
+      // Get the model to use - either specific model or main model
+      let selectedModel;
+      if (modelId) {
+        // Use specific model
+        selectedModel = await storage.getModel(modelId);
+        if (!selectedModel) {
+          return res.status(404).json({ 
+            error: `Model with ID ${modelId} not found.` 
+          });
+        }
+        // Verify the model matches the lookback period
+        if (selectedModel.lookbackDays !== lookbackDaysNum) {
+          return res.status(400).json({ 
+            error: `Model lookback period (${selectedModel.lookbackDays} days) does not match requested lookback period (${lookbackDaysNum} days).` 
+          });
+        }
+      } else {
+        // Use main model for this lookback period
+        selectedModel = await storage.getMainModelByLookbackDays(lookbackDaysNum);
+        if (!selectedModel) {
+          return res.status(404).json({ 
+            error: `No main model found for ${lookbackDaysNum}-day predictions.` 
+          });
+        }
       }
 
-      if (mainModel.status !== "ready") {
+      if (selectedModel.status !== "ready") {
         return res.status(400).json({ 
-          error: `Main model for ${lookbackDaysNum}-day predictions is not ready. Status: ${mainModel.status}` 
+          error: `Selected model is not ready. Status: ${selectedModel.status}` 
         });
       }
 
@@ -249,8 +267,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`\n==== PREDICTION PROCESS START ====`);
       console.log(`1. TICKER: ${ticker}, DATE: ${asOfDate}, LOOKBACK: ${lookbackDaysNum} days`);
-      console.log(`2. MODEL SELECTED: ${mainModel.name} (ID: ${mainModel.id})`);
-      console.log(`3. MODEL FILE: uploads/${mainModel.filename}`);
+      console.log(`2. MODEL SELECTED: ${selectedModel.name} (ID: ${selectedModel.id})${modelId ? ' [User Selected]' : ' [Main Model]'}`);
+      console.log(`3. MODEL FILE: uploads/${selectedModel.filename}`);
       console.log(`4. GENERATING CHART: ${ticker} from ${startDateStr} to ${endDateStr}`);
 
       // Generate chart and attempt ML prediction using integrated API
@@ -259,7 +277,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       try {
         // Call integrated chart generation + ML prediction script
-        const modelPath = `uploads/${mainModel.filename}`;
+        const modelPath = `uploads/${selectedModel.filename}`;
         console.log(`5. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
         
         const result = await new Promise<any>((resolve, reject) => {
@@ -320,11 +338,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Check if we have actual ML prediction results
         if (result.prediction && !result.prediction.error) {
           // Successful ML prediction
-          await storage.incrementApiCalls(mainModel.id);
+          await storage.incrementApiCalls(selectedModel.id);
           
           // Create prediction record with real ML results
           const predictionRecord = await storage.createPrediction({
-            modelId: mainModel.id,
+            modelId: selectedModel.id,
             ticker,
             asOfDate,
             prediction: result.prediction.prediction,
@@ -339,8 +357,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             confidence: result.prediction.confidence,
             up_probability: result.prediction.up_probability,
             down_probability: result.prediction.down_probability,
-            model_id: mainModel.id,
-            model_name: mainModel.name,
+            model_id: selectedModel.id,
+            model_name: selectedModel.name,
             processing_time: processingTime,
             lookback_days: lookbackDaysNum,
             ticker: ticker,

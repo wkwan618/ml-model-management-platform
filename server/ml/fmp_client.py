@@ -25,7 +25,7 @@ class PriceData:
 class FMPClient:
     """Client for Financial Modeling Prep API"""
     
-    def __init__(self, api_key: str = None):
+    def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv('FMP_API_KEY') or "demo"
         self.base_url = "https://financialmodelingprep.com/api/v3"
         self.database_url = os.getenv('DATABASE_URL')

@@ -119,17 +119,34 @@ def predict_with_model(chart_path: str, lookback_days: int,
             raise Exception(
                 f"No model architecture defined for {lookback_days} days")
 
-        # Load model weights
+        # Load model weights with retry mechanism for parallel processing robustness
         if os.path.exists(model_file_path):
-            checkpoint = torch.load(model_file_path,
-                                    map_location=torch.device('cpu'),
-                                    weights_only=False)
+            import time
+            max_retries = 3
+            retry_delay = 0.1  # Start with 100ms delay
+            
+            for attempt in range(max_retries):
+                try:
+                    checkpoint = torch.load(model_file_path,
+                                            map_location=torch.device('cpu'),
+                                            weights_only=False)
 
-            # Handle different checkpoint formats
-            if 'model_state_dict' in checkpoint:
-                model.load_state_dict(checkpoint['model_state_dict'])
-            else:
-                model.load_state_dict(checkpoint)
+                    # Handle different checkpoint formats
+                    if 'model_state_dict' in checkpoint:
+                        model.load_state_dict(checkpoint['model_state_dict'])
+                    else:
+                        model.load_state_dict(checkpoint)
+                    break  # Success!
+                    
+                except Exception as e:
+                    if attempt < max_retries - 1:
+                        # Retry with exponential backoff
+                        print(f"Model load attempt {attempt + 1} failed, retrying in {retry_delay}s: {e}", file=sys.stderr)
+                        time.sleep(retry_delay)
+                        retry_delay *= 2  # Exponential backoff
+                    else:
+                        # Final attempt failed
+                        raise Exception(f"Failed to load model after {max_retries} attempts: {e}")
         else:
             raise Exception(f"Model file not found: {model_file_path}")
 

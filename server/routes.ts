@@ -605,6 +605,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get single backtest with progress
+  app.get("/api/backtests/:id/progress", async (req, res) => {
+    try {
+      const backtestId = parseInt(req.params.id);
+      
+      if (isNaN(backtestId)) {
+        return res.status(400).json({ error: "Invalid backtest ID" });
+      }
+      
+      const backtest = await storage.getBacktest(backtestId);
+      
+      if (!backtest) {
+        return res.status(404).json({ error: "Backtest not found" });
+      }
+      
+      res.json({ 
+        id: backtest.id,
+        status: backtest.status,
+        progress: backtest.progress || 0
+      });
+    } catch (error) {
+      console.error("Error fetching backtest progress:", error);
+      res.status(500).json({ error: "Failed to fetch backtest progress" });
+    }
+  });
+
   // Get specific backtest with trades
   app.get("/api/backtests/:id", async (req, res) => {
     try {
@@ -717,6 +743,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const backtestArgs = JSON.stringify({
         model_path: modelPath,
         model_id: modelId,
+        backtest_id: backtest.id,
         tickers: tickerArray,
         from_date: fromDate,
         to_date: toDate,

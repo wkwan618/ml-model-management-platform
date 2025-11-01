@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Progress } from "@/components/ui/progress";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +23,56 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import type { Backtest } from "@shared/schema";
+
+// Component to track progress for running backtests
+function BacktestProgress({ backtestId }: { backtestId: number }) {
+  const [progress, setProgress] = useState(0);
+  
+  useEffect(() => {
+    const fetchProgress = async () => {
+      try {
+        const response = await fetch(`/api/backtests/${backtestId}/progress`);
+        if (response.ok) {
+          const data = await response.json();
+          setProgress(data.progress || 0);
+          
+          // Stop polling if completed or failed
+          if (data.status !== "running") {
+            return true; // Signal to stop
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching progress:", error);
+      }
+      return false;
+    };
+    
+    // Initial fetch
+    fetchProgress();
+    
+    // Poll every 2 seconds
+    const interval = setInterval(async () => {
+      const shouldStop = await fetchProgress();
+      if (shouldStop) {
+        clearInterval(interval);
+        // Refresh the backtest list after completion
+        queryClient.invalidateQueries({ queryKey: ["/api/backtests"] });
+      }
+    }, 2000);
+    
+    return () => clearInterval(interval);
+  }, [backtestId]);
+  
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between text-xs text-gray-600 dark:text-gray-400">
+        <span>Processing...</span>
+        <span>{progress}%</span>
+      </div>
+      <Progress value={progress} className="h-2" data-testid={`progress-backtest-${backtestId}`} />
+    </div>
+  );
+}
 
 export default function BacktestingPage() {
   const { toast } = useToast();
@@ -713,6 +764,11 @@ export default function BacktestingPage() {
                       </div>
                     </div>
                 </CardHeader>
+                {backtest.status === "running" && (
+                  <CardContent className="pt-0">
+                    <BacktestProgress backtestId={backtest.id} />
+                  </CardContent>
+                )}
                 {backtest.status === "completed" && (
                   <CardContent>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">

@@ -1193,9 +1193,9 @@ def main():
                 raise ValueError(f"Missing required field: {field}")
         
         # Validate and clamp parallel processing parameters
-        price_workers = max(1, min(16, int(args.get('price_workers', 4))))
-        prediction_workers = max(1, min(16, int(args.get('prediction_workers', 4))))
-        prediction_batch_size = max(1, min(50, int(args.get('prediction_batch_size', 5))))
+        price_workers = max(1, min(50, int(args.get('price_workers', 4))))
+        prediction_workers = max(1, min(50, int(args.get('prediction_workers', 4))))
+        prediction_batch_size = max(1, min(100, int(args.get('prediction_batch_size', 5))))
         
         # Create config
         config = BacktestConfig(

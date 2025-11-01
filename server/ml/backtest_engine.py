@@ -426,23 +426,41 @@ class BacktestEngine:
             
             print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: {entry_date_str} -> {exit_date_str}", file=sys.stderr)
             
+            # Generate predictions in parallel (if enabled), otherwise sequential
+            predictions_dict = {}
+            if self.config.enable_parallel_predictions:
+                # Collect all ticker/date pairs for this period
+                ticker_date_pairs = [(ticker, entry_date_str) for ticker in self.config.tickers]
+                
+                # Generate all predictions in parallel
+                try:
+                    predictions_dict = self._parallel_generate_predictions(ticker_date_pairs)
+                except Exception as e:
+                    print(f"WARNING: Parallel predictions failed, falling back to sequential: {e}", file=sys.stderr)
+                    self.config.enable_parallel_predictions = False
+            
             # Process each ticker for this date
             for ticker in self.config.tickers:
                 try:
-                    # Check cache first, then generate prediction if needed
-                    prediction_result, cache_hit = get_or_create_prediction(
-                        ticker=ticker,
-                        as_of_date=entry_date_str,
-                        lookback_days=self.config.lookback_days,
-                        model_file_path=self.config.model_path,
-                        model_id=self.model_id
-                    )
-                    
-                    # Track cache performance
-                    if cache_hit:
-                        self.cache_hits += 1
+                    # Get prediction from parallel batch or generate sequentially
+                    if (ticker, entry_date_str) in predictions_dict:
+                        prediction_result = predictions_dict[(ticker, entry_date_str)]
+                        cache_hit = False  # Already tracked in parallel processing
                     else:
-                        self.cache_misses += 1
+                        # Fallback to sequential if parallel didn't run or failed
+                        prediction_result, cache_hit = get_or_create_prediction(
+                            ticker=ticker,
+                            as_of_date=entry_date_str,
+                            lookback_days=self.config.lookback_days,
+                            model_file_path=self.config.model_path,
+                            model_id=self.model_id
+                        )
+                        
+                        # Track cache performance
+                        if cache_hit:
+                            self.cache_hits += 1
+                        else:
+                            self.cache_misses += 1
                     
                     if not prediction_result.get('success'):
                         print(f"Prediction failed for {ticker} on {entry_date_str}: {prediction_result.get('error')}", file=sys.stderr)
@@ -666,23 +684,41 @@ class BacktestEngine:
             
             print(f"Current equity: ${self.current_equity:.2f}, Available budget: ${available_budget:.2f}, Active positions: {len(self.active_positions)}", file=sys.stderr)
             
-            # Step 3: Run predictions for all tickers and open new positions
+            # Step 3: Generate predictions in parallel (if enabled), otherwise sequential
+            predictions_dict = {}
+            if self.config.enable_parallel_predictions:
+                # Collect all ticker/date pairs for this day
+                ticker_date_pairs = [(ticker, current_date_str) for ticker in self.config.tickers]
+                
+                # Generate all predictions in parallel
+                try:
+                    predictions_dict = self._parallel_generate_predictions(ticker_date_pairs)
+                except Exception as e:
+                    print(f"WARNING: Parallel predictions failed, falling back to sequential: {e}", file=sys.stderr)
+                    self.config.enable_parallel_predictions = False
+            
+            # Step 4: Process predictions and open new positions
             for ticker in self.config.tickers:
                 try:
-                    # Check cache first, then generate prediction if needed
-                    prediction_result, cache_hit = get_or_create_prediction(
-                        ticker=ticker,
-                        as_of_date=current_date_str,
-                        lookback_days=self.config.lookback_days,
-                        model_file_path=self.config.model_path,
-                        model_id=self.model_id
-                    )
-                    
-                    # Track cache performance
-                    if cache_hit:
-                        self.cache_hits += 1
+                    # Get prediction from parallel batch or generate sequentially
+                    if (ticker, current_date_str) in predictions_dict:
+                        prediction_result = predictions_dict[(ticker, current_date_str)]
+                        cache_hit = False  # Already tracked in parallel processing
                     else:
-                        self.cache_misses += 1
+                        # Fallback to sequential if parallel didn't run or failed
+                        prediction_result, cache_hit = get_or_create_prediction(
+                            ticker=ticker,
+                            as_of_date=current_date_str,
+                            lookback_days=self.config.lookback_days,
+                            model_file_path=self.config.model_path,
+                            model_id=self.model_id
+                        )
+                        
+                        # Track cache performance
+                        if cache_hit:
+                            self.cache_hits += 1
+                        else:
+                            self.cache_misses += 1
                     
                     if not prediction_result.get('success'):
                         print(f"Prediction failed for {ticker} on {current_date_str}: {prediction_result.get('error')}", file=sys.stderr)

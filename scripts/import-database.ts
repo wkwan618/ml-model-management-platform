@@ -10,6 +10,17 @@ import postgres from "postgres";
 import { readFileSync } from 'fs';
 import { sql } from 'drizzle-orm';
 
+// Helper function to convert ISO string timestamps to Date objects
+function convertTimestamps(obj: any, fields: string[]): any {
+  const result = { ...obj };
+  for (const field of fields) {
+    if (result[field] && typeof result[field] === 'string') {
+      result[field] = new Date(result[field]);
+    }
+  }
+  return result;
+}
+
 async function importDatabase() {
   console.log('Starting database import...');
   
@@ -68,45 +79,56 @@ async function importDatabase() {
   
   // Import models
   console.log(`\nImporting ${exportData.tables.models.length} models...`);
-  for (const model of exportData.tables.models) {
-    await db.insert(models).values(model).onConflictDoNothing();
+  const convertedModels = exportData.tables.models.map((m: any) => 
+    convertTimestamps(m, ['createdAt', 'updatedAt'])
+  );
+  if (convertedModels.length > 0) {
+    await db.insert(models).values(convertedModels).onConflictDoNothing();
   }
   console.log('  ✓ Models imported');
   
-  // Import predictions
+  // Import predictions in batches
   console.log(`\nImporting ${exportData.tables.predictions.length} predictions...`);
-  let predCount = 0;
-  for (const prediction of exportData.tables.predictions) {
-    await db.insert(predictions).values(prediction).onConflictDoNothing();
-    predCount++;
-    if (predCount % 100 === 0) {
-      console.log(`  Progress: ${predCount}/${exportData.tables.predictions.length}`);
+  const batchSize = 100;
+  for (let i = 0; i < exportData.tables.predictions.length; i += batchSize) {
+    const batch = exportData.tables.predictions.slice(i, i + batchSize);
+    const convertedBatch = batch.map((p: any) => 
+      convertTimestamps(p, ['createdAt'])
+    );
+    await db.insert(predictions).values(convertedBatch).onConflictDoNothing();
+    if ((i + batchSize) % 200 === 0 || i + batchSize >= exportData.tables.predictions.length) {
+      console.log(`  Progress: ${Math.min(i + batchSize, exportData.tables.predictions.length)}/${exportData.tables.predictions.length}`);
     }
   }
   console.log('  ✓ Predictions imported');
   
   // Import backtests
   console.log(`\nImporting ${exportData.tables.backtests.length} backtests...`);
-  for (const backtest of exportData.tables.backtests) {
-    await db.insert(backtests).values(backtest).onConflictDoNothing();
+  const convertedBacktests = exportData.tables.backtests.map((b: any) => 
+    convertTimestamps(b, ['createdAt', 'completedAt'])
+  );
+  if (convertedBacktests.length > 0) {
+    await db.insert(backtests).values(convertedBacktests).onConflictDoNothing();
   }
   console.log('  ✓ Backtests imported');
   
-  // Import backtest trades
+  // Import backtest trades (no timestamp conversion - dates are text fields)
   console.log(`\nImporting ${exportData.tables.backtestTrades.length} backtest trades...`);
-  for (const trade of exportData.tables.backtestTrades) {
-    await db.insert(backtestTrades).values(trade).onConflictDoNothing();
+  if (exportData.tables.backtestTrades.length > 0) {
+    await db.insert(backtestTrades).values(exportData.tables.backtestTrades).onConflictDoNothing();
   }
   console.log('  ✓ Backtest trades imported');
   
-  // Import price cache
+  // Import price cache in batches (convert createdAt timestamp, but date is text)
   console.log(`\nImporting ${exportData.tables.priceCache.length} price cache entries...`);
-  let priceCount = 0;
-  for (const price of exportData.tables.priceCache) {
-    await db.insert(priceCache).values(price).onConflictDoNothing();
-    priceCount++;
-    if (priceCount % 500 === 0) {
-      console.log(`  Progress: ${priceCount}/${exportData.tables.priceCache.length}`);
+  for (let i = 0; i < exportData.tables.priceCache.length; i += batchSize) {
+    const batch = exportData.tables.priceCache.slice(i, i + batchSize);
+    const convertedBatch = batch.map((p: any) => 
+      convertTimestamps(p, ['createdAt'])
+    );
+    await db.insert(priceCache).values(convertedBatch).onConflictDoNothing();
+    if ((i + batchSize) % 500 === 0 || i + batchSize >= exportData.tables.priceCache.length) {
+      console.log(`  Progress: ${Math.min(i + batchSize, exportData.tables.priceCache.length)}/${exportData.tables.priceCache.length}`);
     }
   }
   console.log('  ✓ Price cache imported');

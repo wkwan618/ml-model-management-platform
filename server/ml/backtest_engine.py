@@ -9,8 +9,10 @@ import json
 import pandas as pd
 import psycopg2
 from datetime import datetime, timedelta
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import time
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from fmp_client import FMPClient
@@ -50,6 +52,12 @@ class BacktestConfig:
     allocation_type: str = "fixed"  # 'fixed' or 'custom'
     lookback_days: int = 20  # Default lookback period for model
     custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
+    # Parallel processing configuration
+    enable_parallel_prices: bool = False  # Enable parallel price fetching
+    enable_parallel_predictions: bool = False  # Enable parallel predictions
+    price_workers: int = 4  # Number of workers for price fetching
+    prediction_workers: int = 4  # Number of workers for predictions
+    prediction_batch_size: int = 5  # Number of tickers per prediction batch
 
 
 def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str, model_id: Optional[int] = None) -> tuple[Dict, bool]:
@@ -75,7 +83,7 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
     
     try:
         # Try to get cached prediction from database
-        db_url = os.environ.get('DATABASE_URL')
+        db_url = os.environ.get('DATABASE_URL', '')
         if not db_url:
             # No database configured, generate new prediction
             result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
@@ -163,6 +171,11 @@ class BacktestEngine:
         self.active_positions: List[Dict] = []  # Track active positions with their exit dates
         self.cache_hits = 0  # Track cache performance
         self.cache_misses = 0
+        # Parallel processing statistics
+        self.parallel_price_time = 0.0
+        self.parallel_prediction_time = 0.0
+        self.price_cache_hits = 0
+        self.price_cache_misses = 0
     
     def _get_allocation_pct_for_ticker(self, ticker: str) -> float:
         """
@@ -177,6 +190,126 @@ class BacktestEngine:
         if self.config.allocation_type == "custom" and self.config.custom_allocations:
             return self.config.custom_allocations.get(ticker, self.config.max_allocation_pct)
         return self.config.max_allocation_pct
+    
+    def _parallel_prefetch_prices(self, trading_dates: List, tickers: List[str]) -> Dict[Tuple[str, str], Optional[float]]:
+        """
+        Phase 1: Pre-fetch all required prices in parallel
+        
+        Args:
+            trading_dates: List of datetime objects
+            tickers: List of ticker symbols
+            
+        Returns:
+            Dict mapping (ticker, date) -> close price
+        """
+        if not self.config.enable_parallel_prices:
+            return {}
+        
+        print(f"DEBUG: Starting parallel price pre-fetch for {len(tickers)} tickers × {len(trading_dates)} dates", file=sys.stderr)
+        start_time = time.time()
+        
+        # Collect all (ticker, date) pairs needed
+        price_requests = []
+        for date in trading_dates:
+            date_str = date.strftime('%Y-%m-%d')
+            for ticker in tickers:
+                price_requests.append((ticker, date_str))
+        
+        # Batch check cache
+        cached_prices = self.fmp_client.batch_check_price_cache(price_requests)
+        
+        # Identify cache misses
+        cache_misses = [(ticker, date) for (ticker, date), price in cached_prices.items() if price is None]
+        self.price_cache_hits = sum(1 for price in cached_prices.values() if price is not None)
+        self.price_cache_misses = len(cache_misses)
+        
+        print(f"DEBUG: Price cache: {self.price_cache_hits} hits, {self.price_cache_misses} misses", file=sys.stderr)
+        
+        # Group misses by ticker with date ranges
+        ticker_ranges = {}
+        for ticker, date in cache_misses:
+            if ticker not in ticker_ranges:
+                ticker_ranges[ticker] = []
+            ticker_ranges[ticker].append(date)
+        
+        # Create fetch requests (ticker, min_date, max_date)
+        fetch_requests = []
+        for ticker, dates in ticker_ranges.items():
+            min_date = min(dates)
+            max_date = max(dates)
+            # Expand range slightly to ensure we get all needed dates
+            start_date = (pd.to_datetime(min_date) - timedelta(days=7)).strftime('%Y-%m-%d')
+            end_date = (pd.to_datetime(max_date) + timedelta(days=7)).strftime('%Y-%m-%d')
+            fetch_requests.append((ticker, start_date, end_date))
+        
+        # Fetch missing prices in parallel
+        if fetch_requests:
+            fetched_prices = self.fmp_client.parallel_fetch_prices(fetch_requests, self.config.price_workers)
+            # Merge fetched prices with cached
+            cached_prices.update(fetched_prices)
+        
+        self.parallel_price_time = time.time() - start_time
+        print(f"DEBUG: Parallel price pre-fetch completed in {self.parallel_price_time:.2f}s", file=sys.stderr)
+        
+        return cached_prices
+    
+    def _parallel_generate_predictions(self, ticker_date_pairs: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict]:
+        """
+        Phase 2: Generate predictions in parallel with batching
+        
+        Args:
+            ticker_date_pairs: List of (ticker, date) tuples needing predictions
+            
+        Returns:
+            Dict mapping (ticker, date) -> prediction result
+        """
+        if not self.config.enable_parallel_predictions:
+            return {}
+        
+        print(f"DEBUG: Starting parallel predictions for {len(ticker_date_pairs)} ticker/date pairs", file=sys.stderr)
+        start_time = time.time()
+        
+        # Split into batches
+        batch_size = self.config.prediction_batch_size
+        batches = [ticker_date_pairs[i:i + batch_size] for i in range(0, len(ticker_date_pairs), batch_size)]
+        
+        predictions = {}
+        db_url = os.environ.get('DATABASE_URL', '')
+        
+        try:
+            with ProcessPoolExecutor(max_workers=self.config.prediction_workers) as executor:
+                # Submit batch prediction tasks
+                future_to_batch = {
+                    executor.submit(_batch_predict, batch, self.config.lookback_days, self.config.model_path, db_url, self.model_id): batch
+                    for batch in batches
+                }
+                
+                # Collect results as they complete
+                for future in as_completed(future_to_batch):
+                    try:
+                        batch_results = future.result()
+                        for result in batch_results:
+                            ticker = result['ticker']
+                            date = result['date']
+                            predictions[(ticker, date)] = result['result']
+                            
+                            # Track cache hits/misses
+                            if result['cache_hit']:
+                                self.cache_hits += 1
+                            else:
+                                self.cache_misses += 1
+                    except Exception as e:
+                        print(f"Error in batch prediction: {e}", file=sys.stderr)
+        
+        except Exception as e:
+            print(f"Error in parallel predictions: {e}", file=sys.stderr)
+            # Fall back to sequential will happen in calling code
+            return {}
+        
+        self.parallel_prediction_time = time.time() - start_time
+        print(f"DEBUG: Parallel predictions completed in {self.parallel_prediction_time:.2f}s", file=sys.stderr)
+        
+        return predictions
         
     def run_backtest(self) -> Dict:
         """
@@ -223,6 +356,15 @@ class BacktestEngine:
             current_date += timedelta(days=self.config.holding_period_days)
         
         print(f"Backtesting {len(self.config.tickers)} tickers over {len(trading_dates)} periods", file=sys.stderr)
+        
+        # Phase 1: Parallel price pre-fetching (if enabled)
+        prefetched_prices = {}
+        if self.config.enable_parallel_prices:
+            try:
+                prefetched_prices = self._parallel_prefetch_prices(trading_dates, self.config.tickers)
+            except Exception as e:
+                print(f"WARNING: Parallel price fetching failed, falling back to sequential: {e}", file=sys.stderr)
+                self.config.enable_parallel_prices = False
         
         # Process each trading date
         for date_idx, entry_date in enumerate(trading_dates):
@@ -343,15 +485,34 @@ class BacktestEngine:
         total_predictions = self.cache_hits + self.cache_misses
         cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
         
+        # Calculate parallel speedup if applicable
+        total_parallel_time = self.parallel_price_time + self.parallel_prediction_time
+        parallel_enabled = self.config.enable_parallel_prices or self.config.enable_parallel_predictions
+        
         results = {
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
             'cache_stats': {
-                'cache_hits': self.cache_hits,
-                'cache_misses': self.cache_misses,
+                'prediction_cache_hits': self.cache_hits,
+                'prediction_cache_misses': self.cache_misses,
                 'total_predictions': total_predictions,
-                'cache_hit_rate': round(cache_hit_rate, 2)
+                'prediction_cache_hit_rate': round(cache_hit_rate, 2),
+                'price_cache_hits': self.price_cache_hits,
+                'price_cache_misses': self.price_cache_misses,
+                'total_price_fetches': self.price_cache_hits + self.price_cache_misses,
+                'price_cache_hit_rate': round((self.price_cache_hits / (self.price_cache_hits + self.price_cache_misses) * 100) if (self.price_cache_hits + self.price_cache_misses) > 0 else 0, 2)
+            },
+            'parallel_stats': {
+                'enabled': parallel_enabled,
+                'price_parallel_enabled': self.config.enable_parallel_prices,
+                'prediction_parallel_enabled': self.config.enable_parallel_predictions,
+                'price_fetch_time': round(self.parallel_price_time, 2) if self.config.enable_parallel_prices else None,
+                'prediction_time': round(self.parallel_prediction_time, 2) if self.config.enable_parallel_predictions else None,
+                'total_parallel_time': round(total_parallel_time, 2) if parallel_enabled else None,
+                'price_workers': self.config.price_workers if self.config.enable_parallel_prices else None,
+                'prediction_workers': self.config.prediction_workers if self.config.enable_parallel_predictions else None,
+                'prediction_batch_size': self.config.prediction_batch_size if self.config.enable_parallel_predictions else None
             },
             'config': {
                 'model_path': self.config.model_path,
@@ -364,7 +525,8 @@ class BacktestEngine:
                 'starting_capital': self.config.starting_capital,
                 'max_allocation_pct': self.config.max_allocation_pct,
                 'lookback_days': self.config.lookback_days,
-                'multiple_batch': False
+                'multiple_batch': False,
+                'parallel_enabled': parallel_enabled
             }
         }
         
@@ -383,6 +545,15 @@ class BacktestEngine:
         all_trading_days = pd.bdate_range(start=start_date, end=end_date)
         
         print(f"Multiple batch backtesting {len(self.config.tickers)} tickers over {len(all_trading_days)} trading days", file=sys.stderr)
+        
+        # Phase 1: Parallel price pre-fetching (if enabled)
+        prefetched_prices = {}
+        if self.config.enable_parallel_prices:
+            try:
+                prefetched_prices = self._parallel_prefetch_prices(list(all_trading_days), self.config.tickers)
+            except Exception as e:
+                print(f"WARNING: Parallel price fetching failed, falling back to sequential: {e}", file=sys.stderr)
+                self.config.enable_parallel_prices = False
         
         batch_number = 1
         
@@ -587,15 +758,34 @@ class BacktestEngine:
         total_predictions = self.cache_hits + self.cache_misses
         cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
         
+        # Calculate parallel speedup if applicable
+        total_parallel_time = self.parallel_price_time + self.parallel_prediction_time
+        parallel_enabled = self.config.enable_parallel_prices or self.config.enable_parallel_predictions
+        
         results = {
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
             'cache_stats': {
-                'cache_hits': self.cache_hits,
-                'cache_misses': self.cache_misses,
+                'prediction_cache_hits': self.cache_hits,
+                'prediction_cache_misses': self.cache_misses,
                 'total_predictions': total_predictions,
-                'cache_hit_rate': round(cache_hit_rate, 2)
+                'prediction_cache_hit_rate': round(cache_hit_rate, 2),
+                'price_cache_hits': self.price_cache_hits,
+                'price_cache_misses': self.price_cache_misses,
+                'total_price_fetches': self.price_cache_hits + self.price_cache_misses,
+                'price_cache_hit_rate': round((self.price_cache_hits / (self.price_cache_hits + self.price_cache_misses) * 100) if (self.price_cache_hits + self.price_cache_misses) > 0 else 0, 2)
+            },
+            'parallel_stats': {
+                'enabled': parallel_enabled,
+                'price_parallel_enabled': self.config.enable_parallel_prices,
+                'prediction_parallel_enabled': self.config.enable_parallel_predictions,
+                'price_fetch_time': round(self.parallel_price_time, 2) if self.config.enable_parallel_prices else None,
+                'prediction_time': round(self.parallel_prediction_time, 2) if self.config.enable_parallel_predictions else None,
+                'total_parallel_time': round(total_parallel_time, 2) if parallel_enabled else None,
+                'price_workers': self.config.price_workers if self.config.enable_parallel_prices else None,
+                'prediction_workers': self.config.prediction_workers if self.config.enable_parallel_predictions else None,
+                'prediction_batch_size': self.config.prediction_batch_size if self.config.enable_parallel_predictions else None
             },
             'config': {
                 'model_path': self.config.model_path,
@@ -608,7 +798,8 @@ class BacktestEngine:
                 'starting_capital': self.config.starting_capital,
                 'max_allocation_pct': self.config.max_allocation_pct,
                 'lookback_days': self.config.lookback_days,
-                'multiple_batch': True
+                'multiple_batch': True,
+                'parallel_enabled': parallel_enabled
             }
         }
         
@@ -801,6 +992,130 @@ class BacktestEngine:
         return max_drawdown if max_drawdown < 0 else None
 
 
+def _batch_predict(ticker_date_batch: List[Tuple[str, str]], lookback_days: int, model_path: str, db_url: str, model_id: Optional[int]) -> List[Dict]:
+    """
+    Module-level function for batch prediction (used in parallel processing)
+    
+    Args:
+        ticker_date_batch: List of (ticker, date) tuples to predict
+        lookback_days: Lookback period for model
+        model_path: Path to model file
+        db_url: Database URL for caching
+        model_id: Model ID for cache lookup
+        
+    Returns:
+        List of prediction results
+    """
+    results = []
+    
+    for ticker, as_of_date in ticker_date_batch:
+        try:
+            # Check cache first
+            cached_result = _check_prediction_cache(ticker, as_of_date, model_id, db_url)
+            
+            if cached_result:
+                results.append({
+                    'ticker': ticker,
+                    'date': as_of_date,
+                    'result': cached_result,
+                    'cache_hit': True
+                })
+            else:
+                # Generate new prediction
+                prediction_result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
+                
+                # Save to cache
+                if prediction_result.get('success') and model_id:
+                    _save_prediction_to_cache(ticker, as_of_date, model_id, prediction_result, db_url)
+                
+                results.append({
+                    'ticker': ticker,
+                    'date': as_of_date,
+                    'result': prediction_result,
+                    'cache_hit': False
+                })
+                
+        except Exception as e:
+            results.append({
+                'ticker': ticker,
+                'date': as_of_date,
+                'result': {'success': False, 'error': str(e)},
+                'cache_hit': False
+            })
+    
+    return results
+
+
+def _check_prediction_cache(ticker: str, as_of_date: str, model_id: Optional[int], db_url: str) -> Optional[Dict]:
+    """Check if prediction exists in cache"""
+    if not model_id or not db_url:
+        return None
+    
+    try:
+        conn = psycopg2.connect(db_url)
+        cursor = conn.cursor()
+        
+        cursor.execute("""
+            SELECT prediction, confidence, "upProbability", "downProbability"
+            FROM predictions
+            WHERE ticker = %s AND "asOfDate" = %s AND "modelId" = %s
+            LIMIT 1
+        """, (ticker, as_of_date, model_id))
+        
+        cached = cursor.fetchone()
+        cursor.close()
+        conn.close()
+        
+        if cached:
+            prediction, confidence, up_prob, down_prob = cached
+            return {
+                'success': True,
+                'prediction': {
+                    'prediction': prediction,
+                    'confidence': float(confidence) if confidence else 0.0,
+                    'up_probability': float(up_prob) if up_prob else 0.0,
+                    'down_probability': float(down_prob) if down_prob else 0.0,
+                    'is_high_confidence': float(confidence) >= 0.7 if confidence else False
+                }
+            }
+    except Exception:
+        pass
+    
+    return None
+
+
+def _save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, prediction_result: Dict, db_url: str) -> None:
+    """Save prediction to cache"""
+    if not db_url:
+        return
+    
+    try:
+        conn = psycopg2.connect(db_url)
+        cursor = conn.cursor()
+        
+        prediction_data = prediction_result['prediction']
+        cursor.execute("""
+            INSERT INTO predictions 
+            ("modelId", ticker, "asOfDate", prediction, confidence, "upProbability", "downProbability")
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT DO NOTHING
+        """, (
+            model_id,
+            ticker,
+            as_of_date,
+            prediction_data.get('prediction'),
+            str(prediction_data.get('confidence', 0.0)),
+            str(prediction_data.get('up_probability', 0.0)),
+            str(prediction_data.get('down_probability', 0.0))
+        ))
+        
+        conn.commit()
+        cursor.close()
+        conn.close()
+    except Exception:
+        pass
+
+
 def main():
     """Command line interface"""
     try:
@@ -825,6 +1140,11 @@ def main():
             if field not in args:
                 raise ValueError(f"Missing required field: {field}")
         
+        # Validate and clamp parallel processing parameters
+        price_workers = max(1, min(16, int(args.get('price_workers', 4))))
+        prediction_workers = max(1, min(16, int(args.get('prediction_workers', 4))))
+        prediction_batch_size = max(1, min(50, int(args.get('prediction_batch_size', 5))))
+        
         # Create config
         config = BacktestConfig(
             model_path=args['model_path'],
@@ -839,7 +1159,13 @@ def main():
             lookback_days=int(args.get('lookback_days', 20)),
             multiple_batch=bool(args.get('multiple_batch', False)),
             allocation_type=args.get('allocation_type', 'fixed'),
-            custom_allocations=args.get('custom_allocations', {})
+            custom_allocations=args.get('custom_allocations', {}),
+            # Parallel processing configuration (validated and clamped)
+            enable_parallel_prices=bool(args.get('enable_parallel_prices', False)),
+            enable_parallel_predictions=bool(args.get('enable_parallel_predictions', False)),
+            price_workers=price_workers,
+            prediction_workers=prediction_workers,
+            prediction_batch_size=prediction_batch_size
         )
         
         # Validate strategy type

@@ -658,7 +658,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         maxAllocationPct,
         multipleBatch,
         allocationType,
-        customAllocations
+        customAllocations,
+        enableParallelPrices,
+        enableParallelPredictions,
+        priceWorkers,
+        predictionWorkers,
+        predictionBatchSize
       } = validationResult.data;
 
       // Get the model to verify it exists and get model path
@@ -723,7 +728,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         multiple_batch: multipleBatch,
         allocation_type: allocationType,
         custom_allocations: customAllocations || {},
-        lookback_days: model.lookbackDays
+        lookback_days: model.lookbackDays,
+        // Parallel processing configuration
+        enable_parallel_prices: enableParallelPrices || false,
+        enable_parallel_predictions: enableParallelPredictions || false,
+        price_workers: priceWorkers || 4,
+        prediction_workers: predictionWorkers || 4,
+        prediction_batch_size: predictionBatchSize || 5
       });
 
       console.log(`Running backtest ${backtest.id} with args:`, backtestArgs);

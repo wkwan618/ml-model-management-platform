@@ -179,6 +179,12 @@ export const createBacktestSchema = z.object({
   multipleBatch: z.boolean().default(false),
   allocationType: z.enum(["fixed", "custom"]).default("fixed"),
   customAllocations: z.record(z.string(), z.number().min(0.1).max(100)).optional(),
+  // Parallel processing configuration (optional, defaults to disabled)
+  enableParallelPrices: z.boolean().default(false).optional(),
+  enableParallelPredictions: z.boolean().default(false).optional(),
+  priceWorkers: z.number().int().min(1).max(16).default(4).optional(),
+  predictionWorkers: z.number().int().min(1).max(16).default(4).optional(),
+  predictionBatchSize: z.number().int().min(1).max(50).default(5).optional(),
 }).refine(
   (data) => {
     if (data.allocationType === "custom") {

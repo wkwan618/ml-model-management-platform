@@ -5,10 +5,12 @@ import sys
 import os
 import requests
 from datetime import datetime, timedelta
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import time
 
 @dataclass
 class PriceData:
@@ -122,6 +124,158 @@ class FMPClient:
                 print(f"DEBUG: Cached {len([p for p in prices if p.date < today])} price records for {ticker}", file=sys.stderr)
         except Exception as e:
             print(f"Error storing prices in cache: {e}", file=sys.stderr)
+    
+    def batch_check_price_cache(self, price_requests: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Optional[float]]:
+        """
+        Batch check cache for multiple (ticker, date) pairs using a SINGLE SQL query
+        
+        Args:
+            price_requests: List of (ticker, date) tuples
+            
+        Returns:
+            Dict mapping (ticker, date) -> close price (or None if not cached)
+        """
+        try:
+            conn = self._get_db_connection()
+            if not conn:
+                return {}
+            
+            if not price_requests:
+                return {}
+            
+            results = {}
+            
+            # Initialize all requests as cache misses
+            for ticker, date in price_requests:
+                results[(ticker, date)] = None
+            
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                # Build a single query with WHERE (ticker, date) IN (...)
+                # Use VALUES to pass all pairs in one query
+                values_list = [(ticker.upper(), date) for ticker, date in price_requests]
+                
+                # Create the VALUES clause
+                values_clause = ','.join(
+                    cursor.mogrify("(%s, %s)", (ticker, date)).decode('utf-8')
+                    for ticker, date in values_list
+                )
+                
+                query = f"""
+                    SELECT ticker, date, close
+                    FROM price_cache
+                    WHERE (ticker, date) IN ({values_clause})
+                """
+                
+                cursor.execute(query)
+                rows = cursor.fetchall()
+                
+                # Update results with cached values
+                for row in rows:
+                    ticker = row['ticker']
+                    date = row['date']
+                    # Find the original ticker case from price_requests
+                    for orig_ticker, orig_date in price_requests:
+                        if orig_ticker.upper() == ticker and orig_date == date:
+                            results[(orig_ticker, orig_date)] = float(row['close'])
+                            break
+            
+            conn.close()
+            
+            cache_hits = sum(1 for v in results.values() if v is not None)
+            print(f"DEBUG: Batch price cache check: {cache_hits}/{len(price_requests)} hits (SINGLE QUERY)", file=sys.stderr)
+            
+            return results
+            
+        except Exception as e:
+            print(f"Error in batch price cache check: {e}", file=sys.stderr)
+            return {}
+    
+    def bulk_insert_prices(self, prices_by_ticker: Dict[str, List[PriceData]]) -> None:
+        """
+        Bulk insert prices for multiple tickers
+        
+        Args:
+            prices_by_ticker: Dict mapping ticker -> List[PriceData]
+        """
+        try:
+            conn = self._get_db_connection()
+            if not conn:
+                return
+            
+            today = datetime.now().strftime('%Y-%m-%d')
+            total_inserted = 0
+            
+            with conn.cursor() as cursor:
+                for ticker, prices in prices_by_ticker.items():
+                    for price in prices:
+                        # Only cache historical data
+                        if price.date >= today:
+                            continue
+                        
+                        cursor.execute(
+                            """
+                            INSERT INTO price_cache (ticker, date, open, high, low, close, volume)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (ticker, date) DO NOTHING
+                            """,
+                            (ticker.upper(), price.date, price.open, price.high, price.low, price.close, price.volume)
+                        )
+                        total_inserted += 1
+                
+                conn.commit()
+            
+            conn.close()
+            print(f"DEBUG: Bulk inserted {total_inserted} price records for {len(prices_by_ticker)} tickers", file=sys.stderr)
+            
+        except Exception as e:
+            print(f"Error in bulk price insertion: {e}", file=sys.stderr)
+    
+    def parallel_fetch_prices(self, ticker_date_pairs: List[Tuple[str, str, str]], max_workers: int = 4) -> Dict[Tuple[str, str], Optional[float]]:
+        """
+        Fetch prices for multiple (ticker, date) pairs in parallel
+        
+        Args:
+            ticker_date_pairs: List of (ticker, start_date, end_date) tuples
+            max_workers: Number of parallel workers (default: 4)
+            
+        Returns:
+            Dict mapping (ticker, date) -> close price
+        """
+        results = {}
+        
+        try:
+            print(f"DEBUG: Starting parallel price fetch for {len(ticker_date_pairs)} ticker/date pairs with {max_workers} workers", file=sys.stderr)
+            start_time = time.time()
+            
+            # Use ProcessPoolExecutor for true parallelism
+            with ProcessPoolExecutor(max_workers=max_workers) as executor:
+                # Submit all fetch tasks
+                future_to_request = {
+                    executor.submit(_fetch_single_price_range, ticker, start_date, end_date, self.api_key): (ticker, start_date, end_date)
+                    for ticker, start_date, end_date in ticker_date_pairs
+                }
+                
+                # Collect results as they complete
+                for future in as_completed(future_to_request):
+                    ticker, start_date, end_date = future_to_request[future]
+                    try:
+                        prices = future.result()
+                        if prices:
+                            # Store fetched prices
+                            self.bulk_insert_prices({ticker: prices})
+                            # Map each price to results
+                            for price in prices:
+                                results[(ticker, price.date)] = price.close
+                    except Exception as e:
+                        print(f"Error fetching prices for {ticker}: {e}", file=sys.stderr)
+            
+            elapsed = time.time() - start_time
+            print(f"DEBUG: Parallel price fetch completed in {elapsed:.2f}s", file=sys.stderr)
+            
+        except Exception as e:
+            print(f"Error in parallel price fetch: {e}", file=sys.stderr)
+        
+        return results
     
     def getRealTimeQuote(self, ticker: str) -> Optional[Dict]:
         """
@@ -381,6 +535,64 @@ class FMPClient:
         except Exception as e:
             print(f"DEBUG: Error checking market activity for {ticker}: {e}, defaulting to inactive", file=sys.stderr)
             return False
+
+
+def _fetch_single_price_range(ticker: str, start_date: str, end_date: str, api_key: str) -> List[PriceData]:
+    """
+    Module-level function to fetch price data for a single ticker (used in parallel processing)
+    
+    Args:
+        ticker: Stock symbol
+        start_date: Start date in YYYY-MM-DD format
+        end_date: End date in YYYY-MM-DD format
+        api_key: FMP API key
+        
+    Returns:
+        List of PriceData objects
+    """
+    base_url = "https://financialmodelingprep.com/api/v3"
+    url = f"{base_url}/historical-price-full/{ticker.upper()}"
+    params = {
+        'from': start_date,
+        'to': end_date,
+        'apikey': api_key
+    }
+    
+    try:
+        response = requests.get(url, params=params, timeout=30)
+        response.raise_for_status()
+        
+        data = response.json()
+        
+        if 'Error Message' in data:
+            print(f"FMP API ERROR for {ticker}: {data['Error Message']}", file=sys.stderr)
+            return []
+        
+        historical_data = data.get('historical', [])
+        
+        prices = []
+        for item in historical_data:
+            try:
+                price_data = PriceData(
+                    date=item['date'],
+                    open=float(item['open']),
+                    high=float(item['high']),
+                    low=float(item['low']),
+                    close=float(item['close']),
+                    volume=int(item['volume']) if item['volume'] else 0
+                )
+                prices.append(price_data)
+            except (ValueError, KeyError) as e:
+                print(f"Error parsing price data for {ticker} on {item.get('date', 'unknown')}: {e}", file=sys.stderr)
+                continue
+        
+        prices.sort(key=lambda x: x.date)
+        return prices
+        
+    except Exception as e:
+        print(f"Error fetching {ticker} in parallel worker: {e}", file=sys.stderr)
+        return []
+
 
 # Global instance
 FMP = FMPClient()

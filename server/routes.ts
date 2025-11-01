@@ -44,6 +44,9 @@ const imageUpload = multer({
   }
 });
 
+// Process tracking for running backtests
+const runningBacktestProcesses = new Map<number, ReturnType<typeof spawn>>();
+
 export async function registerRoutes(app: Express): Promise<Server> {
   // Static file serving
   app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
@@ -774,6 +777,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         cwd: process.cwd()
       });
 
+      // Track the process so we can kill it if needed
+      runningBacktestProcesses.set(backtest.id, python);
+      console.log(`Registered process for backtest ${backtest.id}, total running: ${runningBacktestProcesses.size}`);
+
       let output = '';
       let errorOutput = '';
 
@@ -787,6 +794,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       python.on('close', async (code) => {
+        // Clean up process tracking
+        runningBacktestProcesses.delete(backtest.id);
+        console.log(`Cleaned up process for backtest ${backtest.id}, remaining: ${runningBacktestProcesses.size}`);
+        
         try {
           if (code === 0) {
             const result = JSON.parse(output.trim());
@@ -893,6 +904,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Handle Python process spawn errors
       python.on('error', async (error) => {
+        runningBacktestProcesses.delete(backtest.id);
+        console.log(`Cleaned up process for backtest ${backtest.id} after error`);
+        
         await storage.updateBacktest(backtest.id, {
           status: "failed",
           errorMessage: `Failed to start backtest process: ${error.message}`
@@ -920,6 +934,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const id = parseInt(req.params.id);
       if (isNaN(id)) {
         return res.status(400).json({ error: "Invalid backtest ID" });
+      }
+
+      // Check if there's a running process for this backtest
+      const runningProcess = runningBacktestProcesses.get(id);
+      if (runningProcess) {
+        console.log(`Killing running process for backtest ${id}`);
+        
+        // Kill the process and all its children
+        try {
+          // Send SIGTERM for graceful shutdown
+          runningProcess.kill('SIGTERM');
+          
+          // Wait a bit, then force kill if still running
+          setTimeout(() => {
+            if (!runningProcess.killed) {
+              runningProcess.kill('SIGKILL');
+            }
+          }, 1000);
+          
+          // Remove from tracking
+          runningBacktestProcesses.delete(id);
+          console.log(`Process for backtest ${id} terminated, remaining: ${runningBacktestProcesses.size}`);
+        } catch (killError) {
+          console.error(`Error killing process for backtest ${id}:`, killError);
+          // Continue with deletion even if kill fails
+        }
       }
 
       const success = await storage.deleteBacktest(id);

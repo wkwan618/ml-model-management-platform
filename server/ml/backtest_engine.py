@@ -116,6 +116,37 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
     
     # Cache miss or error - generate new prediction
     result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
+    
+    # Save the new prediction to cache for future use
+    if result.get('success') and result.get('prediction') and model_id:
+        try:
+            conn = psycopg2.connect(db_url)
+            cursor = conn.cursor()
+            
+            prediction_data = result['prediction']
+            cursor.execute("""
+                INSERT INTO predictions 
+                ("modelId", ticker, "asOfDate", prediction, confidence, "upProbability", "downProbability")
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT DO NOTHING
+            """, (
+                model_id,
+                ticker,
+                as_of_date,
+                prediction_data.get('prediction'),
+                str(prediction_data.get('confidence', 0.0)),
+                str(prediction_data.get('up_probability', 0.0)),
+                str(prediction_data.get('down_probability', 0.0))
+            ))
+            
+            conn.commit()
+            cursor.close()
+            conn.close()
+            print(f"Saved prediction to cache: {ticker} on {as_of_date}", file=sys.stderr)
+        except Exception as save_error:
+            # If save fails, just log it - don't break the backtest
+            print(f"Failed to save prediction to cache: {save_error}", file=sys.stderr)
+    
     return result, False
 
 

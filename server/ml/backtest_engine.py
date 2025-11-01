@@ -94,9 +94,9 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
         
         # Check for existing prediction
         cursor.execute("""
-            SELECT prediction, confidence, "upProbability", "downProbability"
+            SELECT prediction, confidence, up_probability, down_probability
             FROM predictions
-            WHERE ticker = %s AND "asOfDate" = %s AND "modelId" = %s
+            WHERE ticker = %s AND as_of_date = %s AND model_id = %s
             LIMIT 1
         """, (ticker, as_of_date, model_id))
         
@@ -134,7 +134,7 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
             prediction_data = result['prediction']
             cursor.execute("""
                 INSERT INTO predictions 
-                ("modelId", ticker, "asOfDate", prediction, confidence, "upProbability", "downProbability")
+                (model_id, ticker, as_of_date, prediction, confidence, up_probability, down_probability)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT DO NOTHING
             """, (
@@ -1056,9 +1056,9 @@ def _check_prediction_cache(ticker: str, as_of_date: str, model_id: Optional[int
         cursor = conn.cursor()
         
         cursor.execute("""
-            SELECT prediction, confidence, "upProbability", "downProbability"
+            SELECT prediction, confidence, up_probability, down_probability
             FROM predictions
-            WHERE ticker = %s AND "asOfDate" = %s AND "modelId" = %s
+            WHERE ticker = %s AND as_of_date = %s AND model_id = %s
             LIMIT 1
         """, (ticker, as_of_date, model_id))
         
@@ -1096,7 +1096,7 @@ def _save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, predi
         prediction_data = prediction_result['prediction']
         cursor.execute("""
             INSERT INTO predictions 
-            ("modelId", ticker, "asOfDate", prediction, confidence, "upProbability", "downProbability")
+            (model_id, ticker, as_of_date, prediction, confidence, up_probability, down_probability)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT DO NOTHING
         """, (

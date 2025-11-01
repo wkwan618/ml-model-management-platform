@@ -68,6 +68,7 @@ export const backtests = pgTable("backtests", {
   maxDrawdown: numeric("max_drawdown", { precision: 8, scale: 4 }),
   equityChartPath: text("equity_chart_path"),
   errorMessage: text("error_message"),
+  cacheStats: jsonb("cache_stats"),
 });
 
 export const backtestTrades = pgTable("backtest_trades", {

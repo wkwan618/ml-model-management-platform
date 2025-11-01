@@ -810,7 +810,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               return;
             }
 
-            const { trades, performance } = result;
+            const { trades, performance, cache_stats } = result;
 
             // Save all trades to database
             for (const trade of trades) {
@@ -881,7 +881,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 losingTrades: losingTrades,
                 sharpeRatio: performance.sharpeRatio || null,
                 maxDrawdown: performance.maxDrawdown || null,
-                equityChartPath: finalChartPath
+                equityChartPath: finalChartPath,
+                cacheStats: cache_stats || null
               });
 
               console.log(`Backtest ${backtest.id} completed successfully`);

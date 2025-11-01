@@ -13,6 +13,7 @@ from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import time
+import traceback
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from fmp_client import FMPClient
@@ -328,10 +329,31 @@ class BacktestEngine:
                             else:
                                 self.cache_misses += 1
                     except Exception as e:
-                        print(f"Error in batch prediction: {e}", file=sys.stderr)
+                        print(f"\n!!! ERROR IN BATCH PREDICTION !!!", file=sys.stderr)
+                        print(f"Exception type: {type(e).__name__}", file=sys.stderr)
+                        print(f"Exception message: {str(e)}", file=sys.stderr)
+                        print(f"Traceback:", file=sys.stderr)
+                        traceback.print_exc(file=sys.stderr)
+                        print(f"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n", file=sys.stderr)
         
         except Exception as e:
-            print(f"Error in parallel predictions: {e}", file=sys.stderr)
+            print(f"\n{'='*60}", file=sys.stderr)
+            print(f"!!! PARALLEL PREDICTIONS FAILED - FALLING BACK TO SEQUENTIAL !!!", file=sys.stderr)
+            print(f"{'='*60}", file=sys.stderr)
+            print(f"Exception type: {type(e).__name__}", file=sys.stderr)
+            print(f"Exception message: {str(e)}", file=sys.stderr)
+            print(f"\nConfiguration at time of failure:", file=sys.stderr)
+            print(f"  - Workers: {self.config.prediction_workers}", file=sys.stderr)
+            print(f"  - Batch size: {self.config.prediction_batch_size}", file=sys.stderr)
+            print(f"  - Total ticker/date pairs: {len(ticker_date_pairs)}", file=sys.stderr)
+            print(f"  - Number of batches: {len(batches)}", file=sys.stderr)
+            print(f"  - Model path: {self.config.model_path}", file=sys.stderr)
+            print(f"  - Database URL provided: {'Yes' if db_url else 'No'}", file=sys.stderr)
+            print(f"\nFull traceback:", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            print(f"{'='*60}", file=sys.stderr)
+            print(f"Continuing with SEQUENTIAL prediction processing...", file=sys.stderr)
+            print(f"{'='*60}\n", file=sys.stderr)
             # Fall back to sequential will happen in calling code
             return {}
         
@@ -435,8 +457,15 @@ class BacktestEngine:
                 # Generate all predictions in parallel
                 try:
                     predictions_dict = self._parallel_generate_predictions(ticker_date_pairs)
+                    # Check if parallel actually returned results
+                    if not predictions_dict and len(ticker_date_pairs) > 0:
+                        print(f"\n>>> WARNING: Parallel predictions returned EMPTY results (silent failure)", file=sys.stderr)
+                        print(f">>> Disabling parallel predictions and using SEQUENTIAL mode", file=sys.stderr)
+                        print(f">>> This will be MUCH slower - expect ~90 seconds per prediction\n", file=sys.stderr)
+                        self.config.enable_parallel_predictions = False
                 except Exception as e:
-                    print(f"WARNING: Parallel predictions failed, falling back to sequential: {e}", file=sys.stderr)
+                    print(f"\n>>> WARNING: Parallel predictions EXCEPTION caught in caller: {e}", file=sys.stderr)
+                    print(f">>> Disabling parallel predictions\n", file=sys.stderr)
                     self.config.enable_parallel_predictions = False
             
             # Process each ticker for this date
@@ -693,8 +722,15 @@ class BacktestEngine:
                 # Generate all predictions in parallel
                 try:
                     predictions_dict = self._parallel_generate_predictions(ticker_date_pairs)
+                    # Check if parallel actually returned results
+                    if not predictions_dict and len(ticker_date_pairs) > 0:
+                        print(f"\n>>> WARNING: Parallel predictions returned EMPTY results (silent failure)", file=sys.stderr)
+                        print(f">>> Disabling parallel predictions and using SEQUENTIAL mode", file=sys.stderr)
+                        print(f">>> This will be MUCH slower - expect ~90 seconds per prediction\n", file=sys.stderr)
+                        self.config.enable_parallel_predictions = False
                 except Exception as e:
-                    print(f"WARNING: Parallel predictions failed, falling back to sequential: {e}", file=sys.stderr)
+                    print(f"\n>>> WARNING: Parallel predictions EXCEPTION caught in caller: {e}", file=sys.stderr)
+                    print(f">>> Disabling parallel predictions\n", file=sys.stderr)
                     self.config.enable_parallel_predictions = False
             
             # Step 4: Process predictions and open new positions

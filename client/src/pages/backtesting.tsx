@@ -44,7 +44,12 @@ export default function BacktestingPage() {
     maxAllocationPct: "100",
     multipleBatch: false,
     allocationType: "fixed" as "fixed" | "custom",
-    customAllocations: {} as Record<string, string>
+    customAllocations: {} as Record<string, string>,
+    // Parallel processing configuration
+    enableParallelProcessing: true,
+    priceWorkers: "20",
+    predictionWorkers: "16",
+    predictionBatchSize: "32"
   });
 
   // Fetch models for dropdown
@@ -165,7 +170,13 @@ export default function BacktestingPage() {
           maxAllocationPct: parseFloat(formData.maxAllocationPct),
           multipleBatch: formData.multipleBatch,
           allocationType: formData.allocationType,
-          customAllocations
+          customAllocations,
+          // Parallel processing configuration
+          enableParallelPrices: formData.enableParallelProcessing,
+          enableParallelPredictions: formData.enableParallelProcessing,
+          priceWorkers: formData.enableParallelProcessing ? parseInt(formData.priceWorkers) : undefined,
+          predictionWorkers: formData.enableParallelProcessing ? parseInt(formData.predictionWorkers) : undefined,
+          predictionBatchSize: formData.enableParallelProcessing ? parseInt(formData.predictionBatchSize) : undefined
         }
       );
 
@@ -188,7 +199,12 @@ export default function BacktestingPage() {
         maxAllocationPct: "100",
         multipleBatch: false,
         allocationType: "fixed",
-        customAllocations: {}
+        customAllocations: {},
+        // Parallel processing configuration
+        enableParallelProcessing: true,
+        priceWorkers: "20",
+        predictionWorkers: "16",
+        predictionBatchSize: "32"
       });
       setShowForm(false);
 
@@ -526,6 +542,77 @@ export default function BacktestingPage() {
                     </p>
                   )}
                 </div>
+              </div>
+
+              <div className="pt-4 pb-2 border-t border-gray-200 dark:border-gray-700 space-y-4">
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id="enableParallelProcessing"
+                    checked={formData.enableParallelProcessing}
+                    onCheckedChange={(checked) => setFormData({ ...formData, enableParallelProcessing: checked })}
+                    data-testid="switch-parallel-processing"
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="enableParallelProcessing" className="cursor-pointer font-semibold">
+                      Parallel Processing (10-15x faster)
+                    </Label>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                      Enable multi-threaded processing for price fetching and predictions. Dramatically speeds up backtests.
+                    </p>
+                  </div>
+                </div>
+
+                {formData.enableParallelProcessing && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 ml-9 pl-4 border-l-2 border-blue-200 dark:border-blue-800">
+                    <div className="space-y-2">
+                      <Label htmlFor="priceWorkers">Price Workers</Label>
+                      <Input
+                        id="priceWorkers"
+                        data-testid="input-price-workers"
+                        type="number"
+                        min="1"
+                        max="50"
+                        value={formData.priceWorkers}
+                        onChange={(e) => setFormData({ ...formData, priceWorkers: e.target.value })}
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Parallel threads for fetching price data (1-50)
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="predictionWorkers">Prediction Workers</Label>
+                      <Input
+                        id="predictionWorkers"
+                        data-testid="input-prediction-workers"
+                        type="number"
+                        min="1"
+                        max="50"
+                        value={formData.predictionWorkers}
+                        onChange={(e) => setFormData({ ...formData, predictionWorkers: e.target.value })}
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Parallel threads for ML predictions (1-50)
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="predictionBatchSize">Batch Size</Label>
+                      <Input
+                        id="predictionBatchSize"
+                        data-testid="input-prediction-batch-size"
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={formData.predictionBatchSize}
+                        onChange={(e) => setFormData({ ...formData, predictionBatchSize: e.target.value })}
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Predictions per batch (1-100)
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-2 justify-end pt-4">

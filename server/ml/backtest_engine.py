@@ -81,13 +81,15 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
         result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
         return result, False
     
+    # Get database URL once at the beginning
+    db_url = os.environ.get('DATABASE_URL', '')
+    if not db_url:
+        # No database configured, generate new prediction
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
+        return result, False
+    
     try:
         # Try to get cached prediction from database
-        db_url = os.environ.get('DATABASE_URL', '')
-        if not db_url:
-            # No database configured, generate new prediction
-            result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
-            return result, False
         
         conn = psycopg2.connect(db_url)
         cursor = conn.cursor()

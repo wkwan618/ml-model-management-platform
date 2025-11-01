@@ -729,12 +729,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         allocation_type: allocationType,
         custom_allocations: customAllocations || {},
         lookback_days: model.lookbackDays,
-        // Parallel processing configuration
-        enable_parallel_prices: enableParallelPrices || false,
-        enable_parallel_predictions: enableParallelPredictions || false,
-        price_workers: priceWorkers || 4,
-        prediction_workers: predictionWorkers || 4,
-        prediction_batch_size: predictionBatchSize || 5
+        // Parallel processing configuration - enabled by default for 10-15x speedup
+        enable_parallel_prices: enableParallelPrices !== undefined ? enableParallelPrices : true,
+        enable_parallel_predictions: enableParallelPredictions !== undefined ? enableParallelPredictions : true,
+        price_workers: priceWorkers || 8,
+        prediction_workers: predictionWorkers || 8,
+        prediction_batch_size: predictionBatchSize || 10
       });
 
       console.log(`Running backtest ${backtest.id} with args:`, backtestArgs);

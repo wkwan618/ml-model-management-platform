@@ -347,6 +347,15 @@ class BacktestEngine:
         Returns:
             Dictionary with trades and performance metrics
         """
+        # Log parallel processing configuration at startup
+        print(f"\n=== BACKTEST CONFIGURATION ===", file=sys.stderr)
+        print(f"Parallel Price Fetching: {'ENABLED' if self.config.enable_parallel_prices else 'DISABLED'}", file=sys.stderr)
+        print(f"  - Workers: {self.config.price_workers if self.config.enable_parallel_prices else 'N/A'}", file=sys.stderr)
+        print(f"Parallel Predictions: {'ENABLED' if self.config.enable_parallel_predictions else 'DISABLED'}", file=sys.stderr)
+        print(f"  - Workers: {self.config.prediction_workers if self.config.enable_parallel_predictions else 'N/A'}", file=sys.stderr)
+        print(f"  - Batch Size: {self.config.prediction_batch_size if self.config.enable_parallel_predictions else 'N/A'}", file=sys.stderr)
+        print(f"===========================\n", file=sys.stderr)
+        
         try:
             if self.config.multiple_batch:
                 return self._run_multiple_batch_backtest()

@@ -3,6 +3,7 @@ import { useParams, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +33,11 @@ export default function BacktestDetailPage() {
     model: any;
   }>({
     queryKey: [`/api/backtests/${backtestId}`],
-    enabled: !!backtestId
+    enabled: !!backtestId,
+    refetchInterval: (query) => {
+      const backtest = query.state.data?.backtest;
+      return backtest?.status === "running" ? 2000 : false;
+    }
   });
 
   const handleDelete = async () => {
@@ -129,6 +134,31 @@ export default function BacktestDetailPage() {
           </div>
         </div>
       </div>
+
+      {backtest.status === "running" && (
+        <Card className="mb-6 border-blue-200 dark:border-blue-800">
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-center mb-4">
+              <Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400" />
+            </div>
+            <h3 className="text-center text-lg font-semibold mb-2 text-gray-900 dark:text-white">
+              Backtest is running...
+            </h3>
+            <p className="text-center text-gray-600 dark:text-gray-400 mb-4">
+              This may take a few minutes depending on the date range and number of tickers. You can leave this page and come back later.
+            </p>
+            {backtest.progress !== null && backtest.progress !== undefined && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400">
+                  <span>Progress</span>
+                  <span className="font-semibold">{backtest.progress}%</span>
+                </div>
+                <Progress value={backtest.progress} className="h-2" />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {backtest.status === "failed" && backtest.errorMessage && (
         <Card className="mb-6 border-red-200 dark:border-red-800">

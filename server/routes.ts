@@ -711,6 +711,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const backtestArgs = JSON.stringify({
         model_path: modelPath,
+        model_id: modelId,
         tickers: tickerArray,
         from_date: fromDate,
         to_date: toDate,

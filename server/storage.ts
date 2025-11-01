@@ -28,6 +28,7 @@ export interface IStorage {
   
   // Prediction management
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;
+  getPrediction(ticker: string, asOfDate: string, modelId: number): Promise<Prediction | undefined>;
   getPredictionsByModel(modelId: number): Promise<Prediction[]>;
   incrementApiCalls(modelId: number): Promise<void>;
   
@@ -131,11 +132,20 @@ export class MemStorage implements IStorage {
     const prediction: Prediction = {
       ...insertPrediction,
       id,
-      processingTime: null,
+      processingTimeMs: null,
       createdAt: new Date(),
     };
     this.predictions.set(id, prediction);
     return prediction;
+  }
+
+  async getPrediction(ticker: string, asOfDate: string, modelId: number): Promise<Prediction | undefined> {
+    for (const prediction of this.predictions.values()) {
+      if (prediction.ticker === ticker && prediction.asOfDate === asOfDate && prediction.modelId === modelId) {
+        return prediction;
+      }
+    }
+    return undefined;
   }
 
   async getPredictionsByModel(modelId: number): Promise<Prediction[]> {
@@ -267,6 +277,18 @@ export class DatabaseStorage implements IStorage {
 
   async createPrediction(insertPrediction: InsertPrediction): Promise<Prediction> {
     const [prediction] = await this.db.insert(predictions).values(insertPrediction).returning();
+    return prediction;
+  }
+
+  async getPrediction(ticker: string, asOfDate: string, modelId: number): Promise<Prediction | undefined> {
+    const [prediction] = await this.db
+      .select()
+      .from(predictions)
+      .where(and(
+        eq(predictions.ticker, ticker),
+        eq(predictions.asOfDate, asOfDate),
+        eq(predictions.modelId, modelId)
+      ));
     return prediction;
   }
 

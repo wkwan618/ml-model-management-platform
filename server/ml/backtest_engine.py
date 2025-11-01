@@ -7,6 +7,7 @@ import sys
 import os
 import json
 import pandas as pd
+import psycopg2
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 from dataclasses import dataclass, asdict
@@ -51,16 +52,86 @@ class BacktestConfig:
     custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
 
 
+def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str, model_id: Optional[int] = None) -> tuple[Dict, bool]:
+    """
+    Check cache for existing prediction, or generate new one if not found.
+    
+    Args:
+        ticker: Stock ticker symbol
+        as_of_date: Date for prediction (YYYY-MM-DD)
+        lookback_days: Lookback period for model
+        model_file_path: Path to model file
+        model_id: Optional model ID for cache lookup
+        
+    Returns:
+        tuple: (prediction_result, cache_hit)
+            - prediction_result: Dict with prediction data
+            - cache_hit: True if from cache, False if newly generated
+    """
+    # If no model_id provided, we can't check cache - generate new prediction
+    if not model_id:
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
+        return result, False
+    
+    try:
+        # Try to get cached prediction from database
+        db_url = os.environ.get('DATABASE_URL')
+        if not db_url:
+            # No database configured, generate new prediction
+            result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
+            return result, False
+        
+        conn = psycopg2.connect(db_url)
+        cursor = conn.cursor()
+        
+        # Check for existing prediction
+        cursor.execute("""
+            SELECT prediction, confidence, "upProbability", "downProbability"
+            FROM predictions
+            WHERE ticker = %s AND "asOfDate" = %s AND "modelId" = %s
+            LIMIT 1
+        """, (ticker, as_of_date, model_id))
+        
+        cached = cursor.fetchone()
+        cursor.close()
+        conn.close()
+        
+        if cached:
+            # Cache hit! Return cached prediction
+            prediction, confidence, up_prob, down_prob = cached
+            return {
+                'success': True,
+                'prediction': {
+                    'prediction': prediction,
+                    'confidence': float(confidence) if confidence else 0.0,
+                    'up_probability': float(up_prob) if up_prob else 0.0,
+                    'down_probability': float(down_prob) if down_prob else 0.0,
+                    'is_high_confidence': float(confidence) >= 0.7 if confidence else False
+                }
+            }, True
+        
+    except Exception as e:
+        # If cache lookup fails, just continue to generate new prediction
+        print(f"Cache lookup failed for {ticker} on {as_of_date}: {e}", file=sys.stderr)
+    
+    # Cache miss or error - generate new prediction
+    result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
+    return result, False
+
+
 class BacktestEngine:
     """Main backtesting engine"""
     
-    def __init__(self, config: BacktestConfig):
+    def __init__(self, config: BacktestConfig, model_id: Optional[int] = None):
         self.config = config
+        self.model_id = model_id  # For cache lookup
         self.fmp_client = FMPClient()
         self.trades: List[Trade] = []
         self.equity_history: List[Dict] = []
         self.current_equity = config.starting_capital
         self.active_positions: List[Dict] = []  # Track active positions with their exit dates
+        self.cache_hits = 0  # Track cache performance
+        self.cache_misses = 0
     
     def _get_allocation_pct_for_ticker(self, ticker: str) -> float:
         """
@@ -140,13 +211,20 @@ class BacktestEngine:
             # Process each ticker for this date
             for ticker in self.config.tickers:
                 try:
-                    # Generate prediction using existing predict_api logic
-                    prediction_result = predict_with_chart(
+                    # Check cache first, then generate prediction if needed
+                    prediction_result, cache_hit = get_or_create_prediction(
                         ticker=ticker,
                         as_of_date=entry_date_str,
                         lookback_days=self.config.lookback_days,
-                        model_file_path=self.config.model_path
+                        model_file_path=self.config.model_path,
+                        model_id=self.model_id
                     )
+                    
+                    # Track cache performance
+                    if cache_hit:
+                        self.cache_hits += 1
+                    else:
+                        self.cache_misses += 1
                     
                     if not prediction_result.get('success'):
                         print(f"Prediction failed for {ticker} on {entry_date_str}: {prediction_result.get('error')}", file=sys.stderr)
@@ -230,11 +308,20 @@ class BacktestEngine:
         # Calculate performance metrics
         performance = self._calculate_performance()
         
-        # Format results
+        # Format results with cache statistics
+        total_predictions = self.cache_hits + self.cache_misses
+        cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
+        
         results = {
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
+            'cache_stats': {
+                'cache_hits': self.cache_hits,
+                'cache_misses': self.cache_misses,
+                'total_predictions': total_predictions,
+                'cache_hit_rate': round(cache_hit_rate, 2)
+            },
             'config': {
                 'model_path': self.config.model_path,
                 'tickers': self.config.tickers,
@@ -328,13 +415,20 @@ class BacktestEngine:
             # Step 3: Run predictions for all tickers and open new positions
             for ticker in self.config.tickers:
                 try:
-                    # Generate prediction
-                    prediction_result = predict_with_chart(
+                    # Check cache first, then generate prediction if needed
+                    prediction_result, cache_hit = get_or_create_prediction(
                         ticker=ticker,
                         as_of_date=current_date_str,
                         lookback_days=self.config.lookback_days,
-                        model_file_path=self.config.model_path
+                        model_file_path=self.config.model_path,
+                        model_id=self.model_id
                     )
+                    
+                    # Track cache performance
+                    if cache_hit:
+                        self.cache_hits += 1
+                    else:
+                        self.cache_misses += 1
                     
                     if not prediction_result.get('success'):
                         print(f"Prediction failed for {ticker} on {current_date_str}: {prediction_result.get('error')}", file=sys.stderr)
@@ -458,11 +552,20 @@ class BacktestEngine:
         # Calculate performance metrics
         performance = self._calculate_performance()
         
-        # Format results
+        # Format results with cache statistics
+        total_predictions = self.cache_hits + self.cache_misses
+        cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
+        
         results = {
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
+            'cache_stats': {
+                'cache_hits': self.cache_hits,
+                'cache_misses': self.cache_misses,
+                'total_predictions': total_predictions,
+                'cache_hit_rate': round(cache_hit_rate, 2)
+            },
             'config': {
                 'model_path': self.config.model_path,
                 'tickers': self.config.tickers,
@@ -712,8 +815,11 @@ def main():
         if config.strategy_type not in ['long', 'short', 'long_short']:
             raise ValueError(f"Invalid strategy_type: {config.strategy_type}. Must be 'long', 'short', or 'long_short'")
         
+        # Get model_id for cache lookup (optional)
+        model_id = args.get('model_id', None)
+        
         # Run backtest
-        engine = BacktestEngine(config)
+        engine = BacktestEngine(config, model_id=model_id)
         result = engine.run_backtest()
         
         # Output results as JSON

@@ -127,7 +127,7 @@ class FMPClient:
     
     def batch_check_price_cache(self, price_requests: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Optional[float]]:
         """
-        Batch check cache for multiple (ticker, date) pairs using a SINGLE SQL query
+        Batch check cache for multiple (ticker, date) pairs using CHUNKED SQL queries
         
         Args:
             price_requests: List of (ticker, date) tuples
@@ -149,40 +149,45 @@ class FMPClient:
             for ticker, date in price_requests:
                 results[(ticker, date)] = None
             
+            # Process in chunks to avoid stack depth errors with large batches
+            CHUNK_SIZE = 500
+            total_hits = 0
+            
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
-                # Build a single query with WHERE (ticker, date) IN (...)
-                # Use VALUES to pass all pairs in one query
-                values_list = [(ticker.upper(), date) for ticker, date in price_requests]
-                
-                # Create the VALUES clause
-                values_clause = ','.join(
-                    cursor.mogrify("(%s, %s)", (ticker, date)).decode('utf-8')
-                    for ticker, date in values_list
-                )
-                
-                query = f"""
-                    SELECT ticker, date, close
-                    FROM price_cache
-                    WHERE (ticker, date) IN ({values_clause})
-                """
-                
-                cursor.execute(query)
-                rows = cursor.fetchall()
-                
-                # Update results with cached values
-                for row in rows:
-                    ticker = row['ticker']
-                    date = row['date']
-                    # Find the original ticker case from price_requests
-                    for orig_ticker, orig_date in price_requests:
-                        if orig_ticker.upper() == ticker and orig_date == date:
-                            results[(orig_ticker, orig_date)] = float(row['close'])
-                            break
+                for i in range(0, len(price_requests), CHUNK_SIZE):
+                    chunk = price_requests[i:i + CHUNK_SIZE]
+                    values_list = [(ticker.upper(), date) for ticker, date in chunk]
+                    
+                    # Create the VALUES clause for this chunk
+                    values_clause = ','.join(
+                        cursor.mogrify("(%s, %s)", (ticker, date)).decode('utf-8')
+                        for ticker, date in values_list
+                    )
+                    
+                    query = f"""
+                        SELECT ticker, date, close
+                        FROM price_cache
+                        WHERE (ticker, date) IN ({values_clause})
+                    """
+                    
+                    cursor.execute(query)
+                    rows = cursor.fetchall()
+                    
+                    # Update results with cached values
+                    for row in rows:
+                        ticker = row['ticker']
+                        date = row['date']
+                        # Find the original ticker case from price_requests
+                        for orig_ticker, orig_date in chunk:
+                            if orig_ticker.upper() == ticker and orig_date == date:
+                                results[(orig_ticker, orig_date)] = float(row['close'])
+                                total_hits += 1
+                                break
             
             conn.close()
             
-            cache_hits = sum(1 for v in results.values() if v is not None)
-            print(f"DEBUG: Batch price cache check: {cache_hits}/{len(price_requests)} hits (SINGLE QUERY)", file=sys.stderr)
+            num_chunks = (len(price_requests) + CHUNK_SIZE - 1) // CHUNK_SIZE
+            print(f"DEBUG: Batch price cache check: {total_hits}/{len(price_requests)} hits ({num_chunks} chunks of {CHUNK_SIZE})", file=sys.stderr)
             
             return results
             

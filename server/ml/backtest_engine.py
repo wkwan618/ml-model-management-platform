@@ -163,9 +163,10 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
 class BacktestEngine:
     """Main backtesting engine"""
     
-    def __init__(self, config: BacktestConfig, model_id: Optional[int] = None):
+    def __init__(self, config: BacktestConfig, model_id: Optional[int] = None, backtest_id: Optional[int] = None):
         self.config = config
         self.model_id = model_id  # For cache lookup
+        self.backtest_id = backtest_id  # For progress tracking
         self.fmp_client = FMPClient()
         self.trades: List[Trade] = []
         self.equity_history: List[Dict] = []
@@ -178,6 +179,32 @@ class BacktestEngine:
         self.parallel_prediction_time = 0.0
         self.price_cache_hits = 0
         self.price_cache_misses = 0
+    
+    def _update_progress(self, progress_pct: int):
+        """Update backtest progress in database"""
+        if not self.backtest_id:
+            return
+        
+        db_url = os.environ.get('DATABASE_URL', '')
+        if not db_url:
+            return
+        
+        try:
+            conn = psycopg2.connect(db_url)
+            cursor = conn.cursor()
+            
+            cursor.execute("""
+                UPDATE backtests
+                SET progress = %s
+                WHERE id = %s
+            """, (progress_pct, self.backtest_id))
+            
+            conn.commit()
+            cursor.close()
+            conn.close()
+            print(f"Progress updated: {progress_pct}%", file=sys.stderr)
+        except Exception as e:
+            print(f"Failed to update progress: {e}", file=sys.stderr)
     
     def _get_allocation_pct_for_ticker(self, ticker: str) -> float:
         """
@@ -359,17 +386,24 @@ class BacktestEngine:
         
         print(f"Backtesting {len(self.config.tickers)} tickers over {len(trading_dates)} periods", file=sys.stderr)
         
+        # Initialize progress
+        self._update_progress(0)
+        
         # Phase 1: Parallel price pre-fetching (if enabled)
         prefetched_prices = {}
         if self.config.enable_parallel_prices:
             try:
                 prefetched_prices = self._parallel_prefetch_prices(trading_dates, self.config.tickers)
+                self._update_progress(15)  # Price pre-fetching complete
             except Exception as e:
                 print(f"WARNING: Parallel price fetching failed, falling back to sequential: {e}", file=sys.stderr)
                 self.config.enable_parallel_prices = False
         
         # Process each trading date
         for date_idx, entry_date in enumerate(trading_dates):
+            # Update progress (15% to 90% based on dates processed)
+            progress = 15 + int(75 * (date_idx / len(trading_dates)))
+            self._update_progress(progress)
             entry_date_str = entry_date.strftime('%Y-%m-%d')
             
             # Calculate exit date (holding_period_days later)
@@ -548,11 +582,15 @@ class BacktestEngine:
         
         print(f"Multiple batch backtesting {len(self.config.tickers)} tickers over {len(all_trading_days)} trading days", file=sys.stderr)
         
+        # Initialize progress
+        self._update_progress(0)
+        
         # Phase 1: Parallel price pre-fetching (if enabled)
         prefetched_prices = {}
         if self.config.enable_parallel_prices:
             try:
                 prefetched_prices = self._parallel_prefetch_prices(list(all_trading_days), self.config.tickers)
+                self._update_progress(15)  # Price pre-fetching complete
             except Exception as e:
                 print(f"WARNING: Parallel price fetching failed, falling back to sequential: {e}", file=sys.stderr)
                 self.config.enable_parallel_prices = False
@@ -561,6 +599,9 @@ class BacktestEngine:
         
         # Process each trading day
         for day_idx, current_date in enumerate(all_trading_days):
+            # Update progress (15% to 90% based on days processed)
+            progress = 15 + int(75 * (day_idx / len(all_trading_days)))
+            self._update_progress(progress)
             current_date_str = current_date.strftime('%Y-%m-%d')
             
             print(f"\nProcessing day {day_idx + 1}/{len(all_trading_days)}: {current_date_str} (Batch {batch_number})", file=sys.stderr)
@@ -1177,9 +1218,16 @@ def main():
         # Get model_id for cache lookup (optional)
         model_id = args.get('model_id', None)
         
+        # Get backtest_id for progress tracking (optional)
+        backtest_id = args.get('backtest_id', None)
+        
         # Run backtest
-        engine = BacktestEngine(config, model_id=model_id)
+        engine = BacktestEngine(config, model_id=model_id, backtest_id=backtest_id)
         result = engine.run_backtest()
+        
+        # Mark as 100% complete if backtest succeeded
+        if result.get('success') and backtest_id:
+            engine._update_progress(100)
         
         # Output results as JSON
         print(json.dumps(result, indent=2))

@@ -55,6 +55,7 @@ export const backtests = pgTable("backtests", {
   allocationType: text("allocation_type").notNull().default("fixed"),
   customAllocations: jsonb("custom_allocations"),
   status: text("status").notNull().default("pending"),
+  progress: integer("progress").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   completedAt: timestamp("completed_at"),
   totalReturn: numeric("total_return", { precision: 12, scale: 2 }),

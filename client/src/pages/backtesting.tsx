@@ -595,17 +595,17 @@ export default function BacktestingPage() {
                           {backtest.status === "completed" && backtest.totalReturnPct !== null && (
                             <span 
                               className={`px-3 py-1 text-sm font-semibold rounded-full flex items-center gap-1 ${
-                                backtest.totalReturnPct >= 0 
+                                Number(backtest.totalReturnPct) >= 0 
                                   ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300" 
                                   : "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300"
                               }`}
                             >
-                              {backtest.totalReturnPct >= 0 ? (
+                              {Number(backtest.totalReturnPct) >= 0 ? (
                                 <TrendingUp className="w-3 h-3" />
                               ) : (
                                 <TrendingDown className="w-3 h-3" />
                               )}
-                              {backtest.totalReturnPct >= 0 ? "+" : ""}{backtest.totalReturnPct?.toFixed(2)}%
+                              {Number(backtest.totalReturnPct) >= 0 ? "+" : ""}{Number(backtest.totalReturnPct).toFixed(2)}%
                             </span>
                           )}
                           {backtest.status === "failed" && (
@@ -632,17 +632,17 @@ export default function BacktestingPage() {
                       <div>
                         <p className="text-gray-600 dark:text-gray-400">Total Return</p>
                         <p className={`font-semibold ${
-                          (backtest.totalReturn || 0) >= 0 
+                          Number(backtest.totalReturn || 0) >= 0 
                             ? "text-green-600 dark:text-green-400" 
                             : "text-red-600 dark:text-red-400"
                         }`}>
-                          ${backtest.totalReturn?.toFixed(2)}
+                          ${Number(backtest.totalReturn).toFixed(2)}
                         </p>
                       </div>
                       <div>
                         <p className="text-gray-600 dark:text-gray-400">Win Rate</p>
                         <p className="font-semibold text-gray-900 dark:text-white">
-                          {backtest.winRate?.toFixed(1)}%
+                          {Number(backtest.winRate).toFixed(1)}%
                         </p>
                       </div>
                       <div>

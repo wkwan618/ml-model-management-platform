@@ -152,14 +152,14 @@ export default function BacktestDetailPage() {
               <CardContent>
                 <div className="flex items-baseline gap-2">
                   <span className={`text-2xl font-bold ${
-                    (backtest.totalReturn || 0) >= 0 
+                    Number(backtest.totalReturn || 0) >= 0 
                       ? "text-green-600 dark:text-green-400" 
                       : "text-red-600 dark:text-red-400"
                   }`} data-testid="text-total-return">
                     {backtest.totalReturn !== null && backtest.totalReturn !== undefined ? (
                       <>
-                        {backtest.totalReturn >= 0 ? "+" : ""}
-                        ${backtest.totalReturn.toFixed(2)}
+                        {Number(backtest.totalReturn) >= 0 ? "+" : ""}
+                        ${Number(backtest.totalReturn).toFixed(2)}
                       </>
                     ) : (
                       <span className="text-gray-400">Calculating...</span>
@@ -167,12 +167,12 @@ export default function BacktestDetailPage() {
                   </span>
                   {backtest.totalReturnPct !== null && backtest.totalReturnPct !== undefined && (
                     <span className={`text-sm ${
-                      backtest.totalReturnPct >= 0 
+                      Number(backtest.totalReturnPct) >= 0 
                         ? "text-green-600 dark:text-green-400" 
                         : "text-red-600 dark:text-red-400"
                     }`}>
-                      ({backtest.totalReturnPct >= 0 ? "+" : ""}
-                      {backtest.totalReturnPct.toFixed(2)}%)
+                      ({Number(backtest.totalReturnPct) >= 0 ? "+" : ""}
+                      {Number(backtest.totalReturnPct).toFixed(2)}%)
                     </span>
                   )}
                 </div>
@@ -186,7 +186,7 @@ export default function BacktestDetailPage() {
               <CardContent>
                 <div className="text-2xl font-bold text-gray-900 dark:text-white" data-testid="text-win-rate">
                   {backtest.winRate !== null && backtest.winRate !== undefined 
-                    ? `${backtest.winRate.toFixed(1)}%` 
+                    ? `${Number(backtest.winRate).toFixed(1)}%` 
                     : <span className="text-gray-400">Calculating...</span>
                   }
                 </div>
@@ -256,13 +256,13 @@ export default function BacktestDetailPage() {
                 <div>
                   <p className="text-gray-600 dark:text-gray-400">Confidence Threshold</p>
                   <p className="font-semibold text-gray-900 dark:text-white">
-                    {(backtest.confidenceThreshold * 100).toFixed(0)}%
+                    {(Number(backtest.confidenceThreshold) * 100).toFixed(0)}%
                   </p>
                 </div>
                 <div>
                   <p className="text-gray-600 dark:text-gray-400">Max Allocation</p>
                   <p className="font-semibold text-gray-900 dark:text-white">
-                    {backtest.maxAllocationPct}%
+                    {Number(backtest.maxAllocationPct)}%
                   </p>
                 </div>
                 <div>
@@ -282,13 +282,13 @@ export default function BacktestDetailPage() {
                 <div>
                   <p className="text-gray-600 dark:text-gray-400">Sharpe Ratio</p>
                   <p className="font-semibold text-gray-900 dark:text-white">
-                    {backtest.sharpeRatio?.toFixed(2) || "N/A"}
+                    {backtest.sharpeRatio ? Number(backtest.sharpeRatio).toFixed(2) : "N/A"}
                   </p>
                 </div>
                 <div>
                   <p className="text-gray-600 dark:text-gray-400">Max Drawdown</p>
                   <p className="font-semibold text-gray-900 dark:text-white">
-                    {backtest.maxDrawdown?.toFixed(2) || "N/A"}%
+                    {backtest.maxDrawdown ? Number(backtest.maxDrawdown).toFixed(2) : "N/A"}%
                   </p>
                 </div>
               </div>
@@ -353,27 +353,27 @@ export default function BacktestDetailPage() {
                           {trade.exitDate}
                         </td>
                         <td className="py-2 text-gray-700 dark:text-gray-300">
-                          ${trade.entryPrice?.toFixed(2)}
+                          ${trade.entryPrice ? Number(trade.entryPrice).toFixed(2) : "N/A"}
                         </td>
                         <td className="py-2 text-gray-700 dark:text-gray-300">
-                          ${trade.exitPrice?.toFixed(2)}
+                          ${trade.exitPrice ? Number(trade.exitPrice).toFixed(2) : "N/A"}
                         </td>
                         <td className="py-2 text-gray-700 dark:text-gray-300">
-                          {trade.shares}
+                          {trade.shares ? Number(trade.shares) : 0}
                         </td>
                         <td className={`py-2 font-semibold ${
-                          (trade.pnl || 0) >= 0 
+                          Number(trade.pnl || 0) >= 0 
                             ? "text-green-600 dark:text-green-400" 
                             : "text-red-600 dark:text-red-400"
                         }`}>
-                          {trade.pnl && trade.pnl >= 0 ? "+" : ""}${trade.pnl?.toFixed(2)}
+                          {trade.pnl && Number(trade.pnl) >= 0 ? "+" : ""}${trade.pnl ? Number(trade.pnl).toFixed(2) : "0.00"}
                         </td>
                         <td className={`py-2 font-semibold ${
-                          (trade.pnlPct || 0) >= 0 
+                          Number(trade.pnlPct || 0) >= 0 
                             ? "text-green-600 dark:text-green-400" 
                             : "text-red-600 dark:text-red-400"
                         }`}>
-                          {trade.pnlPct && trade.pnlPct >= 0 ? "+" : ""}{trade.pnlPct?.toFixed(2)}%
+                          {trade.pnlPct && Number(trade.pnlPct) >= 0 ? "+" : ""}{trade.pnlPct ? Number(trade.pnlPct).toFixed(2) : "0.00"}%
                         </td>
                       </tr>
                     ))}

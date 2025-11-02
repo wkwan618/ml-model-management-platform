@@ -1,0 +1,163 @@
+2025-11-02 08:57:45.18
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Original image path: temp_charts/BAC_2025-09-08_5day.png
+2025-11-02 08:57:45.18
+e33abcab
+User
+DEBUG: Lookback days: 5
+2025-11-02 08:57:45.18
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Original image path: temp_charts/V_2025-09-08_5day.png
+2025-11-02 08:57:45.18
+e33abcab
+User
+DEBUG: Lookback days: 5
+2025-11-02 08:57:45.35
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor shape: torch.Size([1, 32, 15])
+2025-11-02 08:57:45.35
+e33abcab
+User
+2025-11-02 08:57:45.35
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor stats: min=0.0000, max=255.0000, mean=99.3438
+2025-11-02 08:57:45.35
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Unique values after binarization: 2
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor shape: torch.Size([1, 32, 15])
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor stats: min=0.0000, max=255.0000, mean=92.9688
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Unique values after binarization: 2
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Input tensor shape before model: torch.Size([1, 1, 32, 15])
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Input tensor min/max before model: 0.0000/255.0000
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor shape: torch.Size([1, 32, 15])
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor stats: min=0.0000, max=255.0000, mean=88.1875
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Unique values after binarization: 2
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Model outputs: tensor([[-0.0851, 0.1108]])
+2025-11-02 08:57:45.36
+e33abcab
+User
+DEBUG: Model outputs shape: torch.Size([1, 2])
+2025-11-02 08:57:45.36
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Softmax probabilities: tensor([[0.4512, 0.5488]])
+2025-11-02 08:57:45.36
+e33abcab
+User
+DEBUG: Final probabilities - Up: 0.451203, Down: 0.548797
+2025-11-02 08:57:47.19
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Input tensor shape before model: torch.Size([1, 1, 32, 15])
+2025-11-02 08:57:47.19
+e33abcab
+User
+DEBUG: Input tensor min/max before model: 0.0000/255.0000
+2025-11-02 08:57:47.19
+e33abcab
+User
+DEBUG: Input tensor shape before model: torch.Size([1, 1, 32, 15])
+2025-11-02 08:57:47.19
+e33abcab
+User
+DEBUG: Input tensor min/max before model: 0.0000/255.0000
+2025-11-02 08:57:47.19
+e33abcab
+User
+2025-11-02 08:57:47.19
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Model outputs: tensor([[-0.0419, 0.0573]])
+2025-11-02 08:57:47.19
+e33abcab
+User
+2025-11-02 08:57:47.19
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Model outputs shape: torch.Size([1, 2])
+2025-11-02 08:57:47.19
+e33abcab
+User
+2025-11-02 08:57:47.19
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Softmax probabilities: tensor([[0.4752, 0.5248]])
+2025-11-02 08:57:47.19
+e33abcab
+User
+2025-11-02 08:57:47.19
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final probabilities - Up: 0.475221, Down: 0.524779
+2025-11-02 08:57:47.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Model outputs: tensor([[-0.2285, 0.2759]])
+2025-11-02 08:57:47.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Model outputs shape: torch.Size([1, 2])
+2025-11-02 08:57:47.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Softmax probabilities: tensor([[0.3765, 0.6235]])
+2025-11-02 08:57:47.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final probabilities - Up: 0.376506, Down: 0.623494
+2025-11-02 08:57:48.71
+e33abcab
+User
+Backtest 10 stderr: INFO: Using FMP API key: aCr5aAz9...
+2025-11-02 08:57:48.75
+e33abcab
+User
+Backtest 10 stderr: INFO: Using FMP API key: aCr5aAz9...
+2025-11-02 08:57:48.81
+e33abcab
+User
+Backtest 10 stderr: INFO: Using FMP API key: aCr5aAz9...
+2025-11-02 08:57:48.83
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Using 10 cached price records for CRM (API call avoided)
+2025-11-02 08:57:50.94
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Using 10 cached price records for ORCL (API call avoided)
+2025-11-02 08:57:51.03
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Using 10 cached price records for UNH (API call avoided)

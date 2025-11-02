@@ -341,6 +341,9 @@ export default function BacktestDetailPage() {
                       )}
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Ticker</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Direction</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Confidence</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Allocation $</th>
+                      <th className="pb-2 font-semibold text-gray-900 dark:text-white">Allocation %</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Date</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Exit Date</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Price</th>
@@ -375,6 +378,24 @@ export default function BacktestDetailPage() {
                           }`}>
                             {trade.direction?.toUpperCase()}
                           </span>
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          <span className="font-medium">
+                            {trade.confidence ? (Number(trade.confidence) * 100).toFixed(1) : "N/A"}%
+                          </span>
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          {(() => {
+                            const allocationAmount = Number(trade.shares || 0) * Number(trade.entryPrice || 0);
+                            return <span className="font-medium">${allocationAmount.toFixed(2)}</span>;
+                          })()}
+                        </td>
+                        <td className="py-2 text-gray-700 dark:text-gray-300">
+                          {(() => {
+                            const allocationAmount = Number(trade.shares || 0) * Number(trade.entryPrice || 0);
+                            const allocationPct = (allocationAmount / Number(backtest.startingCapital || 1)) * 100;
+                            return <span className="font-medium">{allocationPct.toFixed(1)}%</span>;
+                          })()}
                         </td>
                         <td className="py-2 text-gray-700 dark:text-gray-300">
                           {trade.entryDate}

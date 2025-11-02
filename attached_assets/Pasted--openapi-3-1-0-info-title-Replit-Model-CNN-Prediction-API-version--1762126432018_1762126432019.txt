@@ -1,0 +1,117 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Replit Model CNN Prediction API",
+    "version": "1.0.0",
+    "description": "API for stock price direction predictions using CNN model"
+  },
+  "servers": [
+    {
+      "url": "https://model-api.replit.app",
+      "description": "Replit Model API Server"
+    }
+  ],
+  "paths": {
+    "/api/predict": {
+      "post": {
+        "summary": "Get CNN prediction for a stock ticker",
+        "operationId": "getPrediction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ticker", "asOfDate", "lookbackDays"],
+                "properties": {
+                  "ticker": {
+                    "type": "string",
+                    "description": "Stock ticker symbol (e.g., AAPL, TSLA)",
+                    "example": "AAPL"
+                  },
+                  "asOfDate": {
+                    "type": "string",
+                    "format": "date",
+                    "description": "Date for prediction in YYYY-MM-DD format",
+                    "example": "2025-01-15"
+                  },
+                  "lookbackDays": {
+                    "type": "string",
+                    "description": "Number of days to look back for historical data",
+                    "example": "5"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful prediction response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "prediction": {
+                      "type": "string",
+                      "enum": ["Up", "Down"],
+                      "description": "Predicted direction"
+                    },
+                    "confidence": {
+                      "type": "number",
+                      "description": "Confidence score (0-1 or 0-100)",
+                      "example": 0.75
+                    },
+                    "upProbability": {
+                      "type": "number",
+                      "description": "Probability of upward movement (0-1)",
+                      "example": 0.75
+                    },
+                    "downProbability": {
+                      "type": "number",
+                      "description": "Probability of downward movement (0-1)",
+                      "example": 0.25
+                    },
+                    "imgId": {
+                      "type": "string",
+                      "description": "Image identifier for chart data"
+                    },
+                    "chart_image": {
+                      "type": "string",
+                      "description": "Base64 encoded chart image (PNG)"
+                    },
+                    "is_high_confidence": {
+                      "type": "boolean",
+                      "description": "Whether prediction meets high confidence threshold"
+                    },
+                    "trading_dates": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "List of trading dates used"
+                    },
+                    "closing_prices": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "Historical closing prices"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - invalid parameters"
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    }
+  }
+}

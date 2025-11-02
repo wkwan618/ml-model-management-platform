@@ -1248,6 +1248,7 @@ def _check_prediction_cache(ticker: str, as_of_date: str, model_id: Optional[int
     if not model_id or not db_url:
         return None
     
+    conn = None
     try:
         conn = psycopg2.connect(db_url)
         cursor = conn.cursor()
@@ -1261,7 +1262,6 @@ def _check_prediction_cache(ticker: str, as_of_date: str, model_id: Optional[int
         
         cached = cursor.fetchone()
         cursor.close()
-        conn.close()
         
         if cached:
             prediction, confidence, up_prob, down_prob = cached
@@ -1277,6 +1277,9 @@ def _check_prediction_cache(ticker: str, as_of_date: str, model_id: Optional[int
             }
     except Exception:
         pass
+    finally:
+        if conn:
+            conn.close()
     
     return None
 
@@ -1286,6 +1289,7 @@ def _save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, predi
     if not db_url:
         return
     
+    conn = None
     try:
         conn = psycopg2.connect(db_url)
         cursor = conn.cursor()
@@ -1308,9 +1312,11 @@ def _save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, predi
         
         conn.commit()
         cursor.close()
-        conn.close()
     except Exception:
         pass
+    finally:
+        if conn:
+            conn.close()
 
 
 def main():

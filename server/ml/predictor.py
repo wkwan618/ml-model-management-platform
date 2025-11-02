@@ -98,10 +98,56 @@ def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
         raise
 
 
-def predict_with_model(chart_path: str, lookback_days: int,
-                       model_file_path: str) -> dict:
+def load_model(model_file_path: str, lookback_days: int):
     """
-    Make prediction using user's actual model architecture
+    Load model from file and return the loaded model object
+    """
+    # Load appropriate model architecture
+    if lookback_days == 5:
+        model = Model()
+    elif lookback_days == 20:
+        model = Model20d()
+    else:
+        raise Exception(f"No model architecture defined for {lookback_days} days")
+
+    # Load model weights with retry mechanism for parallel processing robustness
+    if os.path.exists(model_file_path):
+        import time
+        max_retries = 3
+        retry_delay = 0.1  # Start with 100ms delay
+        
+        for attempt in range(max_retries):
+            try:
+                checkpoint = torch.load(model_file_path,
+                                        map_location=torch.device('cpu'),
+                                        weights_only=False)
+
+                # Handle different checkpoint formats
+                if 'model_state_dict' in checkpoint:
+                    model.load_state_dict(checkpoint['model_state_dict'])
+                else:
+                    model.load_state_dict(checkpoint)
+                break  # Success!
+                
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    # Retry with exponential backoff
+                    print(f"Model load attempt {attempt + 1} failed, retrying in {retry_delay}s: {e}", file=sys.stderr)
+                    time.sleep(retry_delay)
+                    retry_delay *= 2  # Exponential backoff
+                else:
+                    # Final attempt failed
+                    raise Exception(f"Failed to load model after {max_retries} attempts: {e}")
+    else:
+        raise Exception(f"Model file not found: {model_file_path}")
+
+    model.eval()
+    return model
+
+
+def predict_with_loaded_model(chart_path: str, lookback_days: int, model) -> dict:
+    """
+    Make prediction using a preloaded model (avoids reload overhead)
     """
     try:
         # Transform the chart image using user's exact logic
@@ -110,49 +156,7 @@ def predict_with_model(chart_path: str, lookback_days: int,
         # Add batch dimension: (1, 1, height, width)
         input_tensor = torch.from_numpy(input_tensor.numpy()).unsqueeze(0)
 
-        # Load appropriate model architecture
-        if lookback_days == 5:
-            model = Model()
-        elif lookback_days == 20:
-            model = Model20d()
-        else:
-            raise Exception(
-                f"No model architecture defined for {lookback_days} days")
-
-        # Load model weights with retry mechanism for parallel processing robustness
-        if os.path.exists(model_file_path):
-            import time
-            max_retries = 3
-            retry_delay = 0.1  # Start with 100ms delay
-            
-            for attempt in range(max_retries):
-                try:
-                    checkpoint = torch.load(model_file_path,
-                                            map_location=torch.device('cpu'),
-                                            weights_only=False)
-
-                    # Handle different checkpoint formats
-                    if 'model_state_dict' in checkpoint:
-                        model.load_state_dict(checkpoint['model_state_dict'])
-                    else:
-                        model.load_state_dict(checkpoint)
-                    break  # Success!
-                    
-                except Exception as e:
-                    if attempt < max_retries - 1:
-                        # Retry with exponential backoff
-                        print(f"Model load attempt {attempt + 1} failed, retrying in {retry_delay}s: {e}", file=sys.stderr)
-                        time.sleep(retry_delay)
-                        retry_delay *= 2  # Exponential backoff
-                    else:
-                        # Final attempt failed
-                        raise Exception(f"Failed to load model after {max_retries} attempts: {e}")
-        else:
-            raise Exception(f"Model file not found: {model_file_path}")
-
-        model.eval()
-
-        # Make prediction
+        # Make prediction using preloaded model
         with torch.no_grad():
             print(
                 f"DEBUG: Input tensor shape before model: {input_tensor.shape}",
@@ -194,6 +198,14 @@ def predict_with_model(chart_path: str, lookback_days: int,
 
     except Exception as e:
         raise Exception(f"Prediction failed: {str(e)}")
+
+
+def predict_with_model(chart_path: str, lookback_days: int, model_file_path: str) -> dict:
+    """
+    Make prediction using user's actual model architecture (loads model fresh each time)
+    """
+    model = load_model(model_file_path, lookback_days)
+    return predict_with_loaded_model(chart_path, lookback_days, model)
 
 
 def get_main_model_path(lookback_days: int) -> str:

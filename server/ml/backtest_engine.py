@@ -26,8 +26,10 @@ def _initialize_worker(model_path: str, lookback_days: int):
     """
     Worker initializer - loads model ONCE per worker process
     Model stays warm in _WORKER_MODEL_CACHE for all subsequent predictions
+    Also sets global _PRELOADED_MODEL for predict_api.py to use
     """
-    import torch
+    import sys
+    import predict_api
     from predictor import load_model
     
     global _WORKER_MODEL_CACHE
@@ -39,12 +41,18 @@ def _initialize_worker(model_path: str, lookback_days: int):
         try:
             model = load_model(model_path, lookback_days)
             _WORKER_MODEL_CACHE[cache_key] = model
+            
+            # Also set global in predict_api module so predict_with_chart can use it
+            predict_api._PRELOADED_MODEL = model
+            
             print(f"Worker {os.getpid()}: Model loaded and cached", file=sys.stderr)
         except Exception as e:
             print(f"Worker {os.getpid()}: Failed to load model: {e}", file=sys.stderr)
             raise
     else:
         print(f"Worker {os.getpid()}: Using cached model (already warm)", file=sys.stderr)
+        # Ensure predict_api has the model
+        predict_api._PRELOADED_MODEL = _WORKER_MODEL_CACHE[cache_key]
 
 def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str) -> Dict:
     """

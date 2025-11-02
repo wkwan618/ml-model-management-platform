@@ -3,6 +3,10 @@
 Combined chart generation and ML prediction API
 Uses authentic data and user's exact model architectures
 """
+
+# Global variable for warm worker pool - set by backtest_engine's worker initializer
+_PRELOADED_MODEL = None
+
 import pandas as pd
 import mplfinance as mpf
 import matplotlib.pyplot as plt
@@ -153,8 +157,15 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             raise Exception(f"Model file not found: {model_file_path}")
         
         # Import ML prediction functionality
-        from predictor import predict_with_model
-        prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
+        from predictor import predict_with_model, predict_with_loaded_model
+        
+        # Check if we have a preloaded model in the warm worker cache
+        # This is set by the backtest engine's warm worker pool
+        global _PRELOADED_MODEL
+        if '_PRELOADED_MODEL' in globals() and _PRELOADED_MODEL is not None:
+            prediction_result = predict_with_loaded_model(chart_path, lookback_days, _PRELOADED_MODEL)
+        else:
+            prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
         
         # Get the actual trading dates used (convert datetime objects to strings)
         actual_trading_dates = [date.strftime('%Y-%m-%d') if hasattr(date, 'strftime') else str(date).split()[0] for date in trading_dates]

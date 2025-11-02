@@ -205,7 +205,7 @@ export default function BacktestingPage() {
           )
         : undefined;
 
-      const response = await apiRequest<{ backtest: Backtest }>(
+      const response = await apiRequest(
         "POST",
         "/api/backtests",
         {

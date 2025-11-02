@@ -1,0 +1,153 @@
+// In-memory job storage (for demo - in production use Redis/database)
+const activeJobs = new Map<string, any>();
+
+router.post("/bulk-load", async (req, res) => {
+  console.log("[CNN-BULK] *** ENDPOINT HIT *** Received request body:", req.body);
+  try {
+    // Validate request body
+    const validatedData = createPredictionJobSchema.parse(req.body);
+    console.log("[CNN-BULK] Validated data:", validatedData);
+
+    // Generate job ID and return immediately
+    const jobId = `bulk-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    
+    // Initialize job status
+    activeJobs.set(jobId, {
+      id: jobId,
+      status: 'starting',
+      startTime: new Date().toISOString(),
+      totalTickers: 0,
+      processedTickers: 0,
+      successfulTickers: 0,
+      failedTickers: 0,
+      results: []
+    });
+
+    // Return immediately with job ID
+    res.json({
+      success: true,
+      message: "Bulk loading job started",
+      jobId: jobId
+    });
+
+    // Start processing in background (non-blocking)
+    setImmediate(async () => {
+      await processBulkLoadJob(jobId, validatedData);
+    });
+
+  } catch (error) {
+    console.error("[CNN-BULK] Error starting bulk load job:", error);
+    res.status(400).json({
+      success: false,
+      message: "Failed to start CNN predictions bulk loading",
+      error: error instanceof Error ? error.message : String(error)
+    });
+  }
+});
+
+// Background processing function
+async function processBulkLoadJob(jobId: string, validatedData: any) {
+  const job = activeJobs.get(jobId);
+  if (!job) return;
+
+  try {
+    job.status = 'processing';
+    console.log(`[CNN-BULK] Starting background processing for job ${jobId}`);
+    
+    // Get list of tickers to process
+    let tickersToProcess = validatedData.tickers;
+    
+    if (!tickersToProcess || tickersToProcess.length === 0) {
+      // If no specific tickers provided, try to get all unique tickers from existing predictions
+      try {
+        const existingPredictions = await db.selectDistinct({ ticker: cnnPredictions.ticker }).from(cnnPredictions);
+        tickersToProcess = existingPredictions.map(p => p.ticker);
+        console.log(`[CNN-BULK] Found ${tickersToProcess.length} existing tickers in database`);
+      } catch (dbError) {
+        console.warn(`[CNN-BULK] Database query failed, using default tickers:`, dbError);
+        tickersToProcess = [];
+      }
+      
+      // If still no tickers, use a default set
+      if (tickersToProcess.length === 0) {
+        tickersToProcess = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'META', 'NVDA'];
+        console.log(`[CNN-BULK] Using default ticker set: ${tickersToProcess.join(', ')}`);
+      }
+    }
+    
+    console.log(`[CNN-BULK] Processing ${tickersToProcess.length} tickers:`, tickersToProcess);
+    
+    // Update job with ticker count
+    job.totalTickers = tickersToProcess.length;
+    
+    // Process tickers with concurrency control
+    const processTickersBatch = async (batch: string[]) => {
+      const promises = batch.map(async (ticker) => {
+        try {
+          console.log(`[CNN-BULK-${jobId}] Processing ticker: ${ticker} with timeout: ${validatedData.timeoutMinutes}min`);
+          
+          // Create a timeout promise
+          const timeoutPromise = new Promise((_, reject) => {
+            setTimeout(() => {
+              reject(new Error(`Timeout after ${validatedData.timeoutMinutes} minutes`));
+            }, validatedData.timeoutMinutes * 60 * 1000);
+          });
+          
+          // Race the prediction call against the timeout
+          const result = await Promise.race([
+            getPredictionForTicker(ticker, validatedData.forceRefresh),
+            timeoutPromise
+          ]) as any;
+          
+          job.processedTickers++;
+          if (result.success) {
+            job.successfulTickers++;
+            job.results.push({
+              ticker,
+              status: 'success',
+              prediction: result.prediction?.result?.direction,
+              confidence: result.prediction?.result?.confidenceScore,
+              isCached: result.isCached
+            });
+          } else {
+            job.failedTickers++;
+            job.results.push({
+              ticker,
+              status: 'failed',
+              error: result.error
+            });
+          }
+          
+          console.log(`[CNN-BULK-${jobId}] Completed ${ticker}: ${result.success ? 'SUCCESS' : 'FAILED'} (${job.processedTickers}/${job.totalTickers})`);
+        } catch (error) {
+          job.processedTickers++;
+          job.failedTickers++;
+          job.results.push({
+            ticker,
+            status: 'failed',
+            error: error instanceof Error ? error.message : String(error)
+          });
+          console.error(`[CNN-BULK-${jobId}] Error processing ${ticker}:`, error);
+        }
+      });
+      
+      await Promise.all(promises);
+    };
+    
+    // Process in batches based on concurrency setting
+    for (let i = 0; i < tickersToProcess.length; i += validatedData.concurrency) {
+      const batch = tickersToProcess.slice(i, i + validatedData.concurrency);
+      await processTickersBatch(batch);
+    }
+    
+    job.endTime = new Date().toISOString();
+    job.status = 'completed';
+    
+    console.log(`[CNN-BULK-${jobId}] Completed bulk loading: ${job.successfulTickers} successful, ${job.failedTickers} failed`);
+    
+  } catch (error) {
+    console.error(`[CNN-BULK-${jobId}] Error in background processing:`, error);
+    job.status = 'failed';
+    job.error = error instanceof Error ? error.message : String(error);
+  }
+}

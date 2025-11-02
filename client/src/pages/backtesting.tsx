@@ -221,6 +221,7 @@ export default function BacktestingPage() {
           startingCapital: parseFloat(formData.startingCapital),
           maxAllocationPct: parseFloat(formData.maxAllocationPct),
           multipleBatch: formData.multipleBatch,
+          preventOverlappingPositions: formData.preventOverlappingPositions,
           allocationType: formData.allocationType,
           customAllocations,
           // Parallel processing configuration
@@ -250,6 +251,7 @@ export default function BacktestingPage() {
         startingCapital: "10000",
         maxAllocationPct: "100",
         multipleBatch: false,
+        preventOverlappingPositions: false,
         allocationType: "fixed",
         customAllocations: {},
         // Parallel processing configuration
@@ -595,6 +597,29 @@ export default function BacktestingPage() {
                   )}
                 </div>
               </div>
+
+              {formData.multipleBatch && (
+                <div className="flex items-center space-x-2 pt-4 pb-2 border-t border-gray-200 dark:border-gray-700">
+                  <Switch
+                    id="preventOverlappingPositions"
+                    checked={formData.preventOverlappingPositions}
+                    onCheckedChange={(checked) => setFormData({ ...formData, preventOverlappingPositions: checked })}
+                    data-testid="switch-prevent-overlapping"
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="preventOverlappingPositions" className="cursor-pointer font-semibold">
+                      Prevent Overlapping Positions
+                    </Label>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                      Skip opening new positions for a ticker if you've already reached the maximum allocation for that ticker.
+                    </p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                      <strong>Example:</strong> With 20% allocation, if AAPL already has $200,000 invested (out of $1,000,000 capital), 
+                      skip buying more AAPL until the existing position closes, even if confidence is high on day 2.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="pt-4 pb-2 border-t border-gray-200 dark:border-gray-700 space-y-4">
                 <div className="flex items-center space-x-2">

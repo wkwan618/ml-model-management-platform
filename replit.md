@@ -11,6 +11,9 @@ Predictions: Only from actual ML models processing real charts - no simulated va
 System behavior: If something doesn't work, it fails properly - no safety nets or fallbacks.
 Implementation: Fix issues properly rather than working around them with mock data.
 
+## Recent Changes
+✓ November 03, 2025: CRITICAL DATABASE CONNECTION LEAK FIX - Fixed exponential performance degradation (period 4: 22s → period 5: 82min → period 10: 159min). Root cause: `_check_prediction_cache` and `_save_prediction_to_cache` worker functions opened psycopg2 connections but failed to close them in exception paths. Persistent workers accumulated leaked connections until hitting PostgreSQL max connections limit, causing subsequent connection attempts to block indefinitely. Fixed by adding `finally: if conn: conn.close()` blocks to guarantee cleanup in all code paths. Backtest performance should now remain consistent across all periods.
+
 ## System Architecture
 The application employs a modern full-stack architecture, separating frontend, backend, and machine learning components.
 

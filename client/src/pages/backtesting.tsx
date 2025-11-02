@@ -98,9 +98,9 @@ export default function BacktestingPage() {
     customAllocations: {} as Record<string, string>,
     // Parallel processing configuration
     enableParallelProcessing: true,
-    priceWorkers: "20",
-    predictionWorkers: "16",
-    predictionBatchSize: "32"
+    priceWorkers: "8",
+    predictionWorkers: "6",
+    predictionBatchSize: "16"
   });
 
   // Fetch models for dropdown

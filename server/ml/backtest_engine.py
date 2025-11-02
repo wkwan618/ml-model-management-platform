@@ -242,6 +242,8 @@ class BacktestEngine:
         self.sequential_prediction_time = 0.0
         self.price_cache_hits = 0
         self.price_cache_misses = 0
+        # Persistent worker pool for warm predictions
+        self._worker_pool = None
     
     def _update_progress(self, progress_pct: int):
         """Update backtest progress in database"""
@@ -347,8 +349,8 @@ class BacktestEngine:
     
     def _generate_predictions_parallel_warm(self, ticker_date_pairs: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict]:
         """
-        Generate predictions in parallel using warm worker pool
-        Workers load model ONCE and keep it in memory for all predictions
+        Generate predictions in parallel using persistent warm worker pool
+        Workers load model ONCE and keep it in memory across ALL predictions throughout backtest
         
         Args:
             ticker_date_pairs: List of (ticker, date) tuples needing predictions
@@ -357,44 +359,41 @@ class BacktestEngine:
             Dict mapping (ticker, date) -> prediction result
         """
         print(f"DEBUG: Starting parallel predictions (warm workers) for {len(ticker_date_pairs)} ticker/date pairs", file=sys.stderr)
-        print(f"DEBUG: Using {self.config.prediction_workers} workers with batch size {self.config.prediction_batch_size}", file=sys.stderr)
         start_time = time.time()
         
         predictions = {}
         db_url = os.environ.get('DATABASE_URL', '')
         
+        if not self._worker_pool:
+            print(f"ERROR: Worker pool not initialized!", file=sys.stderr)
+            return {}
+        
         try:
-            # Create worker pool with initializer that loads model once per worker
-            with ProcessPoolExecutor(
-                max_workers=self.config.prediction_workers,
-                initializer=_initialize_worker,
-                initargs=(self.config.model_path, self.config.lookback_days)
-            ) as executor:
-                # Submit prediction tasks
-                future_to_ticker_date = {
-                    executor.submit(
-                        _warm_worker_predict,
-                        ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url
-                    ): (ticker, date)
-                    for ticker, date in ticker_date_pairs
-                }
-                
-                # Collect results as they complete
-                for future in as_completed(future_to_ticker_date):
-                    ticker, date = future_to_ticker_date[future]
-                    try:
-                        result_dict = future.result()
-                        predictions[(ticker, date)] = result_dict['result']
+            # Submit prediction tasks to persistent worker pool
+            future_to_ticker_date = {
+                self._worker_pool.submit(
+                    _warm_worker_predict,
+                    ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url
+                ): (ticker, date)
+                for ticker, date in ticker_date_pairs
+            }
+            
+            # Collect results as they complete
+            for future in as_completed(future_to_ticker_date):
+                ticker, date = future_to_ticker_date[future]
+                try:
+                    result_dict = future.result()
+                    predictions[(ticker, date)] = result_dict['result']
+                    
+                    # Track cache hits/misses
+                    if result_dict['cache_hit']:
+                        self.cache_hits += 1
+                    else:
+                        self.cache_misses += 1
                         
-                        # Track cache hits/misses
-                        if result_dict['cache_hit']:
-                            self.cache_hits += 1
-                        else:
-                            self.cache_misses += 1
-                            
-                    except Exception as e:
-                        print(f"ERROR in warm worker for {ticker} on {date}: {e}", file=sys.stderr)
-                        predictions[(ticker, date)] = {'success': False, 'error': str(e)}
+                except Exception as e:
+                    print(f"ERROR in warm worker for {ticker} on {date}: {e}", file=sys.stderr)
+                    predictions[(ticker, date)] = {'success': False, 'error': str(e)}
         
         except Exception as e:
             print(f"\n{'='*60}", file=sys.stderr)
@@ -433,14 +432,27 @@ class BacktestEngine:
         if self.config.enable_parallel_predictions:
             print(f"  - Workers: {self.config.prediction_workers}", file=sys.stderr)
             print(f"  - Batch Size: {self.config.prediction_batch_size}", file=sys.stderr)
-            print(f"  - Strategy: Warm worker pool (model loads once per worker, stays in memory)", file=sys.stderr)
+            print(f"  - Strategy: PERSISTENT warm worker pool (model loads once per worker, stays warm for ENTIRE backtest)", file=sys.stderr)
         print(f"===========================\n", file=sys.stderr)
         
         try:
+            # Create persistent worker pool if parallel predictions enabled
+            if self.config.enable_parallel_predictions:
+                print(f"DEBUG: Creating persistent worker pool with {self.config.prediction_workers} workers", file=sys.stderr)
+                self._worker_pool = ProcessPoolExecutor(
+                    max_workers=self.config.prediction_workers,
+                    initializer=_initialize_worker,
+                    initargs=(self.config.model_path, self.config.lookback_days)
+                )
+                print(f"DEBUG: Worker pool created - workers will stay alive for entire backtest", file=sys.stderr)
+            
+            # Run the backtest
             if self.config.multiple_batch:
-                return self._run_multiple_batch_backtest()
+                result = self._run_multiple_batch_backtest()
             else:
-                return self._run_single_batch_backtest()
+                result = self._run_single_batch_backtest()
+            
+            return result
                 
         except Exception as e:
             return {
@@ -449,6 +461,12 @@ class BacktestEngine:
                 'trades': [],
                 'performance': {}
             }
+        finally:
+            # Always clean up worker pool
+            if self._worker_pool:
+                print(f"DEBUG: Shutting down persistent worker pool", file=sys.stderr)
+                self._worker_pool.shutdown(wait=True)
+                self._worker_pool = None
     
     def _run_single_batch_backtest(self) -> Dict:
         """

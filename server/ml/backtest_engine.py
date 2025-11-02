@@ -407,7 +407,14 @@ class BacktestEngine:
         
         self.sequential_prediction_time = time.time() - start_time
         rate = len(ticker_date_pairs) / self.sequential_prediction_time if self.sequential_prediction_time > 0 else 0
+        
+        # Calculate cache statistics for this batch
+        batch_cache_hits = sum(1 for result in predictions.values() if result.get('_from_cache', False))
+        batch_cache_misses = len(predictions) - batch_cache_hits
+        cache_hit_rate = (batch_cache_hits / len(predictions) * 100) if predictions else 0
+        
         print(f"DEBUG: Parallel warm predictions completed in {self.sequential_prediction_time:.2f}s ({rate:.1f} predictions/sec)", file=sys.stderr)
+        print(f"DEBUG: Prediction cache: {batch_cache_hits}/{len(predictions)} hits ({cache_hit_rate:.1f}%)", file=sys.stderr)
         
         return predictions
         

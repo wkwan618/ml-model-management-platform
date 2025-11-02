@@ -27,7 +27,7 @@ The application employs a modern full-stack architecture, separating frontend, b
 - **Model Management**: Thread-safe PyTorch model loading and caching, tracking metadata and performance.
 - **Prediction System**: Real-time serving of predictions for financial chart images with confidence scores.
 - **Prediction Caching**: Database-backed cache keyed by (ticker, date, modelId) to speed up iterative backtesting.
-- **Backtesting System**: Python engine for simulating trades with configurable strategies, holding periods, confidence thresholds, and capital management. Supports batch mode and custom allocation, utilizing a cache-aware prediction engine.
+- **Backtesting System**: Python engine for simulating trades with configurable strategies, holding periods, confidence thresholds, and capital management. Supports batch mode, custom allocation, and optional prevention of overlapping positions (skips new positions if ticker allocation is full). Utilizes a cache-aware prediction engine.
 - **Parallel Processing**: Two-phase parallelization for backtesting using `ProcessPoolExecutor`. Phase 1: parallel price fetching (up to 50 workers). Phase 2: parallel ML predictions using a warm worker pool (up to 50 workers, configurable batch size), where models are loaded once per worker and kept in memory. Features graceful fallback to sequential processing and detailed performance metrics. Worker pools are persistent throughout a backtest.
 - **Chart Generation**: Matplotlib for backtest equity curves.
 - **API Design**: RESTful endpoints for model management, predictions, and backtesting, ensuring backward compatibility for external APIs.

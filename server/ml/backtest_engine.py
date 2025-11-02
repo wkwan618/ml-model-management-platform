@@ -112,6 +112,7 @@ class BacktestConfig:
     starting_capital: float
     max_allocation_pct: float
     multiple_batch: bool = False
+    prevent_overlapping_positions: bool = False  # Skip ticker if allocation is already full
     allocation_type: str = "fixed"  # 'fixed' or 'custom'
     lookback_days: int = 20  # Default lookback period for model
     custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
@@ -284,6 +285,46 @@ class BacktestEngine:
         if self.config.allocation_type == "custom" and self.config.custom_allocations:
             return self.config.custom_allocations.get(ticker, self.config.max_allocation_pct)
         return self.config.max_allocation_pct
+    
+    def _get_current_allocation_for_ticker(self, ticker: str) -> float:
+        """
+        Calculate current capital allocation for a specific ticker (from active positions)
+        
+        Args:
+            ticker: Ticker symbol
+            
+        Returns:
+            Current dollar amount allocated to this ticker
+        """
+        total_allocated = 0.0
+        for position in self.active_positions:
+            if position['ticker'] == ticker:
+                total_allocated += position['shares'] * position['entry_price']
+        return total_allocated
+    
+    def _is_allocation_full_for_ticker(self, ticker: str, available_budget: float) -> bool:
+        """
+        Check if allocation is already full for a ticker
+        
+        Args:
+            ticker: Ticker symbol
+            available_budget: Current available budget
+            
+        Returns:
+            True if allocation is full, False otherwise
+        """
+        if not self.config.prevent_overlapping_positions:
+            return False
+        
+        # Get max allocation for this ticker
+        allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+        max_position_value = available_budget * (allocation_pct / 100.0)
+        
+        # Get current allocation for this ticker
+        current_allocation = self._get_current_allocation_for_ticker(ticker)
+        
+        # If current allocation is already at or above max, it's full
+        return current_allocation >= max_position_value
     
     def _parallel_prefetch_prices(self, trading_dates: List, tickers: List[str]) -> Dict[Tuple[str, str], Optional[float]]:
         """
@@ -853,6 +894,12 @@ class BacktestEngine:
                     
                     if not should_trade:
                         print(f"Skipping {ticker} - prediction {pred_direction} doesn't match strategy {self.config.strategy_type}", file=sys.stderr)
+                        continue
+                    
+                    # Check if allocation is already full for this ticker
+                    if self._is_allocation_full_for_ticker(ticker, available_budget):
+                        current_alloc = self._get_current_allocation_for_ticker(ticker)
+                        print(f"Skipping {ticker} - allocation already full (${current_alloc:.2f} invested)", file=sys.stderr)
                         continue
                     
                     # Get entry price

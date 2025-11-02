@@ -94,6 +94,7 @@ export default function BacktestingPage() {
     startingCapital: "10000",
     maxAllocationPct: "100",
     multipleBatch: false,
+    preventOverlappingPositions: false,
     allocationType: "fixed" as "fixed" | "custom",
     customAllocations: {} as Record<string, string>,
     // Parallel processing configuration

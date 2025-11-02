@@ -52,6 +52,7 @@ export const backtests = pgTable("backtests", {
   startingCapital: numeric("starting_capital", { precision: 12, scale: 2 }).notNull(),
   maxAllocationPct: numeric("max_allocation_pct", { precision: 5, scale: 2 }).notNull().default("100"),
   multipleBatch: boolean("multiple_batch").notNull().default(false),
+  preventOverlappingPositions: boolean("prevent_overlapping_positions").notNull().default(false),
   allocationType: text("allocation_type").notNull().default("fixed"),
   customAllocations: jsonb("custom_allocations"),
   status: text("status").notNull().default("pending"),
@@ -179,6 +180,7 @@ export const createBacktestSchema = z.object({
   startingCapital: z.number().positive("Starting capital must be positive").default(10000),
   maxAllocationPct: z.number().min(0.1, "Allocation must be at least 0.1%").max(100, "Allocation cannot exceed 100%").default(100),
   multipleBatch: z.boolean().default(false),
+  preventOverlappingPositions: z.boolean().default(false),
   allocationType: z.enum(["fixed", "custom"]).default("fixed"),
   customAllocations: z.record(z.string(), z.number().min(0.1).max(100)).optional(),
   // Parallel processing configuration (optional, defaults to disabled)

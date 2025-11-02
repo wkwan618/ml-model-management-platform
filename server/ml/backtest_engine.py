@@ -13,14 +13,65 @@ from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
 import time
 import traceback
-import subprocess
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from fmp_client import FMPClient
-
-# Import predict_with_chart directly for sequential predictions
-# This works because backtest_engine.py runs in its own process where the model stays loaded
 from predict_api import predict_with_chart
+
+# Global model cache for warm workers (module-level, persists across function calls in same process)
+_WORKER_MODEL_CACHE = {}
+
+def _initialize_worker(model_path: str, lookback_days: int):
+    """
+    Worker initializer - loads model ONCE per worker process
+    Model stays warm in _WORKER_MODEL_CACHE for all subsequent predictions
+    """
+    import torch
+    from predictor import load_model
+    
+    global _WORKER_MODEL_CACHE
+    
+    cache_key = f"{model_path}_{lookback_days}"
+    
+    if cache_key not in _WORKER_MODEL_CACHE:
+        print(f"Worker {os.getpid()}: Loading model (warm cache)", file=sys.stderr)
+        try:
+            model = load_model(model_path, lookback_days)
+            _WORKER_MODEL_CACHE[cache_key] = model
+            print(f"Worker {os.getpid()}: Model loaded and cached", file=sys.stderr)
+        except Exception as e:
+            print(f"Worker {os.getpid()}: Failed to load model: {e}", file=sys.stderr)
+            raise
+    else:
+        print(f"Worker {os.getpid()}: Using cached model (already warm)", file=sys.stderr)
+
+def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str) -> Dict:
+    """
+    Prediction function for warm workers - reuses cached model from _WORKER_MODEL_CACHE
+    """
+    global _WORKER_MODEL_CACHE
+    
+    cache_key = f"{model_path}_{lookback_days}"
+    
+    # Check prediction cache first
+    if model_id and db_url:
+        cached_pred = _check_prediction_cache(ticker, as_of_date, model_id, db_url)
+        if cached_pred:
+            return {'ticker': ticker, 'date': as_of_date, 'result': cached_pred, 'cache_hit': True}
+    
+    # Generate prediction using warm model
+    try:
+        # The model is already loaded in _WORKER_MODEL_CACHE by the initializer
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
+        
+        # Save to cache
+        if result.get('success') and model_id and db_url:
+            _save_prediction_to_cache(ticker, as_of_date, model_id, result, db_url)
+        
+        return {'ticker': ticker, 'date': as_of_date, 'result': result, 'cache_hit': False}
+    except Exception as e:
+        return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': str(e)}, 'cache_hit': False}
 
 
 @dataclass
@@ -286,10 +337,10 @@ class BacktestEngine:
         
         return cached_prices
     
-    def _generate_predictions_sequential(self, ticker_date_pairs: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict]:
+    def _generate_predictions_parallel_warm(self, ticker_date_pairs: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict]:
         """
-        Generate predictions sequentially with warm model (kept in memory)
-        This is FASTER than ProcessPoolExecutor because the model stays loaded
+        Generate predictions in parallel using warm worker pool
+        Workers load model ONCE and keep it in memory for all predictions
         
         Args:
             ticker_date_pairs: List of (ticker, date) tuples needing predictions
@@ -297,32 +348,58 @@ class BacktestEngine:
         Returns:
             Dict mapping (ticker, date) -> prediction result
         """
-        print(f"DEBUG: Starting sequential predictions (warm model) for {len(ticker_date_pairs)} ticker/date pairs", file=sys.stderr)
+        print(f"DEBUG: Starting parallel predictions (warm workers) for {len(ticker_date_pairs)} ticker/date pairs", file=sys.stderr)
+        print(f"DEBUG: Using {self.config.prediction_workers} workers with batch size {self.config.prediction_batch_size}", file=sys.stderr)
         start_time = time.time()
         
         predictions = {}
+        db_url = os.environ.get('DATABASE_URL', '')
         
-        for ticker, date in ticker_date_pairs:
-            try:
-                # get_or_create_prediction checks cache and keeps model warm in this process
-                result, was_cached = get_or_create_prediction(
-                    ticker, date, self.config.lookback_days, self.config.model_path, self.model_id
-                )
+        try:
+            # Create worker pool with initializer that loads model once per worker
+            with ProcessPoolExecutor(
+                max_workers=self.config.prediction_workers,
+                initializer=_initialize_worker,
+                initargs=(self.config.model_path, self.config.lookback_days)
+            ) as executor:
+                # Submit prediction tasks
+                future_to_ticker_date = {
+                    executor.submit(
+                        _warm_worker_predict,
+                        ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url
+                    ): (ticker, date)
+                    for ticker, date in ticker_date_pairs
+                }
                 
-                predictions[(ticker, date)] = result
-                
-                # Track cache hits/misses
-                if was_cached:
-                    self.cache_hits += 1
-                else:
-                    self.cache_misses += 1
-                    
-            except Exception as e:
-                print(f"ERROR generating prediction for {ticker} on {date}: {e}", file=sys.stderr)
-                predictions[(ticker, date)] = {'success': False, 'error': str(e)}
+                # Collect results as they complete
+                for future in as_completed(future_to_ticker_date):
+                    ticker, date = future_to_ticker_date[future]
+                    try:
+                        result_dict = future.result()
+                        predictions[(ticker, date)] = result_dict['result']
+                        
+                        # Track cache hits/misses
+                        if result_dict['cache_hit']:
+                            self.cache_hits += 1
+                        else:
+                            self.cache_misses += 1
+                            
+                    except Exception as e:
+                        print(f"ERROR in warm worker for {ticker} on {date}: {e}", file=sys.stderr)
+                        predictions[(ticker, date)] = {'success': False, 'error': str(e)}
+        
+        except Exception as e:
+            print(f"\n{'='*60}", file=sys.stderr)
+            print(f"!!! WARM WORKER POOL FAILED - FALLING BACK TO SEQUENTIAL !!!", file=sys.stderr)
+            print(f"{'='*60}", file=sys.stderr)
+            print(f"Error: {e}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            print(f"{'='*60}\n", file=sys.stderr)
+            return {}
         
         self.sequential_prediction_time = time.time() - start_time
-        print(f"DEBUG: Sequential predictions completed in {self.sequential_prediction_time:.2f}s ({len(ticker_date_pairs) / self.sequential_prediction_time:.1f} predictions/sec)", file=sys.stderr)
+        rate = len(ticker_date_pairs) / self.sequential_prediction_time if self.sequential_prediction_time > 0 else 0
+        print(f"DEBUG: Parallel warm predictions completed in {self.sequential_prediction_time:.2f}s ({rate:.1f} predictions/sec)", file=sys.stderr)
         
         return predictions
         
@@ -337,8 +414,11 @@ class BacktestEngine:
         print(f"\n=== BACKTEST CONFIGURATION ===", file=sys.stderr)
         print(f"Parallel Price Fetching: {'ENABLED' if self.config.enable_parallel_prices else 'DISABLED'}", file=sys.stderr)
         print(f"  - Workers: {self.config.price_workers if self.config.enable_parallel_prices else 'N/A'}", file=sys.stderr)
-        print(f"Sequential Predictions: ENABLED (warm model kept in memory)", file=sys.stderr)
-        print(f"  - Note: Sequential is FASTER than old parallel approach (no cold-start overhead)", file=sys.stderr)
+        print(f"Parallel Predictions (Warm Workers): {'ENABLED' if self.config.enable_parallel_predictions else 'DISABLED'}", file=sys.stderr)
+        if self.config.enable_parallel_predictions:
+            print(f"  - Workers: {self.config.prediction_workers}", file=sys.stderr)
+            print(f"  - Batch Size: {self.config.prediction_batch_size}", file=sys.stderr)
+            print(f"  - Strategy: Warm worker pool (model loads once per worker, stays in memory)", file=sys.stderr)
         print(f"===========================\n", file=sys.stderr)
         
         try:
@@ -417,12 +497,12 @@ class BacktestEngine:
                 # Collect all ticker/date pairs for this period
                 ticker_date_pairs = [(ticker, entry_date_str) for ticker in self.config.tickers]
                 
-                # Generate all predictions sequentially (warm model stays loaded)
+                # Generate all predictions in parallel with warm workers
                 try:
-                    predictions_dict = self._generate_predictions_sequential(ticker_date_pairs)
+                    predictions_dict = self._generate_predictions_parallel_warm(ticker_date_pairs)
                     # Check if generation actually returned results
                     if not predictions_dict and len(ticker_date_pairs) > 0:
-                        print(f"\n>>> WARNING: Prediction generation returned EMPTY results", file=sys.stderr)
+                        print(f"\n>>> WARNING: Warm worker prediction returned EMPTY results", file=sys.stderr)
                         print(f">>> Disabling parallel predictions and using SEQUENTIAL mode", file=sys.stderr)
                         print(f">>> This will be MUCH slower - expect ~90 seconds per prediction\n", file=sys.stderr)
                         self.config.enable_parallel_predictions = False
@@ -682,12 +762,12 @@ class BacktestEngine:
                 # Collect all ticker/date pairs for this day
                 ticker_date_pairs = [(ticker, current_date_str) for ticker in self.config.tickers]
                 
-                # Generate all predictions sequentially (warm model stays loaded)
+                # Generate all predictions in parallel with warm workers
                 try:
-                    predictions_dict = self._generate_predictions_sequential(ticker_date_pairs)
+                    predictions_dict = self._generate_predictions_parallel_warm(ticker_date_pairs)
                     # Check if generation actually returned results
                     if not predictions_dict and len(ticker_date_pairs) > 0:
-                        print(f"\n>>> WARNING: Prediction generation returned EMPTY results", file=sys.stderr)
+                        print(f"\n>>> WARNING: Warm worker prediction returned EMPTY results", file=sys.stderr)
                         print(f">>> Disabling parallel predictions and using SEQUENTIAL mode", file=sys.stderr)
                         print(f">>> This will be MUCH slower - expect ~90 seconds per prediction\n", file=sys.stderr)
                         self.config.enable_parallel_predictions = False

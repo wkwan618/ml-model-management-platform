@@ -1,0 +1,175 @@
+2025-11-02 08:41:18.74
+e33abcab
+User
+Backtest 9 stderr: DEBUG: Input tensor shape before model: torch.Size([1, 1, 32, 15])
+2025-11-02 08:41:18.74
+e33abcab
+User
+DEBUG: Input tensor min/max before model: 0.0000/255.0000
+2025-11-02 08:41:27.24
+e33abcab
+User
+Backtest 9 stderr: DEBUG: Model outputs: tensor([[-0.0130, 0.0901]])
+2025-11-02 08:41:27.24
+e33abcab
+User
+DEBUG: Model outputs shape: torch.Size([1, 2])
+2025-11-02 08:41:27.24
+e33abcab
+User
+DEBUG: Softmax probabilities: tensor([[0.4742, 0.5258]])
+2025-11-02 08:41:27.24
+e33abcab
+User
+DEBUG: Final probabilities - Up: 0.474243, Down: 0.525757
+2025-11-02 08:42:05.94
+e33abcab
+User
+Backtest 9 stderr: INFO: Using FMP API key: aCr5aAz9...
+2025-11-02 08:42:08.84
+e33abcab
+User
+Backtest 9 stderr: DEBUG: Using 10 cached price records for XOM (API call avoided)
+2025-11-02 08:42:48.38
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Original image path: temp_charts/WMT_2025-09-01_5day.png
+2025-11-02 08:42:48.38
+e33abcab
+User
+DEBUG: Lookback days: 5
+2025-11-02 08:42:48.38
+e33abcab
+User
+2025-11-02 08:42:48.38
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Original image path: temp_charts/TSLA_2025-09-01_5day.png
+2025-11-02 08:42:48.38
+e33abcab
+User
+DEBUG: Lookback days: 5
+2025-11-02 08:42:48.39
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Original image path: temp_charts/ABBV_2025-09-01_5day.png
+2025-11-02 08:42:48.39
+e33abcab
+User
+DEBUG: Lookback days: 5
+2025-11-02 08:42:51.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor shape: torch.Size([1, 32, 15])
+2025-11-02 08:42:51.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor stats: min=0.0000, max=255.0000, mean=103.5938
+2025-11-02 08:42:51.20
+e33abcab
+User
+DEBUG: Unique values after binarization: 2
+2025-11-02 08:42:51.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor shape: torch.Size([1, 32, 15])
+2025-11-02 08:42:51.20
+e33abcab
+User
+DEBUG: Final tensor stats: min=0.0000, max=255.0000, mean=93.5000
+2025-11-02 08:42:51.20
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Unique values after binarization: 2
+2025-11-02 08:42:51.21
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor shape: torch.Size([1, 32, 15])
+2025-11-02 08:42:51.21
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Final tensor stats: min=0.0000, max=255.0000, mean=81.8125
+2025-11-02 08:42:51.21
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Unique values after binarization: 2
+2025-11-02 08:42:51.21
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Input tensor shape before model: torch.Size([1, 1, 32, 15])
+2025-11-02 08:42:51.21
+e33abcab
+User
+DEBUG: Input tensor min/max before model: 0.0000/255.0000
+2025-11-02 08:42:51.22
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Model outputs: tensor([[-0.1444, 0.1210]])
+2025-11-02 08:42:51.22
+e33abcab
+User
+DEBUG: Model outputs shape: torch.Size([1, 2])
+2025-11-02 08:42:52.54
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Softmax probabilities: tensor([[0.4340, 0.5660]])
+2025-11-02 08:42:52.54
+e33abcab
+User
+DEBUG: Final probabilities - Up: 0.434043, Down: 0.565957
+2025-11-02 08:43:13.64
+e33abcab
+User
+Backtest 10 stderr: INFO: Using FMP API key: aCr5aAz9...
+2025-11-02 08:43:15.34
+e33abcab
+User
+Backtest 9 stderr: DEBUG: Original image path: temp_charts/XOM_2025-09-01_5day.png
+2025-11-02 08:43:15.34
+e33abcab
+User
+DEBUG: Lookback days: 5
+2025-11-02 08:43:15.94
+e33abcab
+User
+Backtest 10 stderr: INFO: Using FMP API key: aCr5aAz9...
+2025-11-02 08:43:20.84
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Using 10 cached price records for CVX (API call avoided)
+2025-11-02 08:43:21.94
+e33abcab
+User
+Backtest 10 stderr: DEBUG: Using 10 cached price records for XOM (API call avoided)
+2025-11-02 08:43:26.14
+e33abcab
+User
+Backtest 10 stderr: INFO: Using FMP API key: aCr5aAz9...
+2025-11-02 08:44:32.64
+e33abcab
+User
+DEBUG: Final tensor stats: min=0.0000, max=255.0000, mean=72.2500
+2025-11-02 08:44:32.64
+e33abcab
+User
+DEBUG: Unique values after binarization: 2
+2025-11-02 08:44:49.94
+e33abcab
+User
+Backtest 9 stderr: DEBUG: Input tensor shape before model: torch.Size([1, 1, 32, 15])
+2025-11-02 08:45:26.84
+e33abcab
+User
+Backtest 9 stderr: DEBUG: Model outputs: tensor([[-0.0190, 0.0657]])
+2025-11-02 08:45:26.84
+e33abcab
+User
+DEBUG: Model outputs shape: torch.Size([1, 2])
+2025-11-02 08:45:28.24
+e33abcab
+User
+Backtest 9 stderr: DEBUG: Softmax probabilities: tensor([[0.4788, 0.5212]])
+2025-11-02 08:45:28.24
+e33abcab
+User
+DEBUG: Final probabilities - Up: 0.478836, Down: 0.521164

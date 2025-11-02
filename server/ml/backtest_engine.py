@@ -11,12 +11,15 @@ import psycopg2
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
-from concurrent.futures import ProcessPoolExecutor, as_completed
 import time
 import traceback
+import subprocess
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from fmp_client import FMPClient
+
+# Import predict_with_chart directly for sequential predictions
+# This works because backtest_engine.py runs in its own process where the model stays loaded
 from predict_api import predict_with_chart
 
 
@@ -125,7 +128,7 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
         # If cache lookup fails, just continue to generate new prediction
         print(f"Cache lookup failed for {ticker} on {as_of_date}: {e}", file=sys.stderr)
     
-    # Cache miss or error - generate new prediction
+    # Cache miss or error - generate new prediction (model stays warm in this process)
     result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
     
     # Save the new prediction to cache for future use
@@ -177,7 +180,7 @@ class BacktestEngine:
         self.cache_misses = 0
         # Parallel processing statistics
         self.parallel_price_time = 0.0
-        self.parallel_prediction_time = 0.0
+        self.sequential_prediction_time = 0.0
         self.price_cache_hits = 0
         self.price_cache_misses = 0
     
@@ -283,9 +286,10 @@ class BacktestEngine:
         
         return cached_prices
     
-    def _parallel_generate_predictions(self, ticker_date_pairs: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict]:
+    def _generate_predictions_sequential(self, ticker_date_pairs: List[Tuple[str, str]]) -> Dict[Tuple[str, str], Dict]:
         """
-        Phase 2: Generate predictions in parallel with batching
+        Generate predictions sequentially with warm model (kept in memory)
+        This is FASTER than ProcessPoolExecutor because the model stays loaded
         
         Args:
             ticker_date_pairs: List of (ticker, date) tuples needing predictions
@@ -293,72 +297,32 @@ class BacktestEngine:
         Returns:
             Dict mapping (ticker, date) -> prediction result
         """
-        if not self.config.enable_parallel_predictions:
-            return {}
-        
-        print(f"DEBUG: Starting parallel predictions for {len(ticker_date_pairs)} ticker/date pairs", file=sys.stderr)
+        print(f"DEBUG: Starting sequential predictions (warm model) for {len(ticker_date_pairs)} ticker/date pairs", file=sys.stderr)
         start_time = time.time()
         
-        # Split into batches
-        batch_size = self.config.prediction_batch_size
-        batches = [ticker_date_pairs[i:i + batch_size] for i in range(0, len(ticker_date_pairs), batch_size)]
-        
         predictions = {}
-        db_url = os.environ.get('DATABASE_URL', '')
         
-        try:
-            with ProcessPoolExecutor(max_workers=self.config.prediction_workers) as executor:
-                # Submit batch prediction tasks
-                future_to_batch = {
-                    executor.submit(_batch_predict, batch, self.config.lookback_days, self.config.model_path, db_url, self.model_id): batch
-                    for batch in batches
-                }
+        for ticker, date in ticker_date_pairs:
+            try:
+                # get_or_create_prediction checks cache and keeps model warm in this process
+                result, was_cached = get_or_create_prediction(
+                    ticker, date, self.config.lookback_days, self.config.model_path, self.model_id
+                )
                 
-                # Collect results as they complete
-                for future in as_completed(future_to_batch):
-                    try:
-                        batch_results = future.result()
-                        for result in batch_results:
-                            ticker = result['ticker']
-                            date = result['date']
-                            predictions[(ticker, date)] = result['result']
-                            
-                            # Track cache hits/misses
-                            if result['cache_hit']:
-                                self.cache_hits += 1
-                            else:
-                                self.cache_misses += 1
-                    except Exception as e:
-                        print(f"\n!!! ERROR IN BATCH PREDICTION !!!", file=sys.stderr)
-                        print(f"Exception type: {type(e).__name__}", file=sys.stderr)
-                        print(f"Exception message: {str(e)}", file=sys.stderr)
-                        print(f"Traceback:", file=sys.stderr)
-                        traceback.print_exc(file=sys.stderr)
-                        print(f"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n", file=sys.stderr)
+                predictions[(ticker, date)] = result
+                
+                # Track cache hits/misses
+                if was_cached:
+                    self.cache_hits += 1
+                else:
+                    self.cache_misses += 1
+                    
+            except Exception as e:
+                print(f"ERROR generating prediction for {ticker} on {date}: {e}", file=sys.stderr)
+                predictions[(ticker, date)] = {'success': False, 'error': str(e)}
         
-        except Exception as e:
-            print(f"\n{'='*60}", file=sys.stderr)
-            print(f"!!! PARALLEL PREDICTIONS FAILED - FALLING BACK TO SEQUENTIAL !!!", file=sys.stderr)
-            print(f"{'='*60}", file=sys.stderr)
-            print(f"Exception type: {type(e).__name__}", file=sys.stderr)
-            print(f"Exception message: {str(e)}", file=sys.stderr)
-            print(f"\nConfiguration at time of failure:", file=sys.stderr)
-            print(f"  - Workers: {self.config.prediction_workers}", file=sys.stderr)
-            print(f"  - Batch size: {self.config.prediction_batch_size}", file=sys.stderr)
-            print(f"  - Total ticker/date pairs: {len(ticker_date_pairs)}", file=sys.stderr)
-            print(f"  - Number of batches: {len(batches)}", file=sys.stderr)
-            print(f"  - Model path: {self.config.model_path}", file=sys.stderr)
-            print(f"  - Database URL provided: {'Yes' if db_url else 'No'}", file=sys.stderr)
-            print(f"\nFull traceback:", file=sys.stderr)
-            traceback.print_exc(file=sys.stderr)
-            print(f"{'='*60}", file=sys.stderr)
-            print(f"Continuing with SEQUENTIAL prediction processing...", file=sys.stderr)
-            print(f"{'='*60}\n", file=sys.stderr)
-            # Fall back to sequential will happen in calling code
-            return {}
-        
-        self.parallel_prediction_time = time.time() - start_time
-        print(f"DEBUG: Parallel predictions completed in {self.parallel_prediction_time:.2f}s", file=sys.stderr)
+        self.sequential_prediction_time = time.time() - start_time
+        print(f"DEBUG: Sequential predictions completed in {self.sequential_prediction_time:.2f}s ({len(ticker_date_pairs) / self.sequential_prediction_time:.1f} predictions/sec)", file=sys.stderr)
         
         return predictions
         
@@ -369,13 +333,12 @@ class BacktestEngine:
         Returns:
             Dictionary with trades and performance metrics
         """
-        # Log parallel processing configuration at startup
+        # Log processing configuration at startup
         print(f"\n=== BACKTEST CONFIGURATION ===", file=sys.stderr)
         print(f"Parallel Price Fetching: {'ENABLED' if self.config.enable_parallel_prices else 'DISABLED'}", file=sys.stderr)
         print(f"  - Workers: {self.config.price_workers if self.config.enable_parallel_prices else 'N/A'}", file=sys.stderr)
-        print(f"Parallel Predictions: {'ENABLED' if self.config.enable_parallel_predictions else 'DISABLED'}", file=sys.stderr)
-        print(f"  - Workers: {self.config.prediction_workers if self.config.enable_parallel_predictions else 'N/A'}", file=sys.stderr)
-        print(f"  - Batch Size: {self.config.prediction_batch_size if self.config.enable_parallel_predictions else 'N/A'}", file=sys.stderr)
+        print(f"Sequential Predictions: ENABLED (warm model kept in memory)", file=sys.stderr)
+        print(f"  - Note: Sequential is FASTER than old parallel approach (no cold-start overhead)", file=sys.stderr)
         print(f"===========================\n", file=sys.stderr)
         
         try:
@@ -454,12 +417,12 @@ class BacktestEngine:
                 # Collect all ticker/date pairs for this period
                 ticker_date_pairs = [(ticker, entry_date_str) for ticker in self.config.tickers]
                 
-                # Generate all predictions in parallel
+                # Generate all predictions sequentially (warm model stays loaded)
                 try:
-                    predictions_dict = self._parallel_generate_predictions(ticker_date_pairs)
-                    # Check if parallel actually returned results
+                    predictions_dict = self._generate_predictions_sequential(ticker_date_pairs)
+                    # Check if generation actually returned results
                     if not predictions_dict and len(ticker_date_pairs) > 0:
-                        print(f"\n>>> WARNING: Parallel predictions returned EMPTY results (silent failure)", file=sys.stderr)
+                        print(f"\n>>> WARNING: Prediction generation returned EMPTY results", file=sys.stderr)
                         print(f">>> Disabling parallel predictions and using SEQUENTIAL mode", file=sys.stderr)
                         print(f">>> This will be MUCH slower - expect ~90 seconds per prediction\n", file=sys.stderr)
                         self.config.enable_parallel_predictions = False
@@ -578,7 +541,7 @@ class BacktestEngine:
         cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
         
         # Calculate parallel speedup if applicable
-        total_parallel_time = self.parallel_price_time + self.parallel_prediction_time
+        total_parallel_time = self.parallel_price_time + self.sequential_prediction_time
         parallel_enabled = self.config.enable_parallel_prices or self.config.enable_parallel_predictions
         
         results = {
@@ -600,7 +563,7 @@ class BacktestEngine:
                 'price_parallel_enabled': self.config.enable_parallel_prices,
                 'prediction_parallel_enabled': self.config.enable_parallel_predictions,
                 'price_fetch_time': round(self.parallel_price_time, 2) if self.config.enable_parallel_prices else None,
-                'prediction_time': round(self.parallel_prediction_time, 2) if self.config.enable_parallel_predictions else None,
+                'prediction_time': round(self.sequential_prediction_time, 2) if self.config.enable_parallel_predictions else None,
                 'total_parallel_time': round(total_parallel_time, 2) if parallel_enabled else None,
                 'price_workers': self.config.price_workers if self.config.enable_parallel_prices else None,
                 'prediction_workers': self.config.prediction_workers if self.config.enable_parallel_predictions else None,
@@ -719,12 +682,12 @@ class BacktestEngine:
                 # Collect all ticker/date pairs for this day
                 ticker_date_pairs = [(ticker, current_date_str) for ticker in self.config.tickers]
                 
-                # Generate all predictions in parallel
+                # Generate all predictions sequentially (warm model stays loaded)
                 try:
-                    predictions_dict = self._parallel_generate_predictions(ticker_date_pairs)
-                    # Check if parallel actually returned results
+                    predictions_dict = self._generate_predictions_sequential(ticker_date_pairs)
+                    # Check if generation actually returned results
                     if not predictions_dict and len(ticker_date_pairs) > 0:
-                        print(f"\n>>> WARNING: Parallel predictions returned EMPTY results (silent failure)", file=sys.stderr)
+                        print(f"\n>>> WARNING: Prediction generation returned EMPTY results", file=sys.stderr)
                         print(f">>> Disabling parallel predictions and using SEQUENTIAL mode", file=sys.stderr)
                         print(f">>> This will be MUCH slower - expect ~90 seconds per prediction\n", file=sys.stderr)
                         self.config.enable_parallel_predictions = False
@@ -883,7 +846,7 @@ class BacktestEngine:
         cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
         
         # Calculate parallel speedup if applicable
-        total_parallel_time = self.parallel_price_time + self.parallel_prediction_time
+        total_parallel_time = self.parallel_price_time + self.sequential_prediction_time
         parallel_enabled = self.config.enable_parallel_prices or self.config.enable_parallel_predictions
         
         results = {
@@ -905,7 +868,7 @@ class BacktestEngine:
                 'price_parallel_enabled': self.config.enable_parallel_prices,
                 'prediction_parallel_enabled': self.config.enable_parallel_predictions,
                 'price_fetch_time': round(self.parallel_price_time, 2) if self.config.enable_parallel_prices else None,
-                'prediction_time': round(self.parallel_prediction_time, 2) if self.config.enable_parallel_predictions else None,
+                'prediction_time': round(self.sequential_prediction_time, 2) if self.config.enable_parallel_predictions else None,
                 'total_parallel_time': round(total_parallel_time, 2) if parallel_enabled else None,
                 'price_workers': self.config.price_workers if self.config.enable_parallel_prices else None,
                 'prediction_workers': self.config.prediction_workers if self.config.enable_parallel_predictions else None,
@@ -1116,58 +1079,8 @@ class BacktestEngine:
         return max_drawdown if max_drawdown < 0 else None
 
 
-def _batch_predict(ticker_date_batch: List[Tuple[str, str]], lookback_days: int, model_path: str, db_url: str, model_id: Optional[int]) -> List[Dict]:
-    """
-    Module-level function for batch prediction (used in parallel processing)
-    
-    Args:
-        ticker_date_batch: List of (ticker, date) tuples to predict
-        lookback_days: Lookback period for model
-        model_path: Path to model file
-        db_url: Database URL for caching
-        model_id: Model ID for cache lookup
-        
-    Returns:
-        List of prediction results
-    """
-    results = []
-    
-    for ticker, as_of_date in ticker_date_batch:
-        try:
-            # Check cache first
-            cached_result = _check_prediction_cache(ticker, as_of_date, model_id, db_url)
-            
-            if cached_result:
-                results.append({
-                    'ticker': ticker,
-                    'date': as_of_date,
-                    'result': cached_result,
-                    'cache_hit': True
-                })
-            else:
-                # Generate new prediction
-                prediction_result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
-                
-                # Save to cache
-                if prediction_result.get('success') and model_id:
-                    _save_prediction_to_cache(ticker, as_of_date, model_id, prediction_result, db_url)
-                
-                results.append({
-                    'ticker': ticker,
-                    'date': as_of_date,
-                    'result': prediction_result,
-                    'cache_hit': False
-                })
-                
-        except Exception as e:
-            results.append({
-                'ticker': ticker,
-                'date': as_of_date,
-                'result': {'success': False, 'error': str(e)},
-                'cache_hit': False
-            })
-    
-    return results
+# Note: _batch_predict function removed - no longer needed
+# Sequential predictions with warm model are faster than ProcessPoolExecutor workers
 
 
 def _check_prediction_cache(ticker: str, as_of_date: str, model_id: Optional[int], db_url: str) -> Optional[Dict]:

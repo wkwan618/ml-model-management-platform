@@ -97,6 +97,8 @@ export default function BacktestingPage() {
     preventOverlappingPositions: false,
     allocationType: "fixed" as "fixed" | "custom",
     customAllocations: {} as Record<string, string>,
+    useExternalApi: false,
+    externalApiUrl: "",
     // Parallel processing configuration
     enableParallelProcessing: true,
     priceWorkers: "8",
@@ -224,6 +226,7 @@ export default function BacktestingPage() {
           preventOverlappingPositions: formData.preventOverlappingPositions,
           allocationType: formData.allocationType,
           customAllocations,
+          externalApiUrl: formData.useExternalApi && formData.externalApiUrl ? formData.externalApiUrl : undefined,
           // Parallel processing configuration
           enableParallelPrices: formData.enableParallelProcessing,
           enableParallelPredictions: formData.enableParallelProcessing,
@@ -254,6 +257,8 @@ export default function BacktestingPage() {
         preventOverlappingPositions: false,
         allocationType: "fixed",
         customAllocations: {},
+        useExternalApi: false,
+        externalApiUrl: "",
         // Parallel processing configuration
         enableParallelProcessing: true,
         priceWorkers: "20",
@@ -374,7 +379,46 @@ export default function BacktestingPage() {
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
 
+              {/* External API Section */}
+              <div className="border rounded-lg p-4 space-y-4 bg-gray-50 dark:bg-gray-800/50">
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id="useExternalApi"
+                    checked={formData.useExternalApi}
+                    onCheckedChange={(checked) => setFormData({ ...formData, useExternalApi: checked })}
+                    data-testid="switch-external-api"
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="useExternalApi" className="cursor-pointer font-semibold">
+                      Use External Prediction API
+                    </Label>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                      Use an external API service for predictions instead of loading the local model. Enables better concurrency.
+                    </p>
+                  </div>
+                </div>
+
+                {formData.useExternalApi && (
+                  <div className="space-y-2 pt-2 border-t border-gray-300 dark:border-gray-600">
+                    <Label htmlFor="externalApiUrl">External API URL</Label>
+                    <Input
+                      id="externalApiUrl"
+                      data-testid="input-external-api-url"
+                      value={formData.externalApiUrl}
+                      onChange={(e) => setFormData({ ...formData, externalApiUrl: e.target.value })}
+                      placeholder="https://model-api.replit.app"
+                      required={formData.useExternalApi}
+                    />
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Example: https://model-api.replit.app
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2 md:col-span-2">
                   <Label htmlFor="tickers">Tickers (comma-separated)</Label>
                   <Input

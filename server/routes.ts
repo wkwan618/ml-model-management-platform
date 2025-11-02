@@ -686,8 +686,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         startingCapital,
         maxAllocationPct,
         multipleBatch,
+        preventOverlappingPositions,
         allocationType,
         customAllocations,
+        externalApiUrl,
         enableParallelPrices,
         enableParallelPredictions,
         priceWorkers,
@@ -735,8 +737,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         startingCapital: startingCapital.toString(),
         maxAllocationPct: maxAllocationPct.toString(),
         multipleBatch,
+        preventOverlappingPositions: preventOverlappingPositions || false,
         allocationType,
         customAllocations: customAllocations || null,
+        externalApiUrl: externalApiUrl || null,
         status: "running"
       });
 
@@ -756,8 +760,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         starting_capital: startingCapital,
         max_allocation_pct: maxAllocationPct,
         multiple_batch: multipleBatch,
+        prevent_overlapping_positions: preventOverlappingPositions || false,
         allocation_type: allocationType,
         custom_allocations: customAllocations || {},
+        external_api_url: externalApiUrl || null,
         lookback_days: model.lookbackDays,
         // Parallel processing configuration - enabled by default for maximum performance
         enable_parallel_prices: enableParallelPrices !== undefined ? enableParallelPrices : true,

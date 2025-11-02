@@ -55,6 +55,7 @@ export const backtests = pgTable("backtests", {
   preventOverlappingPositions: boolean("prevent_overlapping_positions").notNull().default(false),
   allocationType: text("allocation_type").notNull().default("fixed"),
   customAllocations: jsonb("custom_allocations"),
+  externalApiUrl: text("external_api_url"),
   status: text("status").notNull().default("pending"),
   progress: integer("progress").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -183,6 +184,7 @@ export const createBacktestSchema = z.object({
   preventOverlappingPositions: z.boolean().default(false),
   allocationType: z.enum(["fixed", "custom"]).default("fixed"),
   customAllocations: z.record(z.string(), z.number().min(0.1).max(100)).optional(),
+  externalApiUrl: z.string().url("Must be a valid URL").optional(),
   // Parallel processing configuration (optional, defaults to disabled)
   enableParallelPrices: z.boolean().default(false).optional(),
   enableParallelPredictions: z.boolean().default(false).optional(),

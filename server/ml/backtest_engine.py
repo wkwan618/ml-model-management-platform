@@ -8,6 +8,7 @@ import os
 import json
 import pandas as pd
 import psycopg2
+import requests
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
@@ -53,6 +54,77 @@ def _initialize_worker(model_path: str, lookback_days: int):
         print(f"Worker {os.getpid()}: Using cached model (already warm)", file=sys.stderr)
         # Ensure predict_api has the model
         predict_api._PRELOADED_MODEL = _WORKER_MODEL_CACHE[cache_key]
+
+def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, external_api_url: str, model_id: Optional[int], db_url: str) -> Dict:
+    """
+    Call external prediction API instead of using local model
+    Maps external API response format to internal prediction format
+    """
+    # Check cache first
+    if model_id and db_url:
+        cached_pred = _check_prediction_cache(ticker, as_of_date, model_id, db_url)
+        if cached_pred:
+            return {'ticker': ticker, 'date': as_of_date, 'result': cached_pred, 'cache_hit': True}
+    
+    try:
+        # Call external API
+        response = requests.post(
+            f"{external_api_url}/api/predict",
+            json={
+                "ticker": ticker,
+                "asOfDate": as_of_date,
+                "lookbackDays": str(lookback_days)
+            },
+            timeout=30
+        )
+        response.raise_for_status()
+        
+        api_data = response.json()
+        
+        # Extract nested prediction data from external API response
+        # External API format: { success: bool, prediction: { isSuccess: bool, result: { prediction, confidence, ... } } }
+        api_success = api_data.get('success', False)
+        prediction_obj = api_data.get('prediction', {})
+        prediction_is_success = prediction_obj.get('isSuccess', False)
+        prediction_result = prediction_obj.get('result', {})
+        
+        if not (api_success and prediction_is_success):
+            error_msg = prediction_obj.get('error', 'Unknown error from external API')
+            return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': error_msg}, 'cache_hit': False}
+        
+        # Map external API response to internal format
+        result = {
+            'success': True,
+            'prediction': {
+                'prediction': prediction_result.get('prediction'),
+                'confidence': float(prediction_result.get('confidence', 0.0)),
+                'up_probability': float(prediction_result.get('upProbability', 0.0)),
+                'down_probability': float(prediction_result.get('downProbability', 0.0)),
+                'is_high_confidence': prediction_result.get('is_high_confidence', float(prediction_result.get('confidence', 0.0)) >= 0.7)
+            }
+        }
+        
+        # Save to cache
+        if model_id and db_url:
+            _save_prediction_to_cache(ticker, as_of_date, model_id, result, db_url)
+        
+        return {'ticker': ticker, 'date': as_of_date, 'result': result, 'cache_hit': False}
+        
+    except Exception as e:
+        return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': f'External API call failed: {str(e)}'}, 'cache_hit': False}
+
+
+def _predict_with_routing(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str, external_api_url: Optional[str] = None) -> Dict:
+    """
+    Route prediction to either external API or local model based on configuration
+    """
+    if external_api_url:
+        # Use external API
+        return _call_external_api(ticker, as_of_date, lookback_days, external_api_url, model_id, db_url)
+    else:
+        # Use local model (warm worker)
+        return _warm_worker_predict(ticker, as_of_date, lookback_days, model_path, model_id, db_url)
+
 
 def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str) -> Dict:
     """
@@ -116,6 +188,7 @@ class BacktestConfig:
     allocation_type: str = "fixed"  # 'fixed' or 'custom'
     lookback_days: int = 20  # Default lookback period for model
     custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
+    external_api_url: Optional[str] = None  # If provided, use external API instead of local model
     # Parallel processing configuration
     enable_parallel_prices: bool = False  # Enable parallel price fetching
     enable_parallel_predictions: bool = False  # Enable parallel predictions
@@ -413,8 +486,8 @@ class BacktestEngine:
             # Submit prediction tasks to persistent worker pool
             future_to_ticker_date = {
                 self._worker_pool.submit(
-                    _warm_worker_predict,
-                    ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url
+                    _predict_with_routing,
+                    ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url, self.config.external_api_url
                 ): (ticker, date)
                 for ticker, date in ticker_date_pairs
             }
@@ -480,11 +553,20 @@ class BacktestEngine:
             # Create persistent worker pool if parallel predictions enabled
             if self.config.enable_parallel_predictions:
                 print(f"DEBUG: Creating persistent worker pool with {self.config.prediction_workers} workers", file=sys.stderr)
-                self._worker_pool = ProcessPoolExecutor(
-                    max_workers=self.config.prediction_workers,
-                    initializer=_initialize_worker,
-                    initargs=(self.config.model_path, self.config.lookback_days)
-                )
+                
+                # Skip model initialization if using external API
+                if self.config.external_api_url:
+                    print(f"DEBUG: Using external API - skipping model loading in workers", file=sys.stderr)
+                    self._worker_pool = ProcessPoolExecutor(
+                        max_workers=self.config.prediction_workers
+                    )
+                else:
+                    print(f"DEBUG: Using local model - initializing warm workers", file=sys.stderr)
+                    self._worker_pool = ProcessPoolExecutor(
+                        max_workers=self.config.prediction_workers,
+                        initializer=_initialize_worker,
+                        initargs=(self.config.model_path, self.config.lookback_days)
+                    )
                 print(f"DEBUG: Worker pool created - workers will stay alive for entire backtest", file=sys.stderr)
             
             # Run the backtest

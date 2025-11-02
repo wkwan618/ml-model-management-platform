@@ -247,6 +247,7 @@ class FMPClient:
             Dict mapping (ticker, date) -> close price
         """
         results = {}
+        all_prices = {}
         
         try:
             print(f"DEBUG: Starting parallel price fetch for {len(ticker_date_pairs)} ticker/date pairs with {max_workers} workers", file=sys.stderr)
@@ -260,19 +261,23 @@ class FMPClient:
                     for ticker, start_date, end_date in ticker_date_pairs
                 }
                 
-                # Collect results as they complete
+                # Collect ALL results first (don't insert yet)
                 for future in as_completed(future_to_request):
                     ticker, start_date, end_date = future_to_request[future]
                     try:
                         prices = future.result()
                         if prices:
-                            # Store fetched prices
-                            self.bulk_insert_prices({ticker: prices})
+                            # Collect prices for batch insert
+                            all_prices[ticker] = prices
                             # Map each price to results
                             for price in prices:
                                 results[(ticker, price.date)] = price.close
                     except Exception as e:
                         print(f"Error fetching prices for {ticker}: {e}", file=sys.stderr)
+            
+            # Bulk insert ALL prices at once
+            if all_prices:
+                self.bulk_insert_prices(all_prices)
             
             elapsed = time.time() - start_time
             print(f"DEBUG: Parallel price fetch completed in {elapsed:.2f}s", file=sys.stderr)

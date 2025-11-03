@@ -15,6 +15,7 @@ from dataclasses import dataclass, asdict
 import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
+import uuid
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from fmp_client import FMPClient
@@ -66,18 +67,26 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         if cached_pred:
             return {'ticker': ticker, 'date': as_of_date, 'result': cached_pred, 'cache_hit': True}
     
+    # Generate unique job ID for tracking
+    job_id = str(uuid.uuid4())
+    
     try:
         # Call external API
+        print(f"[External API] Job {job_id}: Calling {ticker} @ {as_of_date}", file=sys.stderr)
+        
         response = requests.post(
             f"{external_api_url}/api/predict",
             json={
                 "ticker": ticker,
                 "asOfDate": as_of_date,
-                "lookbackDays": str(lookback_days)
+                "lookbackDays": str(lookback_days),
+                "jobId": job_id  # Include job ID in request for tracking
             },
             timeout=30
         )
         response.raise_for_status()
+        
+        print(f"[External API] Job {job_id}: Success for {ticker} @ {as_of_date}", file=sys.stderr)
         
         api_data = response.json()
         
@@ -90,7 +99,8 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         
         if not (api_success and prediction_is_success):
             error_msg = prediction_obj.get('error', 'Unknown error from external API')
-            return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': error_msg}, 'cache_hit': False}
+            print(f"[External API] Job {job_id}: Failed for {ticker} @ {as_of_date} - {error_msg}", file=sys.stderr)
+            return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': error_msg}, 'cache_hit': False, 'job_id': job_id}
         
         # Map external API response to internal format
         result = {
@@ -108,10 +118,11 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         if model_id and db_url:
             _save_prediction_to_cache(ticker, as_of_date, model_id, result, db_url)
         
-        return {'ticker': ticker, 'date': as_of_date, 'result': result, 'cache_hit': False}
+        return {'ticker': ticker, 'date': as_of_date, 'result': result, 'cache_hit': False, 'job_id': job_id}
         
     except Exception as e:
-        return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': f'External API call failed: {str(e)}'}, 'cache_hit': False}
+        print(f"[External API] Job {job_id}: Exception for {ticker} @ {as_of_date} - {str(e)}", file=sys.stderr)
+        return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': f'External API call failed: {str(e)}'}, 'cache_hit': False, 'job_id': job_id}
 
 
 def _predict_with_routing(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str, external_api_url: Optional[str] = None) -> Dict:
@@ -311,6 +322,7 @@ class BacktestEngine:
         self.active_positions: List[Dict] = []  # Track active positions with their exit dates
         self.cache_hits = 0  # Track cache performance
         self.cache_misses = 0
+        self.external_api_calls = 0  # Track external API job count
         # Parallel processing statistics
         self.parallel_price_time = 0.0
         self.sequential_prediction_time = 0.0
@@ -499,11 +511,14 @@ class BacktestEngine:
                     result_dict = future.result()
                     predictions[(ticker, date)] = result_dict['result']
                     
-                    # Track cache hits/misses
+                    # Track cache hits/misses and external API calls
                     if result_dict['cache_hit']:
                         self.cache_hits += 1
                     else:
                         self.cache_misses += 1
+                        # Track if this was an external API call
+                        if 'job_id' in result_dict:
+                            self.external_api_calls += 1
                         
                 except Exception as e:
                     print(f"ERROR in warm worker for {ticker} on {date}: {e}", file=sys.stderr)
@@ -789,6 +804,7 @@ class BacktestEngine:
                 'prediction_cache_misses': self.cache_misses,
                 'total_predictions': total_predictions,
                 'prediction_cache_hit_rate': round(cache_hit_rate, 2),
+                'external_api_calls': self.external_api_calls,
                 'price_cache_hits': self.price_cache_hits,
                 'price_cache_misses': self.price_cache_misses,
                 'total_price_fetches': self.price_cache_hits + self.price_cache_misses,
@@ -1100,6 +1116,7 @@ class BacktestEngine:
                 'prediction_cache_misses': self.cache_misses,
                 'total_predictions': total_predictions,
                 'prediction_cache_hit_rate': round(cache_hit_rate, 2),
+                'external_api_calls': self.external_api_calls,
                 'price_cache_hits': self.price_cache_hits,
                 'price_cache_misses': self.price_cache_misses,
                 'total_price_fetches': self.price_cache_hits + self.price_cache_misses,
@@ -1445,6 +1462,7 @@ def main():
             multiple_batch=bool(args.get('multiple_batch', False)),
             allocation_type=args.get('allocation_type', 'fixed'),
             custom_allocations=args.get('custom_allocations', {}),
+            external_api_url=args.get('external_api_url', None),
             # Parallel processing configuration (validated and clamped)
             enable_parallel_prices=bool(args.get('enable_parallel_prices', False)),
             enable_parallel_predictions=bool(args.get('enable_parallel_predictions', False)),

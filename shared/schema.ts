@@ -191,6 +191,10 @@ export const createBacktestSchema = z.object({
   priceWorkers: z.number().int().min(1).max(50).default(4).optional(),
   predictionWorkers: z.number().int().min(1).max(50).default(4).optional(),
   predictionBatchSize: z.number().int().min(1).max(100).default(5).optional(),
+  // External API-specific parallel processing limits (when using external API)
+  externalApiPriceWorkers: z.number().int().min(1).max(50).default(10).optional(),
+  externalApiPredictionWorkers: z.number().int().min(1).max(50).default(10).optional(),
+  externalApiBatchSize: z.number().int().min(1).max(100).default(16).optional(),
 }).refine(
   (data) => {
     if (data.allocationType === "custom") {

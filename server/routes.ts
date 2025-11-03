@@ -710,6 +710,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Model is not ready for backtesting" });
       }
 
+      // Validate dates
+      const fromDateObj = new Date(fromDate);
+      const toDateObj = new Date(toDate);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0); // Reset time to start of day for accurate comparison
+
+      if (toDateObj <= fromDateObj) {
+        return res.status(400).json({ error: "End date must be after start date" });
+      }
+
+      if (toDateObj > today) {
+        return res.status(400).json({ error: "End date cannot be in the future" });
+      }
+
       // Create backtest record
       const tickerArray = Array.isArray(tickers) ? tickers : tickers.split(',').map((t: string) => t.trim());
       

@@ -154,10 +154,23 @@ export default function BacktestingPage() {
 
       const fromDateObj = new Date(formData.fromDate);
       const toDateObj = new Date(formData.toDate);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0); // Reset time to start of day for accurate comparison
+      
       if (toDateObj <= fromDateObj) {
         toast({
           title: "Validation Error",
           description: "End date must be after start date",
+          variant: "destructive"
+        });
+        setIsRunning(false);
+        return;
+      }
+      
+      if (toDateObj > today) {
+        toast({
+          title: "Validation Error",
+          description: "End date cannot be in the future",
           variant: "destructive"
         });
         setIsRunning(false);

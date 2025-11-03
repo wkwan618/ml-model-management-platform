@@ -82,7 +82,8 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
                 "lookbackDays": str(lookback_days),
                 "jobId": job_id  # Include job ID in request for tracking
             },
-            timeout=30
+            timeout=30,
+            verify=False  # Skip SSL verification for Replit-to-Replit communication
         )
         response.raise_for_status()
         

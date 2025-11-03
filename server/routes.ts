@@ -694,7 +694,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         enableParallelPredictions,
         priceWorkers,
         predictionWorkers,
-        predictionBatchSize
+        predictionBatchSize,
+        externalApiPriceWorkers,
+        externalApiPredictionWorkers,
+        externalApiBatchSize
       } = validationResult.data;
 
       // Get the model to verify it exists and get model path
@@ -747,6 +750,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Run backtest asynchronously - use original numeric values for Python
       const modelPath = `uploads/${model.filename}`;
       
+      // Use external API-specific worker limits if external API is enabled
+      const usingExternalApi = !!externalApiUrl;
+      const finalPriceWorkers = usingExternalApi 
+        ? (externalApiPriceWorkers || 10)
+        : (priceWorkers || 8);
+      const finalPredictionWorkers = usingExternalApi
+        ? (externalApiPredictionWorkers || 10)
+        : (predictionWorkers || 6);
+      const finalBatchSize = usingExternalApi
+        ? (externalApiBatchSize || 16)
+        : (predictionBatchSize || 16);
+
       const backtestArgs = JSON.stringify({
         model_path: modelPath,
         model_id: modelId,
@@ -765,12 +780,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         custom_allocations: customAllocations || {},
         external_api_url: externalApiUrl || null,
         lookback_days: model.lookbackDays,
-        // Parallel processing configuration - enabled by default for maximum performance
+        // Parallel processing configuration - uses appropriate limits based on mode
         enable_parallel_prices: enableParallelPrices !== undefined ? enableParallelPrices : true,
         enable_parallel_predictions: enableParallelPredictions !== undefined ? enableParallelPredictions : true,
-        price_workers: priceWorkers || 20,
-        prediction_workers: predictionWorkers || 16,
-        prediction_batch_size: predictionBatchSize || 32
+        price_workers: finalPriceWorkers,
+        prediction_workers: finalPredictionWorkers,
+        prediction_batch_size: finalBatchSize
       });
 
       console.log(`Running backtest ${backtest.id} with args:`, backtestArgs);

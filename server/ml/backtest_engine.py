@@ -90,6 +90,7 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         print(f"[External API] Job {job_id}: Success for {ticker} @ {as_of_date}", file=sys.stderr)
         
         api_data = response.json()
+        print(f"[External API] Job {job_id}: Response type={type(api_data)}, data={api_data}", file=sys.stderr)
         
         # Extract nested prediction data from external API response
         # External API format: { success: bool, prediction: { isSuccess: bool, result: { prediction, confidence, ... } } }

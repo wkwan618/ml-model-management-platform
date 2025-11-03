@@ -90,29 +90,24 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         print(f"[External API] Job {job_id}: Success for {ticker} @ {as_of_date}", file=sys.stderr)
         
         api_data = response.json()
-        print(f"[External API] Job {job_id}: Response type={type(api_data)}, data={api_data}", file=sys.stderr)
         
-        # Extract nested prediction data from external API response
-        # External API format: { success: bool, prediction: { isSuccess: bool, result: { prediction, confidence, ... } } }
+        # External API returns flat structure: { success: bool, prediction: 'Up'/'Down', confidence: float, ... }
         api_success = api_data.get('success', False)
-        prediction_obj = api_data.get('prediction', {})
-        prediction_is_success = prediction_obj.get('isSuccess', False)
-        prediction_result = prediction_obj.get('result', {})
         
-        if not (api_success and prediction_is_success):
-            error_msg = prediction_obj.get('error', 'Unknown error from external API')
+        if not api_success:
+            error_msg = api_data.get('error', 'Unknown error from external API')
             print(f"[External API] Job {job_id}: Failed for {ticker} @ {as_of_date} - {error_msg}", file=sys.stderr)
             return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': error_msg}, 'cache_hit': False, 'job_id': job_id}
         
-        # Map external API response to internal format
+        # Map external API flat response to internal format
         result = {
             'success': True,
             'prediction': {
-                'prediction': prediction_result.get('prediction'),
-                'confidence': float(prediction_result.get('confidence', 0.0)),
-                'up_probability': float(prediction_result.get('upProbability', 0.0)),
-                'down_probability': float(prediction_result.get('downProbability', 0.0)),
-                'is_high_confidence': prediction_result.get('is_high_confidence', float(prediction_result.get('confidence', 0.0)) >= 0.7)
+                'prediction': api_data.get('prediction'),
+                'confidence': float(api_data.get('confidence', 0.0)),
+                'up_probability': float(api_data.get('up_probability', 0.0)),
+                'down_probability': float(api_data.get('down_probability', 0.0)),
+                'is_high_confidence': api_data.get('is_high_confidence', float(api_data.get('confidence', 0.0)) >= 0.7)
             }
         }
         

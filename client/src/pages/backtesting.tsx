@@ -98,7 +98,7 @@ export default function BacktestingPage() {
     allocationType: "fixed" as "fixed" | "custom",
     customAllocations: {} as Record<string, string>,
     useExternalApi: false,
-    externalApiUrl: "",
+    externalApiUrl: "https://model-api.replit.app",
     // Parallel processing configuration
     enableParallelProcessing: true,
     priceWorkers: "8",
@@ -266,7 +266,7 @@ export default function BacktestingPage() {
         allocationType: "fixed",
         customAllocations: {},
         useExternalApi: false,
-        externalApiUrl: "",
+        externalApiUrl: "https://model-api.replit.app",
         // Parallel processing configuration
         enableParallelProcessing: true,
         priceWorkers: "8",

@@ -33,7 +33,7 @@ export default function Dashboard() {
 
   const { data: statsData, isLoading: statsLoading } = useQuery<{ stats: Stats }>({
     queryKey: ["/api/stats"],
-    refetchInterval: 5000, // Refresh every 5 seconds
+    refetchInterval: 30000, // Refresh every 30 seconds
   });
 
   const models = modelsData?.models || [];

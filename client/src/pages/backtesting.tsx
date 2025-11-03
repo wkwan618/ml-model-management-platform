@@ -103,7 +103,11 @@ export default function BacktestingPage() {
     enableParallelProcessing: true,
     priceWorkers: "8",
     predictionWorkers: "6",
-    predictionBatchSize: "16"
+    predictionBatchSize: "16",
+    // External API-specific worker limits
+    externalApiPriceWorkers: "10",
+    externalApiPredictionWorkers: "10",
+    externalApiBatchSize: "16"
   });
 
   // Fetch models for dropdown
@@ -232,7 +236,11 @@ export default function BacktestingPage() {
           enableParallelPredictions: formData.enableParallelProcessing,
           priceWorkers: formData.enableParallelProcessing ? parseInt(formData.priceWorkers) : undefined,
           predictionWorkers: formData.enableParallelProcessing ? parseInt(formData.predictionWorkers) : undefined,
-          predictionBatchSize: formData.enableParallelProcessing ? parseInt(formData.predictionBatchSize) : undefined
+          predictionBatchSize: formData.enableParallelProcessing ? parseInt(formData.predictionBatchSize) : undefined,
+          // External API-specific worker limits
+          externalApiPriceWorkers: formData.useExternalApi ? parseInt(formData.externalApiPriceWorkers) : undefined,
+          externalApiPredictionWorkers: formData.useExternalApi ? parseInt(formData.externalApiPredictionWorkers) : undefined,
+          externalApiBatchSize: formData.useExternalApi ? parseInt(formData.externalApiBatchSize) : undefined
         }
       );
 
@@ -261,9 +269,13 @@ export default function BacktestingPage() {
         externalApiUrl: "",
         // Parallel processing configuration
         enableParallelProcessing: true,
-        priceWorkers: "20",
-        predictionWorkers: "16",
-        predictionBatchSize: "32"
+        priceWorkers: "8",
+        predictionWorkers: "6",
+        predictionBatchSize: "16",
+        // External API-specific worker limits
+        externalApiPriceWorkers: "10",
+        externalApiPredictionWorkers: "10",
+        externalApiBatchSize: "16"
       });
       setShowForm(false);
 
@@ -401,19 +413,77 @@ export default function BacktestingPage() {
                 </div>
 
                 {formData.useExternalApi && (
-                  <div className="space-y-2 pt-2 border-t border-gray-300 dark:border-gray-600">
-                    <Label htmlFor="externalApiUrl">External API URL</Label>
-                    <Input
-                      id="externalApiUrl"
-                      data-testid="input-external-api-url"
-                      value={formData.externalApiUrl}
-                      onChange={(e) => setFormData({ ...formData, externalApiUrl: e.target.value })}
-                      placeholder="https://model-api.replit.app"
-                      required={formData.useExternalApi}
-                    />
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Example: https://model-api.replit.app
-                    </p>
+                  <div className="space-y-4 pt-2 border-t border-gray-300 dark:border-gray-600">
+                    <div className="space-y-2">
+                      <Label htmlFor="externalApiUrl">External API URL</Label>
+                      <Input
+                        id="externalApiUrl"
+                        data-testid="input-external-api-url"
+                        value={formData.externalApiUrl}
+                        onChange={(e) => setFormData({ ...formData, externalApiUrl: e.target.value })}
+                        placeholder="https://model-api.replit.app"
+                        required={formData.useExternalApi}
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Example: https://model-api.replit.app
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="font-semibold">External API Worker Limits</Label>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Configure parallel processing specifically for external API mode
+                      </p>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="externalApiPriceWorkers">Price Workers</Label>
+                          <Input
+                            id="externalApiPriceWorkers"
+                            data-testid="input-external-api-price-workers"
+                            type="number"
+                            min="1"
+                            max="50"
+                            value={formData.externalApiPriceWorkers}
+                            onChange={(e) => setFormData({ ...formData, externalApiPriceWorkers: e.target.value })}
+                          />
+                          <p className="text-xs text-gray-500 dark:text-gray-400">
+                            Recommended: 8-10
+                          </p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label htmlFor="externalApiPredictionWorkers">Prediction Workers</Label>
+                          <Input
+                            id="externalApiPredictionWorkers"
+                            data-testid="input-external-api-prediction-workers"
+                            type="number"
+                            min="1"
+                            max="50"
+                            value={formData.externalApiPredictionWorkers}
+                            onChange={(e) => setFormData({ ...formData, externalApiPredictionWorkers: e.target.value })}
+                          />
+                          <p className="text-xs text-gray-500 dark:text-gray-400">
+                            Recommended: 10-15
+                          </p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label htmlFor="externalApiBatchSize">Batch Size</Label>
+                          <Input
+                            id="externalApiBatchSize"
+                            data-testid="input-external-api-batch-size"
+                            type="number"
+                            min="1"
+                            max="100"
+                            value={formData.externalApiBatchSize}
+                            onChange={(e) => setFormData({ ...formData, externalApiBatchSize: e.target.value })}
+                          />
+                          <p className="text-xs text-gray-500 dark:text-gray-400">
+                            Recommended: 16
+                          </p>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

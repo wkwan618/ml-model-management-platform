@@ -153,6 +153,10 @@ class FMPClient:
             CHUNK_SIZE = 500
             total_hits = 0
             
+            # Debug: Log first few requests
+            if price_requests:
+                print(f"DEBUG: Sample price requests: {price_requests[:3]}", file=sys.stderr)
+            
             with conn.cursor(cursor_factory=RealDictCursor) as cursor:
                 for i in range(0, len(price_requests), CHUNK_SIZE):
                     chunk = price_requests[i:i + CHUNK_SIZE]
@@ -170,8 +174,16 @@ class FMPClient:
                         WHERE (ticker, date) IN ({values_clause})
                     """
                     
+                    # Debug: Log first query only
+                    if i == 0:
+                        print(f"DEBUG: First chunk query (first 200 chars): {query[:200]}", file=sys.stderr)
+                    
                     cursor.execute(query)
                     rows = cursor.fetchall()
+                    
+                    # Debug: Log first chunk results
+                    if i == 0:
+                        print(f"DEBUG: First chunk returned {len(rows)} rows", file=sys.stderr)
                     
                     # Update results with cached values
                     for row in rows:

@@ -770,7 +770,7 @@ class BacktestEngine:
                         prediction_result = predictions_dict[(ticker, entry_date_str)]
                         cache_hit = False  # Already tracked in parallel processing
                     else:
-                        # Fallback to sequential if parallel didn't run or failed
+                        # Fallback to sequential if parallel didn't run
                         prediction_result, cache_hit = get_or_create_prediction(
                             ticker=ticker,
                             as_of_date=entry_date_str,
@@ -780,6 +780,22 @@ class BacktestEngine:
                         )
                         
                         # Track cache performance
+                        if cache_hit:
+                            self.cache_hits += 1
+                        else:
+                            self.cache_misses += 1
+                    
+                    # If external API failed, fallback to local model
+                    if not prediction_result.get('success') and self.config.external_api_url:
+                        print(f"⚠️  External API failed for {ticker} on {entry_date_str}, falling back to local model", file=sys.stderr)
+                        prediction_result, cache_hit = get_or_create_prediction(
+                            ticker=ticker,
+                            as_of_date=entry_date_str,
+                            lookback_days=self.config.lookback_days,
+                            model_file_path=self.config.model_path,
+                            model_id=self.model_id
+                        )
+                        # Track cache performance for fallback
                         if cache_hit:
                             self.cache_hits += 1
                         else:
@@ -1064,7 +1080,7 @@ class BacktestEngine:
                         prediction_result = predictions_dict[(ticker, current_date_str)]
                         cache_hit = False  # Already tracked in parallel processing
                     else:
-                        # Fallback to sequential if parallel didn't run or failed
+                        # Fallback to sequential if parallel didn't run
                         prediction_result, cache_hit = get_or_create_prediction(
                             ticker=ticker,
                             as_of_date=current_date_str,
@@ -1074,6 +1090,22 @@ class BacktestEngine:
                         )
                         
                         # Track cache performance
+                        if cache_hit:
+                            self.cache_hits += 1
+                        else:
+                            self.cache_misses += 1
+                    
+                    # If external API failed, fallback to local model
+                    if not prediction_result.get('success') and self.config.external_api_url:
+                        print(f"⚠️  External API failed for {ticker} on {current_date_str}, falling back to local model", file=sys.stderr)
+                        prediction_result, cache_hit = get_or_create_prediction(
+                            ticker=ticker,
+                            as_of_date=current_date_str,
+                            lookback_days=self.config.lookback_days,
+                            model_file_path=self.config.model_path,
+                            model_id=self.model_id
+                        )
+                        # Track cache performance for fallback
                         if cache_hit:
                             self.cache_hits += 1
                         else:

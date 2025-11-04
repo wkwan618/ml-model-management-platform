@@ -62,13 +62,9 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
     Call external prediction API instead of using local model
     Maps external API response format to internal prediction format
     
-    NOTE: Cache checking is skipped in parallel mode to avoid database connection saturation.
-    With 50 parallel predictions, opening 50 simultaneous database connections would exceed
-    PostgreSQL connection limits and cause timeouts. Cache is still saved after prediction.
+    NOTE: Cache checking happens in batch BEFORE workers start (see _generate_predictions_parallel_warm).
+    This function only runs for cache misses, so it directly calls the external API.
     """
-    # SKIP cache check in parallel mode to avoid connection saturation
-    # Cache saving after prediction is OK (sequential, happens after prediction completes)
-    
     # Generate unique job ID for tracking
     job_id = str(uuid.uuid4())
     
@@ -140,18 +136,14 @@ def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model
     """
     Prediction function for warm workers - reuses cached model from _WORKER_MODEL_CACHE
     
-    NOTE: Cache checking is skipped in parallel mode to avoid database connection saturation.
-    With 50 parallel predictions, opening 50 simultaneous database connections would exceed
-    PostgreSQL connection limits and cause timeouts. Cache is still saved after prediction.
+    NOTE: Cache checking happens in batch BEFORE workers start (see _generate_predictions_parallel_warm).
+    This function only runs for cache misses, so it directly generates predictions.
     """
     global _WORKER_MODEL_CACHE
     
     cache_key = f"{model_path}_{lookback_days}"
     
-    # SKIP cache check in parallel mode to avoid connection saturation
-    # Cache saving after prediction is OK (sequential, happens after prediction completes)
-    
-    # Generate prediction using warm model
+    # Generate prediction using warm model (cache already checked in batch)
     try:
         # The model is already loaded in _WORKER_MODEL_CACHE by the initializer
         result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
@@ -520,6 +512,11 @@ class BacktestEngine:
         Generate predictions in parallel using persistent warm worker pool
         Workers load model ONCE and keep it in memory across ALL predictions throughout backtest
         
+        Uses batch cache checking to avoid database connection saturation:
+        1. Batch check cache for ALL predictions in ONE query (avoids 50 simultaneous connections)
+        2. Return cached results immediately
+        3. Only run workers for cache misses
+        
         Args:
             ticker_date_pairs: List of (ticker, date) tuples needing predictions
             
@@ -536,14 +533,34 @@ class BacktestEngine:
             print(f"ERROR: Worker pool not initialized!", file=sys.stderr)
             return {}
         
+        # STEP 1: Batch check cache for ALL predictions (single DB query)
+        cached_results = _batch_check_prediction_cache(ticker_date_pairs, self.model_id, db_url)
+        
+        if cached_results:
+            print(f"DEBUG: Batch cache check found {len(cached_results)}/{len(ticker_date_pairs)} cached predictions", file=sys.stderr)
+            for (ticker, date), result in cached_results.items():
+                predictions[(ticker, date)] = result
+                predictions[(ticker, date)]['_from_cache'] = True
+                self.cache_hits += 1
+        
+        # STEP 2: Identify cache misses that need workers
+        cache_misses = [(ticker, date) for ticker, date in ticker_date_pairs if (ticker, date) not in predictions]
+        
+        if not cache_misses:
+            print(f"DEBUG: All predictions served from cache! No workers needed.", file=sys.stderr)
+            self.sequential_prediction_time = time.time() - start_time
+            return predictions
+        
+        print(f"DEBUG: Running workers for {len(cache_misses)} cache misses", file=sys.stderr)
+        
         try:
-            # Submit prediction tasks to persistent worker pool
+            # STEP 3: Submit prediction tasks ONLY for cache misses
             future_to_ticker_date = {
                 self._worker_pool.submit(
                     _predict_with_routing,
                     ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url, self.config.external_api_url
                 ): (ticker, date)
-                for ticker, date in ticker_date_pairs
+                for ticker, date in cache_misses
             }
             
             # Collect results as they complete with timeout to prevent infinite hangs
@@ -565,14 +582,11 @@ class BacktestEngine:
                         result_dict = future.result(timeout=30)
                         predictions[(ticker, date)] = result_dict['result']
                         
-                        # Track cache hits/misses and external API calls
-                        if result_dict['cache_hit']:
-                            self.cache_hits += 1
-                        else:
-                            self.cache_misses += 1
-                            # Track if this was an external API call
-                            if 'job_id' in result_dict:
-                                self.external_api_calls += 1
+                        # Track misses and external API calls (cache hits already tracked in batch check)
+                        self.cache_misses += 1
+                        # Track if this was an external API call
+                        if 'job_id' in result_dict:
+                            self.external_api_calls += 1
                             
                     except Exception as e:
                         print(f"ERROR in warm worker for {ticker} on {date}: {e}", file=sys.stderr)
@@ -582,7 +596,8 @@ class BacktestEngine:
                 print(f"\n{'='*60}", file=sys.stderr)
                 print(f"!!! WORKER POOL TIMEOUT - Some predictions did not complete in time !!!", file=sys.stderr)
                 print(f"{'='*60}", file=sys.stderr)
-                print(f"Completed {len(predictions)}/{len(ticker_date_pairs)} predictions before timeout", file=sys.stderr)
+                total_completed = len([p for p in predictions.values() if p.get('success', False)])
+                print(f"Completed {total_completed}/{len(ticker_date_pairs)} predictions before timeout", file=sys.stderr)
                 # Cancel any remaining futures
                 for future in future_to_ticker_date:
                     if not future.done():
@@ -1496,8 +1511,71 @@ class BacktestEngine:
 # Sequential predictions with warm model are faster than ProcessPoolExecutor workers
 
 
+def _batch_check_prediction_cache(ticker_date_pairs: List[Tuple[str, str]], model_id: Optional[int], db_url: str) -> Dict[Tuple[str, str], Dict]:
+    """
+    Batch check prediction cache for multiple ticker/date pairs in a single query
+    
+    Args:
+        ticker_date_pairs: List of (ticker, date) tuples to check
+        model_id: Model ID to filter by
+        db_url: Database connection string
+        
+    Returns:
+        Dict mapping (ticker, date) -> prediction result (only cached items)
+    """
+    if not model_id or not db_url or not ticker_date_pairs:
+        return {}
+    
+    cached_predictions = {}
+    conn = None
+    
+    try:
+        conn = psycopg2.connect(db_url)
+        cursor = conn.cursor()
+        
+        # Build query with IN clause for efficient batch lookup
+        placeholders = ','.join(['(%s, %s)' for _ in ticker_date_pairs])
+        query = f"""
+            SELECT ticker, as_of_date, prediction, confidence, up_probability, down_probability
+            FROM predictions
+            WHERE model_id = %s
+            AND (ticker, as_of_date) IN ({placeholders})
+        """
+        
+        # Flatten ticker_date_pairs for query parameters
+        params = [model_id]
+        for ticker, date in ticker_date_pairs:
+            params.extend([ticker, date])
+        
+        cursor.execute(query, params)
+        results = cursor.fetchall()
+        cursor.close()
+        
+        # Map results back to (ticker, date) tuples
+        for row in results:
+            ticker, date, prediction, confidence, up_prob, down_prob = row
+            cached_predictions[(ticker, date)] = {
+                'success': True,
+                'prediction': {
+                    'prediction': prediction,
+                    'confidence': float(confidence) if confidence else 0.0,
+                    'up_probability': float(up_prob) if up_prob else 0.0,
+                    'down_probability': float(down_prob) if down_prob else 0.0,
+                    'is_high_confidence': float(confidence) >= 0.7 if confidence else False
+                }
+            }
+        
+    except Exception as e:
+        print(f"Batch cache check failed: {str(e)}", file=sys.stderr)
+    finally:
+        if conn:
+            conn.close()
+    
+    return cached_predictions
+
+
 def _check_prediction_cache(ticker: str, as_of_date: str, model_id: Optional[int], db_url: str) -> Optional[Dict]:
-    """Check if prediction exists in cache"""
+    """Check if prediction exists in cache (single query - used in sequential mode)"""
     if not model_id or not db_url:
         return None
     

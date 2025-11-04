@@ -1,0 +1,56 @@
+2025-11-04 01:13:05.31
+73ea0d72
+User
+warnings.warn(
+2025-11-04 01:13:05.33
+73ea0d72
+User
+Backtest 17 stderr: [External API] Job 7e45bb9e-feea-4488-af02-902596ab06be: Calling TSLA @ 2023-05-08
+2025-11-04 01:13:05.35
+73ea0d72
+User
+Backtest 17 stderr: /home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/urllib3/connectionpool.py:1097: InsecureRequestWarning: Unverified HTTPS request is being made to host 'model-api.replit.app'. Adding certificate verification is strongly advised. See: https://urllib3.readthedocs.io/en/latest/advanced-usage.html#tls-warnings
+2025-11-04 01:13:05.35
+73ea0d72
+User
+warnings.warn(
+2025-11-04 01:13:05.63
+73ea0d72
+User
+Backtest 17 stderr: [External API] Job 982f6b5f-1e7f-4e6f-a251-43ea140996df: Success for MSFT @ 2023-05-08
+2025-11-04 01:13:05.93
+73ea0d72
+User
+Backtest 17 stderr: [External API] Job 657a6478-0bce-4664-afb6-74aa7784960f: Calling LLY @ 2023-05-08
+2025-11-04 01:13:05.94
+73ea0d72
+User
+Backtest 17 stderr: /home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/urllib3/connectionpool.py:1097: InsecureRequestWarning: Unverified HTTPS request is being made to host 'model-api.replit.app'. Adding certificate verification is strongly advised. See: https://urllib3.readthedocs.io/en/latest/advanced-usage.html#tls-warnings
+2025-11-04 01:13:05.94
+73ea0d72
+User
+warnings.warn(
+2025-11-04 01:13:08.67
+73ea0d72
+User
+Backtest 17 stderr: [External API] Job fefc7aed-7308-480a-8b03-4bf27f0832f9: Success for NVDA @ 2023-05-08
+2025-11-04 01:13:08.94
+73ea0d72
+User
+Backtest 17 stderr: [External API] Job d165d8bb-d234-46ab-8d96-7b0feeabec13: Calling V @ 2023-05-08
+2025-11-04 01:13:08.95
+73ea0d72
+User
+Backtest 17 stderr: /home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/urllib3/connectionpool.py:1097: InsecureRequestWarning: Unverified HTTPS request is being made to host 'model-api.replit.app'. Adding certificate verification is strongly advised. See: https://urllib3.readthedocs.io/en/latest/advanced-usage.html#tls-warnings
+2025-11-04 01:13:08.95
+73ea0d72
+User
+warnings.warn(
+2025-11-04 04:43:10.73
+73ea0d72
+System
+system: received signal terminated
+2025-11-04 07:11:54.06
+73ea0d72
+System
+starting up user application

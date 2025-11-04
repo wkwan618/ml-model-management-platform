@@ -16,6 +16,7 @@ import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import uuid
+import signal
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from fmp_client import FMPClient
@@ -82,7 +83,7 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
                 "lookbackDays": str(lookback_days),
                 "jobId": job_id  # Include job ID in request for tracking
             },
-            timeout=60,  # 1 minute timeout for ML inference
+            timeout=20,  # 20 second timeout - fail fast to avoid system timeouts
             verify=False  # Skip SSL verification for Replit-to-Replit communication
         )
         response.raise_for_status()
@@ -327,6 +328,9 @@ class BacktestEngine:
         self.price_cache_misses = 0
         # Persistent worker pool for warm predictions
         self._worker_pool = None
+        # Signal handling - interruption flag
+        self._interrupted = False
+        self._interrupted_message = None
     
     def _update_progress(self, progress_pct: int):
         """Update backtest progress in database"""
@@ -353,6 +357,43 @@ class BacktestEngine:
             print(f"Progress updated: {progress_pct}%", file=sys.stderr)
         except Exception as e:
             print(f"Failed to update progress: {e}", file=sys.stderr)
+    
+    def _handle_signal(self, signum, frame):
+        """Signal handler for graceful shutdown"""
+        signal_name = signal.Signals(signum).name
+        print(f"\n[SIGNAL] Received {signal_name} - initiating graceful shutdown", file=sys.stderr)
+        self._interrupted = True
+        self._interrupted_message = f"Interrupted by system signal {signal_name}"
+    
+    def _mark_interrupted(self, message: str):
+        """Mark backtest as interrupted in database"""
+        if not self.backtest_id:
+            return
+        
+        db_url = os.environ.get('DATABASE_URL', '')
+        if not db_url:
+            return
+        
+        try:
+            conn = psycopg2.connect(db_url)
+            cursor = conn.cursor()
+            
+            # Use last known progress from equity history
+            last_progress = self.equity_history[-1]['progress'] if self.equity_history else 0
+            
+            cursor.execute("""
+                UPDATE backtests
+                SET status = 'failed',
+                    progress = %s
+                WHERE id = %s
+            """, (last_progress, self.backtest_id))
+            
+            conn.commit()
+            cursor.close()
+            conn.close()
+            print(f"[INTERRUPTED] Backtest marked as failed at {last_progress}% progress: {message}", file=sys.stderr)
+        except Exception as e:
+            print(f"Failed to mark backtest as interrupted: {e}", file=sys.stderr)
     
     def _get_allocation_pct_for_ticker(self, ticker: str) -> float:
         """
@@ -643,6 +684,22 @@ class BacktestEngine:
         
         # Process each trading date
         for date_idx, entry_date in enumerate(trading_dates):
+            # Check for interruption signal
+            if self._interrupted:
+                print(f"\n[INTERRUPTED] Stopping backtest at period {date_idx + 1}/{len(trading_dates)}", file=sys.stderr)
+                self._mark_interrupted(self._interrupted_message or "Interrupted during execution")
+                # Gracefully shutdown worker pool if exists
+                if self._worker_pool:
+                    print(f"[INTERRUPTED] Shutting down worker pool", file=sys.stderr)
+                    self._worker_pool.shutdown(wait=False, cancel_futures=True)
+                    self._worker_pool = None
+                return {
+                    'success': False,
+                    'error': self._interrupted_message or "Backtest interrupted",
+                    'trades': self.trades,
+                    'performance': self._calculate_performance()
+                }
+            
             # Update progress (15% to 90% based on dates processed)
             progress = 15 + int(75 * (date_idx / len(trading_dates)))
             self._update_progress(progress)
@@ -867,6 +924,22 @@ class BacktestEngine:
         
         # Process each trading day
         for day_idx, current_date in enumerate(all_trading_days):
+            # Check for interruption signal
+            if self._interrupted:
+                print(f"\n[INTERRUPTED] Stopping backtest at day {day_idx + 1}/{len(all_trading_days)}", file=sys.stderr)
+                self._mark_interrupted(self._interrupted_message or "Interrupted during execution")
+                # Gracefully shutdown worker pool if exists
+                if self._worker_pool:
+                    print(f"[INTERRUPTED] Shutting down worker pool", file=sys.stderr)
+                    self._worker_pool.shutdown(wait=False, cancel_futures=True)
+                    self._worker_pool = None
+                return {
+                    'success': False,
+                    'error': self._interrupted_message or "Backtest interrupted",
+                    'trades': self.trades,
+                    'performance': self._calculate_performance()
+                }
+            
             # Update progress (15% to 90% based on days processed)
             progress = 15 + int(75 * (day_idx / len(all_trading_days)))
             self._update_progress(progress)
@@ -1480,6 +1553,11 @@ def main():
         
         # Run backtest
         engine = BacktestEngine(config, model_id=model_id, backtest_id=backtest_id)
+        
+        # Register signal handlers for graceful shutdown
+        signal.signal(signal.SIGTERM, engine._handle_signal)
+        signal.signal(signal.SIGINT, engine._handle_signal)  # Also handle Ctrl+C
+        
         result = engine.run_backtest()
         
         # Mark as 100% complete if backtest succeeded

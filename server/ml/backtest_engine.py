@@ -543,9 +543,18 @@ class BacktestEngine:
             }
             
             # Collect results as they complete with timeout to prevent infinite hangs
-            # Use 60 second timeout per batch to prevent deadlock
+            # Since workers run in PARALLEL, timeout is based on slowest single prediction, not sum
+            # External API: Can take 20-40s per prediction with network latency
+            # Local model: Can take 60-90s per batch due to chart generation + ML inference
+            # Use generous timeout to avoid false positives, but still prevent infinite hangs
+            if self.config.external_api_url:
+                batch_timeout = 180  # 3 minutes for external API (generous for network issues)
+            else:
+                batch_timeout = 120  # 2 minutes for local models (chart gen + inference)
+            print(f"DEBUG: Batch timeout set to {batch_timeout}s (parallel workers)", file=sys.stderr)
+            
             try:
-                for future in as_completed(future_to_ticker_date, timeout=60):
+                for future in as_completed(future_to_ticker_date, timeout=batch_timeout):
                     ticker, date = future_to_ticker_date[future]
                     try:
                         # Get result with additional timeout

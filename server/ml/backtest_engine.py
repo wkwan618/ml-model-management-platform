@@ -1488,11 +1488,23 @@ def _save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, predi
         cursor = conn.cursor()
         
         prediction_data = prediction_result['prediction']
+        
+        # Check if prediction already exists first
+        cursor.execute("""
+            SELECT id FROM predictions 
+            WHERE ticker = %s AND as_of_date = %s AND model_id = %s
+            LIMIT 1
+        """, (ticker, as_of_date, model_id))
+        
+        if cursor.fetchone():
+            # Already cached, skip insert
+            cursor.close()
+            return
+        
         cursor.execute("""
             INSERT INTO predictions 
             (model_id, ticker, as_of_date, prediction, confidence, up_probability, down_probability)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT DO NOTHING
         """, (
             model_id,
             ticker,
@@ -1505,8 +1517,8 @@ def _save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, predi
         
         conn.commit()
         cursor.close()
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"Failed to save prediction to cache: {str(e)}", file=sys.stderr)
     finally:
         if conn:
             conn.close()

@@ -542,25 +542,40 @@ class BacktestEngine:
                 for ticker, date in ticker_date_pairs
             }
             
-            # Collect results as they complete
-            for future in as_completed(future_to_ticker_date):
-                ticker, date = future_to_ticker_date[future]
-                try:
-                    result_dict = future.result()
-                    predictions[(ticker, date)] = result_dict['result']
-                    
-                    # Track cache hits/misses and external API calls
-                    if result_dict['cache_hit']:
-                        self.cache_hits += 1
-                    else:
-                        self.cache_misses += 1
-                        # Track if this was an external API call
-                        if 'job_id' in result_dict:
-                            self.external_api_calls += 1
+            # Collect results as they complete with timeout to prevent infinite hangs
+            # Use 60 second timeout per batch to prevent deadlock
+            try:
+                for future in as_completed(future_to_ticker_date, timeout=60):
+                    ticker, date = future_to_ticker_date[future]
+                    try:
+                        # Get result with additional timeout
+                        result_dict = future.result(timeout=30)
+                        predictions[(ticker, date)] = result_dict['result']
                         
-                except Exception as e:
-                    print(f"ERROR in warm worker for {ticker} on {date}: {e}", file=sys.stderr)
-                    predictions[(ticker, date)] = {'success': False, 'error': str(e)}
+                        # Track cache hits/misses and external API calls
+                        if result_dict['cache_hit']:
+                            self.cache_hits += 1
+                        else:
+                            self.cache_misses += 1
+                            # Track if this was an external API call
+                            if 'job_id' in result_dict:
+                                self.external_api_calls += 1
+                            
+                    except Exception as e:
+                        print(f"ERROR in warm worker for {ticker} on {date}: {e}", file=sys.stderr)
+                        predictions[(ticker, date)] = {'success': False, 'error': str(e)}
+            
+            except TimeoutError:
+                print(f"\n{'='*60}", file=sys.stderr)
+                print(f"!!! WORKER POOL TIMEOUT - Some predictions did not complete in time !!!", file=sys.stderr)
+                print(f"{'='*60}", file=sys.stderr)
+                print(f"Completed {len(predictions)}/{len(ticker_date_pairs)} predictions before timeout", file=sys.stderr)
+                # Cancel any remaining futures
+                for future in future_to_ticker_date:
+                    if not future.done():
+                        future.cancel()
+                print(f"{'='*60}\n", file=sys.stderr)
+                # Return partial results rather than failing completely
         
         except Exception as e:
             print(f"\n{'='*60}", file=sys.stderr)

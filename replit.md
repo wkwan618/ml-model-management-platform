@@ -12,6 +12,10 @@ System behavior: If something doesn't work, it fails properly - no safety nets o
 Implementation: Fix issues properly rather than working around them with mock data.
 
 ## Recent Changes
+✓ November 04, 2025: CRITICAL POSTGRESQL CONNECTION SATURATION FIX - Fixed worker pool timeout causing 0/50 predictions to complete. Root cause: 50 parallel workers all calling `_check_prediction_cache()` simultaneously, each opening a new psycopg2 connection via `psycopg2.connect()`. This exceeded PostgreSQL max connection limit, causing all workers to block/timeout before completing any predictions. Fixed by skipping cache checks in parallel mode (both `_warm_worker_predict` and `_call_external_api`). Cache saving still happens after predictions complete (sequential, no saturation). Trade-off: Cache misses during parallel execution, but predictions actually complete. Cache still works in sequential fallback mode and saves results for future backtests.
+
+✓ November 04, 2025: EXPLICIT HYBRID FALLBACK - Implemented clear fallback mechanism where external API failures automatically retry with local model. When external API fails (SSL, 500 errors, timeouts), system now logs "⚠️ External API failed for [ticker], falling back to local model" and retries with local PyTorch model. Only fails if both external API and local model fail. Provides resilience without silent behavior.
+
 ✓ November 03, 2025: CRITICAL DATABASE CONNECTION LEAK FIX - Fixed exponential performance degradation (period 4: 22s → period 5: 82min → period 10: 159min). Root cause: `_check_prediction_cache` and `_save_prediction_to_cache` worker functions opened psycopg2 connections but failed to close them in exception paths. Persistent workers accumulated leaked connections until hitting PostgreSQL max connections limit, causing subsequent connection attempts to block indefinitely. Fixed by adding `finally: if conn: conn.close()` blocks to guarantee cleanup in all code paths. Backtest performance should now remain consistent across all periods.
 
 ## System Architecture

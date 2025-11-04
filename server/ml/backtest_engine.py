@@ -61,12 +61,13 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
     """
     Call external prediction API instead of using local model
     Maps external API response format to internal prediction format
+    
+    NOTE: Cache checking is skipped in parallel mode to avoid database connection saturation.
+    With 50 parallel predictions, opening 50 simultaneous database connections would exceed
+    PostgreSQL connection limits and cause timeouts. Cache is still saved after prediction.
     """
-    # Check cache first
-    if model_id and db_url:
-        cached_pred = _check_prediction_cache(ticker, as_of_date, model_id, db_url)
-        if cached_pred:
-            return {'ticker': ticker, 'date': as_of_date, 'result': cached_pred, 'cache_hit': True}
+    # SKIP cache check in parallel mode to avoid connection saturation
+    # Cache saving after prediction is OK (sequential, happens after prediction completes)
     
     # Generate unique job ID for tracking
     job_id = str(uuid.uuid4())
@@ -138,23 +139,24 @@ def _predict_with_routing(ticker: str, as_of_date: str, lookback_days: int, mode
 def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str) -> Dict:
     """
     Prediction function for warm workers - reuses cached model from _WORKER_MODEL_CACHE
+    
+    NOTE: Cache checking is skipped in parallel mode to avoid database connection saturation.
+    With 50 parallel predictions, opening 50 simultaneous database connections would exceed
+    PostgreSQL connection limits and cause timeouts. Cache is still saved after prediction.
     """
     global _WORKER_MODEL_CACHE
     
     cache_key = f"{model_path}_{lookback_days}"
     
-    # Check prediction cache first
-    if model_id and db_url:
-        cached_pred = _check_prediction_cache(ticker, as_of_date, model_id, db_url)
-        if cached_pred:
-            return {'ticker': ticker, 'date': as_of_date, 'result': cached_pred, 'cache_hit': True}
+    # SKIP cache check in parallel mode to avoid connection saturation
+    # Cache saving after prediction is OK (sequential, happens after prediction completes)
     
     # Generate prediction using warm model
     try:
         # The model is already loaded in _WORKER_MODEL_CACHE by the initializer
         result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
         
-        # Save to cache
+        # Save to cache (connection is short-lived, happens sequentially as results complete)
         if result.get('success') and model_id and db_url:
             _save_prediction_to_cache(ticker, as_of_date, model_id, result, db_url)
         

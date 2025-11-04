@@ -331,6 +331,8 @@ class BacktestEngine:
         # Signal handling - interruption flag
         self._interrupted = False
         self._interrupted_message = None
+        # Failed predictions tracking
+        self.failed_predictions: List[Dict] = []
     
     def _update_progress(self, progress_pct: int):
         """Update backtest progress in database"""
@@ -784,7 +786,15 @@ class BacktestEngine:
                             self.cache_misses += 1
                     
                     if not prediction_result.get('success'):
-                        print(f"Prediction failed for {ticker} on {entry_date_str}: {prediction_result.get('error')}", file=sys.stderr)
+                        error_msg = prediction_result.get('error', 'Unknown error')
+                        print(f"Prediction failed for {ticker} on {entry_date_str}: {error_msg}", file=sys.stderr)
+                        # Track failed prediction
+                        self.failed_predictions.append({
+                            'ticker': ticker,
+                            'date': entry_date_str,
+                            'error': error_msg,
+                            'strategy': 'entry_only'
+                        })
                         continue
                     
                     # Extract prediction details
@@ -877,6 +887,10 @@ class BacktestEngine:
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
+            'failed_predictions': {
+                'count': len(self.failed_predictions),
+                'details': self.failed_predictions
+            },
             'cache_stats': {
                 'prediction_cache_hits': self.cache_hits,
                 'prediction_cache_misses': self.cache_misses,
@@ -1066,7 +1080,15 @@ class BacktestEngine:
                             self.cache_misses += 1
                     
                     if not prediction_result.get('success'):
-                        print(f"Prediction failed for {ticker} on {current_date_str}: {prediction_result.get('error')}", file=sys.stderr)
+                        error_msg = prediction_result.get('error', 'Unknown error')
+                        print(f"Prediction failed for {ticker} on {current_date_str}: {error_msg}", file=sys.stderr)
+                        # Track failed prediction
+                        self.failed_predictions.append({
+                            'ticker': ticker,
+                            'date': current_date_str,
+                            'error': error_msg,
+                            'strategy': 'recurring'
+                        })
                         continue
                     
                     # Extract prediction details
@@ -1205,6 +1227,10 @@ class BacktestEngine:
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
+            'failed_predictions': {
+                'count': len(self.failed_predictions),
+                'details': self.failed_predictions
+            },
             'cache_stats': {
                 'prediction_cache_hits': self.cache_hits,
                 'prediction_cache_misses': self.cache_misses,

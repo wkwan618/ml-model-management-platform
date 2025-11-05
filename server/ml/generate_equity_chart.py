@@ -35,43 +35,72 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     ending_equity = equity_values[-1]
     total_return_pct = ((ending_equity - starting_equity) / starting_equity) * 100
     
-    # Create figure
-    fig, ax = plt.subplots(figsize=(12, 6))
+    # Count tickers if ticker_list_str contains comma-separated tickers
+    ticker_count = len(ticker_list_str.split(',')) if ',' in ticker_list_str else 1
+    ticker_display = f"{ticker_count} Tickers" if ticker_count > 3 else ticker_list_str
+    
+    # Create figure with larger size for better readability
+    fig, ax = plt.subplots(figsize=(14, 7))
     
     # Plot equity curve
-    ax.plot(dates, equity_values, linewidth=2, color='#2563eb', label='Portfolio Value')
-    ax.fill_between(dates, equity_values, starting_equity, alpha=0.1, color='#2563eb')
+    ax.plot(dates, equity_values, linewidth=2.5, color='#2563eb', label='Portfolio Value')
+    ax.fill_between(dates, equity_values, starting_equity, alpha=0.15, color='#2563eb')
     
     # Add horizontal line at starting equity
-    ax.axhline(y=starting_equity, color='gray', linestyle='--', alpha=0.5, label='Starting Capital')
+    ax.axhline(y=starting_equity, color='gray', linestyle='--', alpha=0.5, linewidth=1.5, label='Starting Capital')
     
     # Formatting
-    ax.set_xlabel('Date', fontsize=12)
-    ax.set_ylabel('Portfolio Value ($)', fontsize=12)
-    ax.set_title(f'Backtest Equity Curve - {ticker_list_str}\nTotal Return: ${ending_equity - starting_equity:,.2f} ({total_return_pct:+.2f}%)', 
-                fontsize=14, fontweight='bold')
+    ax.set_xlabel('Date', fontsize=13, fontweight='semibold')
+    ax.set_ylabel('Portfolio Value', fontsize=13, fontweight='semibold')
     
-    # Format y-axis as currency
-    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda x, p: f'${x:,.0f}'))
+    # Improved title - shorter and cleaner
+    ax.set_title(f'Backtest Equity Curve — {ticker_display}\n'
+                f'Return: ${ending_equity - starting_equity:,.2f} ({total_return_pct:+.2f}%) • '
+                f'Starting: ${starting_equity:,.2f} • Ending: ${ending_equity:,.2f}', 
+                fontsize=15, fontweight='bold', pad=20)
     
-    # Format x-axis dates
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d'))
-    ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+    # Format y-axis as currency with better formatting
+    def currency_formatter(x, p):
+        if abs(x) >= 1_000_000:
+            return f'${x/1_000_000:.1f}M'
+        elif abs(x) >= 1_000:
+            return f'${x/1_000:.0f}K'
+        else:
+            return f'${x:,.0f}'
     
-    # Rotate date labels
-    plt.xticks(rotation=45, ha='right')
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(currency_formatter))
     
-    # Grid
-    ax.grid(True, alpha=0.3, linestyle='--')
+    # Format x-axis dates - show fewer labels for clarity
+    date_range = (dates[-1] - dates[0]).days
+    if date_range > 365:
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %Y'))
+        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+    elif date_range > 90:
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+        ax.xaxis.set_major_locator(mdates.WeekdayLocator(interval=2))
+    else:
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%m/%d'))
+        ax.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, date_range // 10)))
     
-    # Legend
-    ax.legend(loc='best')
+    # Rotate date labels less aggressively
+    plt.xticks(rotation=30, ha='right')
+    
+    # Grid - more subtle and professional
+    ax.grid(True, alpha=0.25, linestyle='--', linewidth=0.8, color='gray')
+    ax.set_axisbelow(True)  # Grid behind the plot
+    
+    # Legend with better styling
+    ax.legend(loc='upper left', framealpha=0.95, fontsize=11, edgecolor='gray')
+    
+    # Add subtle background color
+    ax.set_facecolor('#fafafa')
+    fig.patch.set_facecolor('white')
     
     # Tight layout to prevent label cutoff
     plt.tight_layout()
     
-    # Save figure
-    plt.savefig(output_path, dpi=100, bbox_inches='tight')
+    # Save figure with higher DPI for better quality
+    plt.savefig(output_path, dpi=120, bbox_inches='tight', facecolor='white')
     plt.close()
     
     print(f"Equity chart saved to: {output_path}", file=sys.stderr)

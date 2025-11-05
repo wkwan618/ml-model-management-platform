@@ -54,6 +54,7 @@ export const backtests = pgTable("backtests", {
   multipleBatch: boolean("multiple_batch").notNull().default(false),
   preventOverlappingPositions: boolean("prevent_overlapping_positions").notNull().default(false),
   allocationType: text("allocation_type").notNull().default("fixed"),
+  allocationMode: text("allocation_mode").notNull().default("relative"),
   customAllocations: jsonb("custom_allocations"),
   externalApiUrl: text("external_api_url"),
   status: text("status").notNull().default("pending"),

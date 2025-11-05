@@ -189,6 +189,7 @@ class BacktestConfig:
     multiple_batch: bool = False
     prevent_overlapping_positions: bool = False  # Skip ticker if allocation is already full
     allocation_type: str = "fixed"  # 'fixed' or 'custom'
+    allocation_mode: str = "relative"  # 'relative' (% of current equity) or 'absolute' (fixed $ from initial)
     lookback_days: int = 20  # Default lookback period for model
     custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
     external_api_url: Optional[str] = None  # If provided, use external API instead of local model
@@ -327,6 +328,24 @@ class BacktestEngine:
         self._interrupted_message = None
         # Failed predictions tracking
         self.failed_predictions: List[Dict] = []
+        # Fixed allocation amounts for absolute mode (calculated once from initial capital)
+        self.fixed_allocations: Dict[str, float] = {}
+        self._calculate_fixed_allocations()
+    
+    def _calculate_fixed_allocations(self):
+        """
+        Calculate fixed dollar allocation amounts for each ticker based on initial capital.
+        Only used when allocation_mode is 'absolute'.
+        """
+        if self.config.allocation_mode != "absolute":
+            return
+        
+        # Calculate fixed allocation for each ticker
+        for ticker in self.config.tickers:
+            allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+            fixed_amount = self.config.starting_capital * (allocation_pct / 100.0)
+            self.fixed_allocations[ticker] = fixed_amount
+            print(f"Fixed allocation for {ticker}: ${fixed_amount:,.2f} ({allocation_pct}% of ${self.config.starting_capital:,.2f})", file=sys.stderr)
     
     def _update_progress(self, progress_pct: int):
         """Update backtest progress and live data in database"""
@@ -459,8 +478,13 @@ class BacktestEngine:
             return False
         
         # Get max allocation for this ticker
-        allocation_pct = self._get_allocation_pct_for_ticker(ticker)
-        max_position_value = available_budget * (allocation_pct / 100.0)
+        if self.config.allocation_mode == "absolute":
+            # Use fixed dollar amount calculated from initial capital
+            max_position_value = self.fixed_allocations.get(ticker, 0)
+        else:
+            # Use percentage of available budget (relative mode)
+            allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+            max_position_value = available_budget * (allocation_pct / 100.0)
         
         # Get current allocation for this ticker
         current_allocation = self._get_current_allocation_for_ticker(ticker)
@@ -877,8 +901,13 @@ class BacktestEngine:
                         continue
                     
                     # Calculate position size using allocation for this ticker
-                    allocation_pct = self._get_allocation_pct_for_ticker(ticker)
-                    max_position_value = self.current_equity * (allocation_pct / 100.0)
+                    if self.config.allocation_mode == "absolute":
+                        # Use fixed dollar amount calculated from initial capital
+                        max_position_value = self.fixed_allocations.get(ticker, 0)
+                    else:
+                        # Use percentage of current equity (relative mode)
+                        allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+                        max_position_value = self.current_equity * (allocation_pct / 100.0)
                     shares = int(max_position_value / entry_price)
                     
                     if shares <= 0:
@@ -1222,9 +1251,14 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - missing price data", file=sys.stderr)
                         continue
                     
-                    # Calculate position size using available budget and allocation for this ticker
-                    allocation_pct = self._get_allocation_pct_for_ticker(ticker)
-                    max_position_value = available_budget * (allocation_pct / 100.0)
+                    # Calculate position size using allocation for this ticker
+                    if self.config.allocation_mode == "absolute":
+                        # Use fixed dollar amount calculated from initial capital
+                        max_position_value = self.fixed_allocations.get(ticker, 0)
+                    else:
+                        # Use percentage of available budget (relative mode)
+                        allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+                        max_position_value = available_budget * (allocation_pct / 100.0)
                     shares = int(max_position_value / entry_price)
                     
                     if shares <= 0:

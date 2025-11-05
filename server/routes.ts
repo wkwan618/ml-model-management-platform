@@ -626,7 +626,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ 
         id: backtest.id,
         status: backtest.status,
-        progress: backtest.progress || 0
+        progress: backtest.progress || 0,
+        liveData: backtest.liveData || null
       });
     } catch (error) {
       console.error("Error fetching backtest progress:", error);

@@ -36,7 +36,7 @@ export default function BacktestDetailPage() {
     enabled: !!backtestId,
     refetchInterval: (query) => {
       const backtest = query.state.data?.backtest;
-      return backtest?.status === "running" ? 2000 : false;
+      return backtest?.status === "running" ? 300000 : false; // 5 minutes
     }
   });
 

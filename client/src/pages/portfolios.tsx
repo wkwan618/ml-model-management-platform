@@ -11,7 +11,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, FolderOpen } from "lucide-react";
+import { Plus, Pencil, Trash2, FolderOpen, Copy } from "lucide-react";
 import type { Portfolio } from "@shared/schema";
 
 const portfolioFormSchema = z.object({
@@ -149,6 +149,15 @@ export default function PortfoliosPage() {
     if (window.confirm(`Are you sure you want to delete "${portfolio.name}"?`)) {
       deleteMutation.mutate(portfolio.id);
     }
+  };
+
+  const handleDuplicate = (portfolio: Portfolio) => {
+    createForm.reset({
+      name: `${portfolio.name} (Copy)`,
+      tickers: portfolio.tickers.join(', '),
+      description: portfolio.description || "",
+    });
+    setIsCreateDialogOpen(true);
   };
 
   return (
@@ -292,7 +301,16 @@ export default function PortfoliosPage() {
                       </p>
                     </div>
                   )}
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex gap-2 pt-2 flex-wrap">
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={() => handleDuplicate(portfolio)}
+                      data-testid={`button-duplicate-${portfolio.id}`}
+                    >
+                      <Copy className="mr-2 h-3 w-3" />
+                      Duplicate
+                    </Button>
                     <Button 
                       variant="outline" 
                       size="sm" 

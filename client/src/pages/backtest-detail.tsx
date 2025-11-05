@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +19,7 @@ import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Backtest, BacktestTrade } from "@shared/schema";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 
 export default function BacktestDetailPage() {
   const params = useParams<{ id: string }>();
@@ -39,6 +40,39 @@ export default function BacktestDetailPage() {
       return backtest?.status === "running" ? 300000 : false; // 5 minutes
     }
   });
+
+  // Fetch progress with live data when backtest is running
+  const { data: progressData } = useQuery<{
+    id: number;
+    status: string;
+    progress: number;
+    liveData: {
+      currentEquity: number;
+      equityPoints: Array<{ date: string; equity: number }>;
+      recentTrades: Array<{
+        ticker: string;
+        entryDate: string;
+        exitDate: string;
+        pnl: number;
+        pnlPct: number;
+        direction: string;
+      }>;
+      totalTrades: number;
+      activePositions: number;
+    } | null;
+  }>({
+    queryKey: [`/api/backtests/${backtestId}/progress`],
+    enabled: !!backtestId && data?.backtest?.status === "running",
+    refetchInterval: 5000, // 5 seconds when running
+  });
+
+  // When backtest completes, immediately refresh the main backtest query
+  useEffect(() => {
+    if (progressData?.status && progressData.status !== "running") {
+      // Backtest completed or failed - refresh main query to show final results
+      queryClient.invalidateQueries({ queryKey: [`/api/backtests/${backtestId}`] });
+    }
+  }, [progressData?.status, backtestId]);
 
   const handleDelete = async () => {
     try {
@@ -137,23 +171,113 @@ export default function BacktestDetailPage() {
 
       {backtest.status === "running" && (
         <Card className="mb-6 border-blue-200 dark:border-blue-800">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-center mb-4">
-              <Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400" />
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Loader2 className="w-5 h-5 animate-spin text-blue-600 dark:text-blue-400" />
+                  Backtest Running...
+                </CardTitle>
+                <CardDescription>Live preview updates every 5 seconds</CardDescription>
+              </div>
+              <div className="text-right">
+                {progressData?.liveData && (
+                  <div className="text-sm">
+                    <div className="font-semibold text-gray-900 dark:text-white">
+                      ${progressData.liveData.currentEquity.toFixed(2)}
+                    </div>
+                    <div className="text-gray-600 dark:text-gray-400">
+                      {progressData.liveData.totalTrades} trades • {progressData.liveData.activePositions} active
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-            <h3 className="text-center text-lg font-semibold mb-2 text-gray-900 dark:text-white">
-              Backtest is running...
-            </h3>
-            <p className="text-center text-gray-600 dark:text-gray-400 mb-4">
-              This may take a few minutes depending on the date range and number of tickers. You can leave this page and come back later.
-            </p>
-            {backtest.progress !== null && backtest.progress !== undefined && (
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {progressData?.liveData?.equityPoints && progressData.liveData.equityPoints.length > 0 ? (
+              <div className="space-y-4">
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={progressData.liveData.equityPoints}>
+                      <CartesianGrid strokeDasharray="3 3" className="stroke-gray-200 dark:stroke-gray-700" />
+                      <XAxis 
+                        dataKey="date" 
+                        tick={{ fontSize: 12 }}
+                        className="text-gray-600 dark:text-gray-400"
+                      />
+                      <YAxis 
+                        tick={{ fontSize: 12 }}
+                        className="text-gray-600 dark:text-gray-400"
+                        domain={['auto', 'auto']}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                          border: '1px solid #e5e7eb',
+                          borderRadius: '6px'
+                        }}
+                        formatter={(value: number) => [`$${value.toFixed(2)}`, 'Equity']}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="equity" 
+                        stroke="#3b82f6" 
+                        strokeWidth={2}
+                        dot={false}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+
+                {progressData.liveData.recentTrades && progressData.liveData.recentTrades.length > 0 && (
+                  <div>
+                    <h4 className="font-semibold text-gray-900 dark:text-white mb-2">Recent Trades</h4>
+                    <div className="max-h-48 overflow-y-auto">
+                      <table className="w-full text-sm">
+                        <thead className="border-b border-gray-200 dark:border-gray-700">
+                          <tr className="text-left">
+                            <th className="pb-2 font-semibold text-gray-900 dark:text-white">Ticker</th>
+                            <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry</th>
+                            <th className="pb-2 font-semibold text-gray-900 dark:text-white">Exit</th>
+                            <th className="pb-2 font-semibold text-gray-900 dark:text-white">P&L</th>
+                            <th className="pb-2 font-semibold text-gray-900 dark:text-white">Return</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {progressData.liveData.recentTrades.map((trade, idx) => (
+                            <tr key={idx} className="border-b border-gray-100 dark:border-gray-800">
+                              <td className="py-2 font-medium text-gray-900 dark:text-white">{trade.ticker}</td>
+                              <td className="py-2 text-gray-600 dark:text-gray-400">{trade.entryDate}</td>
+                              <td className="py-2 text-gray-600 dark:text-gray-400">{trade.exitDate}</td>
+                              <td className={`py-2 font-semibold ${trade.pnl >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                {trade.pnl >= 0 ? '+' : ''}${trade.pnl.toFixed(2)}
+                              </td>
+                              <td className={`py-2 font-semibold ${trade.pnlPct >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                {trade.pnlPct >= 0 ? '+' : ''}{trade.pnlPct.toFixed(2)}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-gray-600 dark:text-gray-400">
+                <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" />
+                <p>Processing initial data...</p>
+              </div>
+            )}
+
+            {(progressData?.progress !== null && progressData?.progress !== undefined) && (
               <div className="space-y-2">
                 <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400">
                   <span>Progress</span>
-                  <span className="font-semibold">{backtest.progress}%</span>
+                  <span className="font-semibold">{progressData.progress}%</span>
                 </div>
-                <Progress value={backtest.progress} className="h-2" />
+                <Progress value={progressData.progress} className="h-2" />
               </div>
             )}
           </CardContent>

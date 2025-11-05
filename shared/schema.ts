@@ -56,6 +56,7 @@ export const backtests = pgTable("backtests", {
   allocationType: text("allocation_type").notNull().default("fixed"),
   allocationMode: text("allocation_mode").notNull().default("relative"),
   customAllocations: jsonb("custom_allocations"),
+  monthlyAlignment: boolean("monthly_alignment").notNull().default(false),
   externalApiUrl: text("external_api_url"),
   status: text("status").notNull().default("pending"),
   progress: integer("progress").notNull().default(0),

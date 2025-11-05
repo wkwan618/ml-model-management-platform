@@ -74,6 +74,17 @@ export default function BacktestDetailPage() {
     }
   }, [progressData?.status, backtestId]);
 
+  // Sort trades by entry date (ascending - earliest first)
+  // Must be called before conditional returns (Rules of Hooks)
+  const sortedTrades = useMemo(() => {
+    if (!data?.trades) return [];
+    return [...data.trades].sort((a, b) => {
+      const dateA = new Date(a.entryDate);
+      const dateB = new Date(b.entryDate);
+      return dateA.getTime() - dateB.getTime();
+    });
+  }, [data?.trades]);
+
   const handleDelete = async () => {
     try {
       await apiRequest("DELETE", `/api/backtests/${backtestId}`, undefined);
@@ -124,16 +135,6 @@ export default function BacktestDetailPage() {
   }
 
   const { backtest, trades, model } = data;
-
-  // Sort trades by entry date (ascending - earliest first)
-  const sortedTrades = useMemo(() => {
-    if (!trades) return [];
-    return [...trades].sort((a, b) => {
-      const dateA = new Date(a.entryDate);
-      const dateB = new Date(b.entryDate);
-      return dateA.getTime() - dateB.getTime();
-    });
-  }, [trades]);
 
   return (
     <div className="container mx-auto px-4 py-8">

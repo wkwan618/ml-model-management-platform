@@ -107,6 +107,25 @@ export const priceCache = pgTable("price_cache", {
   tickerDateIdx: uniqueIndex("price_cache_ticker_date_idx").on(table.ticker, table.date),
 }));
 
+// Portfolios table for saved ticker lists
+export const portfolios = pgTable("portfolios", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  tickers: text("tickers").array().notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const insertPortfolioSchema = createInsertSchema(portfolios).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertPortfolio = z.infer<typeof insertPortfolioSchema>;
+export type Portfolio = typeof portfolios.$inferSelect;
+
 export const insertModelSchema = createInsertSchema(models).omit({
   id: true,
   uploadedAt: true,

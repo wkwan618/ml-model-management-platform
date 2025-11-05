@@ -50,7 +50,7 @@ export const backtests = pgTable("backtests", {
   strategyType: text("strategy_type").notNull().default("long"),
   confidenceThreshold: numeric("confidence_threshold", { precision: 3, scale: 2 }).notNull().default("0.58"),
   startingCapital: numeric("starting_capital", { precision: 12, scale: 2 }).notNull(),
-  maxAllocationPct: numeric("max_allocation_pct", { precision: 5, scale: 2 }).notNull().default("100"),
+  maxAllocationPct: numeric("max_allocation_pct", { precision: 5, scale: 2 }).notNull().default("20"),
   multipleBatch: boolean("multiple_batch").notNull().default(false),
   preventOverlappingPositions: boolean("prevent_overlapping_positions").notNull().default(false),
   allocationType: text("allocation_type").notNull().default("fixed"),

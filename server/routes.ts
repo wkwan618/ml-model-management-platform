@@ -690,6 +690,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         preventOverlappingPositions,
         allocationType,
         allocationMode,
+        monthlyAlignment,
         customAllocations,
         externalApiUrl,
         enableParallelPrices,
@@ -759,6 +760,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         preventOverlappingPositions: preventOverlappingPositions || false,
         allocationType,
         allocationMode: allocationMode || "relative",
+        monthlyAlignment: monthlyAlignment || false,
         customAllocations: customAllocations || null,
         externalApiUrl: externalApiUrl || null,
         status: "running"
@@ -795,6 +797,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         prevent_overlapping_positions: preventOverlappingPositions || false,
         allocation_type: allocationType,
         allocation_mode: allocationMode || "relative",
+        monthly_alignment: monthlyAlignment || false,
         custom_allocations: customAllocations || {},
         external_api_url: externalApiUrl || null,
         lookback_days: model.lookbackDays,

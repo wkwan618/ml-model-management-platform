@@ -97,6 +97,7 @@ export default function BacktestingPage() {
     preventOverlappingPositions: false,
     allocationType: "fixed" as "fixed" | "custom",
     allocationMode: "relative" as "relative" | "absolute",
+    monthlyAlignment: false,
     customAllocations: {} as Record<string, string>,
     useExternalApi: false,
     externalApiUrl: "https://model-api.replit.app",
@@ -249,6 +250,7 @@ export default function BacktestingPage() {
           preventOverlappingPositions: formData.preventOverlappingPositions,
           allocationType: formData.allocationType,
           allocationMode: formData.allocationMode,
+          monthlyAlignment: formData.monthlyAlignment,
           customAllocations,
           externalApiUrl: formData.useExternalApi && formData.externalApiUrl ? formData.externalApiUrl : undefined,
           // Parallel processing configuration
@@ -285,6 +287,7 @@ export default function BacktestingPage() {
         preventOverlappingPositions: false,
         allocationType: "fixed",
         allocationMode: "relative",
+        monthlyAlignment: false,
         customAllocations: {},
         useExternalApi: false,
         externalApiUrl: "https://model-api.replit.app",
@@ -623,7 +626,30 @@ export default function BacktestingPage() {
                     value={formData.holdingPeriodDays}
                     onChange={(e) => setFormData({ ...formData, holdingPeriodDays: e.target.value })}
                     required
+                    disabled={formData.monthlyAlignment}
                   />
+                  {formData.monthlyAlignment && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Monthly alignment enabled - trades use first to last trading day of each month
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center space-x-2 pt-2 pb-2">
+                  <Switch
+                    id="monthlyAlignment"
+                    checked={formData.monthlyAlignment}
+                    onCheckedChange={(checked) => setFormData({ ...formData, monthlyAlignment: checked })}
+                    data-testid="switch-monthly-alignment"
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="monthlyAlignment" className="cursor-pointer">
+                      Monthly Alignment
+                    </Label>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Align trades to calendar months (first to last trading day)
+                    </p>
+                  </div>
                 </div>
 
                 <div className="space-y-2">

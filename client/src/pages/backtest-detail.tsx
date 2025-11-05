@@ -62,8 +62,11 @@ export default function BacktestDetailPage() {
     } | null;
   }>({
     queryKey: [`/api/backtests/${backtestId}/progress`],
-    enabled: !!backtestId && data?.backtest?.status === "running",
-    refetchInterval: 30000, // 30 seconds when running
+    enabled: !!backtestId,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status || data?.backtest?.status;
+      return status === "running" ? 5000 : false;
+    }
   });
 
   // When backtest completes, immediately refresh the main backtest query

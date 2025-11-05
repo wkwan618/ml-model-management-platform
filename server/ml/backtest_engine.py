@@ -447,6 +447,43 @@ class BacktestEngine:
             return self.config.custom_allocations.get(ticker, self.config.max_allocation_pct)
         return self.config.max_allocation_pct
     
+    def _execute_single_batch_trade(self, ticker: str, entry_date_str: str, exit_date_str: str,
+                                    entry_price: float, exit_price: float, shares: int,
+                                    trade_direction: str, confidence: float, pred_direction: str):
+        """
+        Execute a single batch trade and update equity.
+        Helper method to avoid code duplication.
+        """
+        # Calculate P&L
+        if trade_direction == 'long':
+            pnl = (exit_price - entry_price) * shares
+        else:  # short
+            pnl = (entry_price - exit_price) * shares
+        
+        pnl_pct = (pnl / (entry_price * shares)) * 100
+        
+        # Create trade record
+        trade = Trade(
+            ticker=ticker,
+            entryDate=entry_date_str,
+            exitDate=exit_date_str,
+            entryPrice=entry_price,
+            exitPrice=exit_price,
+            shares=shares,
+            direction=trade_direction,
+            pnl=pnl,
+            pnlPct=pnl_pct,
+            confidence=confidence,
+            prediction=pred_direction,
+            batchNumber=1
+        )
+        
+        self.trades.append(trade)
+        self.current_equity += pnl
+        
+        position_value = shares * entry_price
+        print(f"Trade executed: {ticker} {trade_direction} {shares} shares @ ${entry_price:.2f} -> ${exit_price:.2f} (${position_value:,.2f}), P&L: ${pnl:.2f} ({pnl_pct:.2f}%)", file=sys.stderr)
+    
     def _get_current_allocation_for_ticker(self, ticker: str) -> float:
         """
         Calculate current capital allocation for a specific ticker (from active positions)
@@ -822,7 +859,9 @@ class BacktestEngine:
                     print(f">>> Disabling parallel predictions\n", file=sys.stderr)
                     self.config.enable_parallel_predictions = False
             
-            # Process each ticker for this date
+            # Phase 1: Collect all qualifying trades for this date
+            qualifying_trades = []
+            
             for ticker in self.config.tickers:
                 try:
                     # Get prediction from parallel batch or generate sequentially
@@ -900,52 +939,87 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - missing price data", file=sys.stderr)
                         continue
                     
-                    # Calculate position size using allocation for this ticker
-                    if self.config.allocation_mode == "absolute":
-                        # Use fixed dollar amount calculated from initial capital
-                        max_position_value = self.fixed_allocations.get(ticker, 0)
-                    else:
-                        # Use percentage of current equity (relative mode)
-                        allocation_pct = self._get_allocation_pct_for_ticker(ticker)
-                        max_position_value = self.current_equity * (allocation_pct / 100.0)
-                    shares = int(max_position_value / entry_price)
-                    
-                    if shares <= 0:
-                        print(f"Skipping {ticker} - insufficient capital for trade", file=sys.stderr)
-                        continue
-                    
-                    # Calculate P&L
-                    if trade_direction == 'long':
-                        pnl = (exit_price - entry_price) * shares
-                    else:  # short
-                        pnl = (entry_price - exit_price) * shares
-                    
-                    pnl_pct = (pnl / (entry_price * shares)) * 100
-                    
-                    # Create trade record
-                    trade = Trade(
-                        ticker=ticker,
-                        entryDate=entry_date_str,
-                        exitDate=exit_date_str,
-                        entryPrice=entry_price,
-                        exitPrice=exit_price,
-                        shares=shares,
-                        direction=trade_direction,
-                        pnl=pnl,
-                        pnlPct=pnl_pct,
-                        confidence=confidence,
-                        prediction=pred_direction,
-                        batchNumber=1
-                    )
-                    
-                    self.trades.append(trade)
-                    self.current_equity += pnl
-                    
-                    print(f"Trade executed: {ticker} {trade_direction} {shares} shares @ ${entry_price:.2f} -> ${exit_price:.2f}, P&L: ${pnl:.2f} ({pnl_pct:.2f}%)", file=sys.stderr)
+                    # Add to qualifying trades list
+                    qualifying_trades.append({
+                        'ticker': ticker,
+                        'entry_price': entry_price,
+                        'exit_price': exit_price,
+                        'confidence': confidence,
+                        'pred_direction': pred_direction,
+                        'trade_direction': trade_direction
+                    })
                     
                 except Exception as e:
                     print(f"Error processing {ticker} on {entry_date_str}: {str(e)}", file=sys.stderr)
                     continue
+            
+            # Phase 2: Execute trades with proper budget allocation
+            if qualifying_trades:
+                print(f"\nFound {len(qualifying_trades)} qualifying trades on {entry_date_str}", file=sys.stderr)
+                print(f"Tickers: {[t['ticker'] for t in qualifying_trades]}", file=sys.stderr)
+                
+                # Calculate available budget (100% of current equity in single batch)
+                available_budget = self.current_equity
+                print(f"Available budget: ${available_budget:,.2f}", file=sys.stderr)
+                
+                if self.config.allocation_mode == "absolute":
+                    # In absolute mode, each ticker gets its fixed allocation
+                    print(f"Using ABSOLUTE allocation mode", file=sys.stderr)
+                    for trade_info in qualifying_trades:
+                        ticker = trade_info['ticker']
+                        max_position_value = self.fixed_allocations.get(ticker, 0)
+                        
+                        # Cap at available budget
+                        max_position_value = min(max_position_value, available_budget)
+                        shares = int(max_position_value / trade_info['entry_price'])
+                        
+                        if shares <= 0:
+                            print(f"Skipping {ticker} - insufficient budget", file=sys.stderr)
+                            continue
+                        
+                        # Execute trade
+                        self._execute_single_batch_trade(
+                            ticker, entry_date_str, exit_date_str,
+                            trade_info['entry_price'], trade_info['exit_price'],
+                            shares, trade_info['trade_direction'],
+                            trade_info['confidence'], trade_info['pred_direction']
+                        )
+                        
+                        # Update available budget
+                        position_value = shares * trade_info['entry_price']
+                        available_budget -= position_value
+                else:
+                    # Relative mode: divide budget equally among all qualifying trades
+                    print(f"Using RELATIVE allocation mode", file=sys.stderr)
+                    budget_per_trade = available_budget / len(qualifying_trades)
+                    print(f"Equal allocation: ${budget_per_trade:,.2f} per trade (${available_budget:,.2f} / {len(qualifying_trades)} trades)", file=sys.stderr)
+                    
+                    for trade_info in qualifying_trades:
+                        ticker = trade_info['ticker']
+                        
+                        # Calculate max allocation for this ticker
+                        allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+                        max_allocation_per_ticker = self.current_equity * (allocation_pct / 100.0)
+                        
+                        # Use minimum of: equal share, ticker max, and available budget
+                        position_value = min(budget_per_trade, max_allocation_per_ticker, available_budget)
+                        shares = int(position_value / trade_info['entry_price'])
+                        
+                        if shares <= 0:
+                            print(f"Skipping {ticker} - insufficient budget after equal allocation", file=sys.stderr)
+                            continue
+                        
+                        # Execute trade
+                        self._execute_single_batch_trade(
+                            ticker, entry_date_str, exit_date_str,
+                            trade_info['entry_price'], trade_info['exit_price'],
+                            shares, trade_info['trade_direction'],
+                            trade_info['confidence'], trade_info['pred_direction']
+                        )
+                        
+                        # Update available budget
+                        actual_position_value = shares * trade_info['entry_price']
+                        available_budget -= actual_position_value
             
             # Record equity after this trading period
             self.equity_history.append({

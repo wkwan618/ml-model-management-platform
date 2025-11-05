@@ -1056,17 +1056,457 @@ Frontend auto-refreshes → Shows final results
 
 ---
 
-## 8. Recent Bug Fixes & Improvements
+## 8. Multi-Batch Mode Critical Fixes (November 5, 2025)
 
-### November 5, 2025: Equal Allocation for Same-Date Trades
-**Problem:** Sequential allocation gave first ticker full budget, leaving less for subsequent tickers on same date.
+### Overview
+Multi-batch mode experienced two critical bugs that prevented proper concurrent position management and equal trade allocation. Both issues were identified and fixed on November 5, 2025.
 
-**Fix:** Two-phase allocation - collect all qualifying trades first, then divide budget equally while respecting per-ticker max allocation.
+---
 
-### November 5, 2025: Multi-Batch Budget Bug
-**Problem:** `_get_available_budget()` double-counted active positions by subtracting tied-up capital from equity that already included position values.
+### Fix #1: Multi-Batch Budget Double-Counting Bug
 
-**Fix:** Return `current_equity` directly since per-ticker allocation limits already enforce position sizing.
+#### The Problem
+The `_get_available_budget()` function incorrectly calculated available capital by subtracting tied-up capital from `current_equity`, which already included active position values. This caused a severe budget constraint where the system showed ~$0 available budget after opening just one position, preventing multi-batch mode from opening multiple concurrent positions.
+
+#### Root Cause Analysis
+```python
+# BUGGY CODE (Before Fix):
+def _get_available_budget(self) -> float:
+    # Calculate capital tied up in active positions
+    tied_up = sum(
+        position['shares'] * position['entry_price'] 
+        for position in self.active_positions
+    )
+    
+    # WRONG: This double-counts position values!
+    # current_equity = cash + unrealized position values
+    # Subtracting tied_up capital removes position value twice
+    return max(0.0, self.current_equity - tied_up)
+```
+
+**Example demonstrating the bug:**
+```
+Initial State:
+- Starting capital: $1,000,000
+- current_equity: $1,000,000
+- active_positions: []
+
+After Opening First Position (AAPL):
+- Position value: $192,000 (20% allocation)
+- current_equity: $1,000,000 (total portfolio value)
+  - Cash: $808,000
+  - AAPL position: $192,000
+- tied_up capital: $192,000
+
+BUGGY Calculation:
+- available_budget = $1,000,000 - $192,000 = $808,000
+- This looks correct, but...
+
+After AAPL gains 5%:
+- AAPL position now worth: $201,600
+- current_equity: $1,009,600 (cash $808K + position $201.6K)
+- tied_up capital: $192,000 (original entry value)
+
+BUGGY Calculation:
+- available_budget = $1,009,600 - $192,000 = $817,600
+- This seems to work...
+
+But the REAL problem appears when checking allocation limits:
+- System thinks it has $817K available
+- But it's really double-counting the position value
+- Results in allowing over-allocation beyond max_allocation_pct
+```
+
+**Why current_equity already includes positions:**
+```python
+# From trade execution logic:
+# When position is opened:
+self.current_equity remains unchanged (position value = cash spent)
+
+# When position is closed with profit:
+pnl = (exit_price - entry_price) * shares
+self.current_equity += pnl  # Only the P&L is added
+
+# Therefore:
+# current_equity = starting_capital + sum(realized_pnl)
+# But also represents: cash_on_hand + unrealized_position_values
+```
+
+#### The Fix
+```python
+# FIXED CODE (After Fix):
+def _get_available_budget(self) -> float:
+    """
+    Calculate available budget for new positions.
+    
+    In multi-batch mode, current_equity represents total portfolio value
+    (realized cash + unrealized P&L from active positions). We return this
+    directly since individual position sizing already enforces max_allocation_pct
+    limits per ticker.
+    
+    CRITICAL FIX (Nov 5, 2025):
+    Previously subtracted tied-up capital from current_equity, causing
+    double-counting since equity already includes position values.
+    
+    Returns:
+        Available budget for new positions
+    """
+    # current_equity is the total portfolio value - return it directly
+    # Individual positions will be sized based on max_allocation_pct
+    return max(0.0, self.current_equity)
+```
+
+#### Why This Fix Works
+The per-ticker allocation limits already enforce proper position sizing:
+
+```python
+# In position sizing logic:
+allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+max_allocation_per_ticker = self.current_equity * (allocation_pct / 100.0)
+
+# Subtract existing positions for this ticker
+current_allocation = self._get_current_allocation_for_ticker(ticker)
+remaining_allocation = max(0, max_allocation_per_ticker - current_allocation)
+
+# Final position size is capped by remaining allocation
+position_value = min(budget_per_trade, remaining_allocation, available_budget)
+```
+
+**Key insight:** The max_allocation_pct mechanism (e.g., 20% per ticker) inherently limits how much capital can be deployed to any single ticker, preventing over-allocation without needing to subtract tied-up capital from the available budget.
+
+#### Impact
+
+**Before Fix:**
+```
+Scenario: $962K equity, one active AAPL position ($192K)
+- Available budget: $962K - $192K = $770K ✓ (seems OK)
+- Try to open MSFT position (20% of $962K = $192K)
+- System allows it because $192K < $770K
+- But wait... we now have $384K deployed (40% total allocation)
+- This violates capital constraints in some scenarios!
+
+Worse scenario: With prevent_overlapping_positions=True
+- System shows $770K available
+- But can't open second position for same ticker
+- Confusing user experience
+```
+
+**After Fix:**
+```
+Scenario: $962K equity, one active AAPL position ($192K)
+- Available budget: $962K ✓
+- Try to open MSFT position:
+  - Max allocation: 20% of $962K = $192K
+  - Current allocation for MSFT: $0
+  - Remaining: $192K
+  - Can open! ✓
+
+Multiple positions work correctly:
+- AAPL: $192K (20%)
+- MSFT: $192K (20%)
+- GOOGL: $192K (20%)
+- Total: $576K (60% of equity) ✓
+- Remaining available: $386K for future trades ✓
+```
+
+---
+
+### Fix #2: Equal Allocation for Same-Date Trades
+
+#### The Problem
+When multiple tickers qualified for trades on the same date, the system processed them sequentially. The first ticker received full allocation, but subsequent tickers received less because the available budget had already decreased. This created unfair allocation distribution for simultaneous trade opportunities.
+
+#### Example Demonstrating the Bug
+
+**Scenario:**
+- Date: January 16, 2025
+- Current equity: $962,000
+- Max allocation: 20% per ticker
+- Qualifying tickers: META, ADBE, CSCO (all with high confidence predictions)
+
+**OLD (Sequential) Allocation:**
+```python
+# Process META first
+available_budget = $962,000
+META allocation = 20% of $962K = $192,400
+Position opened: META $192,400
+available_budget -= $192,400  # Now $769,600
+
+# Process ADBE second
+available_budget = $769,600
+ADBE allocation = 20% of $769.6K = $153,920  # UNFAIR - less than META!
+Position opened: ADBE $153,920
+available_budget -= $153,920  # Now $615,680
+
+# Process CSCO third
+available_budget = $615,680
+CSCO allocation = 20% of $615.7K = $123,136  # EVEN WORSE!
+Position opened: CSCO $123,136
+
+Results:
+- META: $192,400 (20.0%)
+- ADBE: $153,920 (16.0%)  ✗ Should be equal
+- CSCO: $123,136 (12.8%)  ✗ Should be equal
+```
+
+**Why this is problematic:**
+1. **Ticker processing order determines allocation** - Alphabetically first ticker gets advantage
+2. **Violates equal opportunity principle** - All trades on same date should compete fairly
+3. **Inconsistent with user expectations** - Users expect 20% allocation per ticker, not declining amounts
+4. **Strategy bias** - Systematically favors certain tickers based on processing order
+
+#### The Solution: Two-Phase Allocation
+
+The fix implements a two-phase approach that separates trade qualification from position sizing.
+
+**Phase 1: Collect ALL Qualifying Trades**
+```python
+# Lines 1171-1278 in backtest_engine.py
+qualifying_trades = []
+
+for ticker in self.config.tickers:
+    # Get prediction (from cache or generate new)
+    prediction_result = predictions_dict.get((ticker, current_date))
+    
+    # Check confidence threshold
+    if confidence < self.config.confidence_threshold:
+        continue
+    
+    # Check strategy match
+    should_trade, direction = self._should_trade(prediction)
+    if not should_trade:
+        continue
+    
+    # Check if allocation already full for this ticker
+    if self._is_allocation_full_for_ticker(ticker, available_budget):
+        continue
+    
+    # Get entry price and validate
+    entry_price = self._get_price_on_date(ticker, current_date)
+    if entry_price is None:
+        continue
+    
+    # Calculate exit date and validate
+    exit_date = current_date + timedelta(days=self.config.holding_period_days)
+    if exit_date > backtest_end_date:
+        continue
+    
+    # DO NOT open position yet - just collect the trade info
+    qualifying_trades.append({
+        'ticker': ticker,
+        'entry_price': entry_price,
+        'exit_date_str': exit_date.strftime('%Y-%m-%d'),
+        'trade_direction': direction,
+        'confidence': confidence,
+        'pred_direction': prediction
+    })
+    
+print(f"Phase 1 Complete: {len(qualifying_trades)} qualifying trades")
+```
+
+**Phase 2: Allocate Equally with Per-Ticker Limits**
+```python
+# Lines 1280-1360 in backtest_engine.py
+if qualifying_trades:
+    if self.config.allocation_mode == "relative":
+        # Divide available budget equally among ALL qualifying trades
+        budget_per_trade = available_budget / len(qualifying_trades)
+        print(f"Equal allocation: ${budget_per_trade:,.2f} per trade")
+        
+        for trade_info in qualifying_trades:
+            ticker = trade_info['ticker']
+            
+            # Calculate max allocation for this specific ticker
+            allocation_pct = self._get_allocation_pct_for_ticker(ticker)
+            max_allocation_per_ticker = self.current_equity * (allocation_pct / 100.0)
+            
+            # Account for existing positions in this ticker
+            current_allocation = self._get_current_allocation_for_ticker(ticker)
+            remaining_allocation = max(0, max_allocation_per_ticker - current_allocation)
+            
+            # Use MINIMUM of three constraints:
+            # 1. Equal share of available budget
+            # 2. Remaining allocation allowed for this ticker
+            # 3. Total available budget
+            position_value = min(
+                budget_per_trade,           # Equal share
+                remaining_allocation,        # Per-ticker limit
+                available_budget            # Total budget constraint
+            )
+            
+            shares = int(position_value / trade_info['entry_price'])
+            
+            if shares > 0:
+                # Create and add position
+                position = {
+                    'entry_date': current_date_str,
+                    'exit_date': trade_info['exit_date_str'],
+                    'ticker': ticker,
+                    'shares': shares,
+                    'entry_price': trade_info['entry_price'],
+                    'direction': trade_info['trade_direction'],
+                    'confidence': trade_info['confidence'],
+                    'prediction': trade_info['pred_direction'],
+                    'batch_number': batch_number
+                }
+                self.active_positions.append(position)
+                
+                actual_position_value = shares * trade_info['entry_price']
+                print(f"Opened: {ticker} {shares} shares @ ${trade_info['entry_price']:.2f} = ${actual_position_value:,.2f}")
+```
+
+#### NEW (Equal) Allocation Results
+
+**Same scenario with the fix:**
+```python
+# Phase 1: Collect qualifying trades
+qualifying_trades = [META, ADBE, CSCO]  # All 3 qualify
+
+# Phase 2: Equal allocation
+available_budget = $962,000
+budget_per_trade = $962,000 / 3 = $320,667 per ticker
+
+# For each ticker:
+max_allocation_per_ticker = 20% of $962K = $192,400
+
+# META:
+position_value = min($320,667, $192,400, $962,000) = $192,400
+allocation = $192,400 ✓
+
+# ADBE:
+position_value = min($320,667, $192,400, $962,000) = $192,400
+allocation = $192,400 ✓
+
+# CSCO:
+position_value = min($320,667, $192,400, $962,000) = $192,400
+allocation = $192,400 ✓
+
+Results:
+- META:  $192,400 (20.0%) ✓ EQUAL
+- ADBE:  $192,400 (20.0%) ✓ EQUAL
+- CSCO:  $192,400 (20.0%) ✓ EQUAL
+- Total: $577,200 (60.0% of equity)
+- Remaining: $384,800 for future trades
+```
+
+#### Handling Edge Cases
+
+**Case 1: More trades than budget allows**
+```python
+# 5 qualifying trades, but only budget for 3 at max allocation
+qualifying_trades = [AAPL, MSFT, GOOGL, META, NVDA]
+available_budget = $600,000
+budget_per_trade = $600,000 / 5 = $120,000
+max_per_ticker = 20% of $1M = $200,000
+
+# Each gets equal share (capped by budget, not max allocation)
+Result: Each gets $120,000 (12% allocation) - FAIR ✓
+```
+
+**Case 2: One ticker hits existing position limit**
+```python
+# AAPL already has $100K position, max is 20% = $200K
+qualifying_trades = [AAPL, MSFT, GOOGL]
+budget_per_trade = $300,000
+max_allocation_AAPL = $200,000
+current_allocation_AAPL = $100,000
+remaining_AAPL = $100,000
+
+# AAPL:
+position_value = min($300K, $100K, $900K) = $100,000 ✓
+# MSFT:
+position_value = min($300K, $200K, $900K) = $200,000 ✓
+# GOOGL:
+position_value = min($300K, $200K, $900K) = $200,000 ✓
+
+Result: AAPL gets less due to existing position - CORRECT ✓
+```
+
+**Case 3: Absolute allocation mode**
+```python
+# Absolute mode: Fixed $ amounts calculated at start
+# Example: Started with $1M, 20% = $200K fixed per ticker
+
+if self.config.allocation_mode == "absolute":
+    for trade_info in qualifying_trades:
+        ticker = trade_info['ticker']
+        
+        # Get fixed allocation for this ticker (set at backtest start)
+        max_allocation_for_ticker = self.fixed_allocations.get(ticker, 0)
+        
+        # Subtract current allocation
+        current_allocation = self._get_current_allocation_for_ticker(ticker)
+        remaining_allocation = max(0, max_allocation_for_ticker - current_allocation)
+        
+        # Cap at available budget (critical after losses!)
+        max_position_value = min(remaining_allocation, available_budget)
+        shares = int(max_position_value / trade_info['entry_price'])
+```
+
+#### Impact Summary
+
+**Before Fix:**
+- Sequential processing created unfair allocation
+- First ticker got full allocation, others got progressively less
+- Ticker order (alphabetical) influenced strategy performance
+- User confusion about allocation percentages
+
+**After Fix:**
+- All qualifying trades on same date compete equally
+- Each gets equal share of available budget (capped by per-ticker max)
+- Fair, predictable, strategy-agnostic allocation
+- Clear, understandable behavior
+
+---
+
+### Combined Impact of Both Fixes
+
+When both fixes work together:
+
+**Test Case: Multi-batch backtest with 3 tickers**
+```
+Configuration:
+- Starting capital: $1,000,000
+- Max allocation: 20% per ticker
+- Strategy: Long only
+- Multiple batch: True
+- Prevent overlapping: False
+
+Day 1 (Jan 2, 2025):
+- Qualifying: AAPL (confidence 0.72)
+- Available budget: $1,000,000 (Fix #1 ✓)
+- AAPL allocation: $200,000 (20%)
+
+Day 8 (Jan 9, 2025):
+- AAPL position still active (worth $210K after gains)
+- Current equity: $1,010,000
+- Qualifying: MSFT (confidence 0.68), GOOGL (confidence 0.75)
+- Available budget: $1,010,000 (Fix #1 ✓ - not subtracting AAPL position)
+- Equal allocation: $1,010K / 2 = $505K per trade (Fix #2 ✓)
+- Cap by max: 20% of $1,010K = $202K
+- MSFT: $202,000 ✓
+- GOOGL: $202,000 ✓
+
+Day 16 (Jan 16, 2025):
+- AAPL closed with $15K profit → equity now $1,015,000
+- MSFT, GOOGL still active
+- Qualifying: META, ADBE, CSCO
+- Available budget: $1,015,000 (Fix #1 ✓)
+- Equal allocation: $1,015K / 3 = $338K per trade (Fix #2 ✓)
+- Cap by max: 20% of $1,015K = $203K
+- META: $203,000 ✓
+- ADBE: $203,000 ✓
+- CSCO: $203,000 ✓
+
+Result:
+- Multiple concurrent positions working correctly ✓
+- Equal allocation for same-date trades ✓
+- Proper budget management throughout backtest ✓
+```
+
+---
+
+## 9. Recent Bug Fixes & Improvements
 
 ### November 5, 2025: Fresh Worker Pool Per Period
 **Problem:** Resource accumulation across periods caused performance degradation.

@@ -1024,6 +1024,27 @@ class BacktestEngine:
             
             print(f"\nProcessing day {day_idx + 1}/{len(all_trading_days)}: {current_date_str} (Batch {batch_number})", file=sys.stderr)
             
+            # Create fresh worker pool for this day
+            if self.config.enable_parallel_predictions:
+                print(f"DEBUG: Creating fresh worker pool for day {day_idx + 1} with {self.config.prediction_workers} workers", file=sys.stderr)
+                try:
+                    if self.config.external_api_url:
+                        print(f"DEBUG: Using external API - no model loading needed", file=sys.stderr)
+                        self._worker_pool = ProcessPoolExecutor(
+                            max_workers=self.config.prediction_workers
+                        )
+                    else:
+                        print(f"DEBUG: Using local model - initializing warm workers", file=sys.stderr)
+                        self._worker_pool = ProcessPoolExecutor(
+                            max_workers=self.config.prediction_workers,
+                            initializer=_initialize_worker,
+                            initargs=(self.config.model_path, self.config.lookback_days)
+                        )
+                except Exception as e:
+                    print(f"ERROR: Failed to create worker pool: {e}", file=sys.stderr)
+                    self.config.enable_parallel_predictions = False
+                    self._worker_pool = None
+            
             # Step 1: Close positions that have reached their exit date
             positions_to_close = []
             for position in self.active_positions:
@@ -1225,6 +1246,16 @@ class BacktestEngine:
                 'date': current_date_str,
                 'equity': self.current_equity
             })
+            
+            # Cleanup worker pool after this day
+            if self._worker_pool:
+                print(f"DEBUG: Shutting down worker pool for day {day_idx + 1}", file=sys.stderr)
+                try:
+                    self._worker_pool.shutdown(wait=True, cancel_futures=True)
+                except Exception as e:
+                    print(f"WARNING: Error shutting down worker pool: {e}", file=sys.stderr)
+                finally:
+                    self._worker_pool = None
             
             # Increment batch number for next day
             batch_number += 1

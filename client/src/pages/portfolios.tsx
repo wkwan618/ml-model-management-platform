@@ -53,14 +53,10 @@ export default function PortfoliosPage() {
   const createMutation = useMutation({
     mutationFn: async (data: PortfolioFormData) => {
       const tickersArray = data.tickers.split(',').map(t => t.trim()).filter(Boolean);
-      return apiRequest("/api/portfolios", {
-        method: "POST",
-        body: JSON.stringify({
-          name: data.name,
-          tickers: tickersArray,
-          description: data.description || null,
-        }),
-        headers: { "Content-Type": "application/json" },
+      return apiRequest("POST", "/api/portfolios", {
+        name: data.name,
+        tickers: tickersArray,
+        description: data.description || null,
       });
     },
     onSuccess: () => {
@@ -84,14 +80,10 @@ export default function PortfoliosPage() {
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: PortfolioFormData }) => {
       const tickersArray = data.tickers.split(',').map(t => t.trim()).filter(Boolean);
-      return apiRequest(`/api/portfolios/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: data.name,
-          tickers: tickersArray,
-          description: data.description || null,
-        }),
-        headers: { "Content-Type": "application/json" },
+      return apiRequest("PATCH", `/api/portfolios/${id}`, {
+        name: data.name,
+        tickers: tickersArray,
+        description: data.description || null,
       });
     },
     onSuccess: () => {
@@ -115,9 +107,7 @@ export default function PortfoliosPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      return apiRequest(`/api/portfolios/${id}`, {
-        method: "DELETE",
-      });
+      return apiRequest("DELETE", `/api/portfolios/${id}`, undefined);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/portfolios"] });

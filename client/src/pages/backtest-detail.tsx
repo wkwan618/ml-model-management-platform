@@ -63,7 +63,7 @@ export default function BacktestDetailPage() {
   }>({
     queryKey: [`/api/backtests/${backtestId}/progress`],
     enabled: !!backtestId && data?.backtest?.status === "running",
-    refetchInterval: 5000, // 5 seconds when running
+    refetchInterval: 30000, // 30 seconds when running
   });
 
   // When backtest completes, immediately refresh the main backtest query

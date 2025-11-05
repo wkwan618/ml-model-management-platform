@@ -1799,6 +1799,7 @@ def main():
             lookback_days=int(args.get('lookback_days', 20)),
             multiple_batch=bool(args.get('multiple_batch', False)),
             allocation_type=args.get('allocation_type', 'fixed'),
+            allocation_mode=args.get('allocation_mode', 'relative'),
             custom_allocations=args.get('custom_allocations', {}),
             external_api_url=args.get('external_api_url', None),
             # Parallel processing configuration (validated and clamped)

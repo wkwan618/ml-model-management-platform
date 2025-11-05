@@ -96,6 +96,7 @@ export default function BacktestingPage() {
     multipleBatch: false,
     preventOverlappingPositions: false,
     allocationType: "fixed" as "fixed" | "custom",
+    allocationMode: "relative" as "relative" | "absolute",
     customAllocations: {} as Record<string, string>,
     useExternalApi: false,
     externalApiUrl: "https://model-api.replit.app",
@@ -242,6 +243,7 @@ export default function BacktestingPage() {
           multipleBatch: formData.multipleBatch,
           preventOverlappingPositions: formData.preventOverlappingPositions,
           allocationType: formData.allocationType,
+          allocationMode: formData.allocationMode,
           customAllocations,
           externalApiUrl: formData.useExternalApi && formData.externalApiUrl ? formData.externalApiUrl : undefined,
           // Parallel processing configuration
@@ -277,6 +279,7 @@ export default function BacktestingPage() {
         multipleBatch: false,
         preventOverlappingPositions: false,
         allocationType: "fixed",
+        allocationMode: "relative",
         customAllocations: {},
         useExternalApi: false,
         externalApiUrl: "https://model-api.replit.app",
@@ -694,6 +697,39 @@ export default function BacktestingPage() {
                       )}
                     </div>
                   )}
+                  
+                  <div className="pt-3 mt-3 border-t border-gray-200 dark:border-gray-700">
+                    <Label className="text-sm font-semibold mb-2 block">Allocation Mode</Label>
+                    <RadioGroup
+                      value={formData.allocationMode}
+                      onValueChange={(value: "relative" | "absolute") => 
+                        setFormData({ ...formData, allocationMode: value })
+                      }
+                    >
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="relative" id="mode-relative" data-testid="radio-mode-relative" />
+                        <div>
+                          <Label htmlFor="mode-relative" className="cursor-pointer font-normal">
+                            Relative (% recalculates based on current equity)
+                          </Label>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            If equity drops to $500K, 20% = $100K per position
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2 mt-2">
+                        <RadioGroupItem value="absolute" id="mode-absolute" data-testid="radio-mode-absolute" />
+                        <div>
+                          <Label htmlFor="mode-absolute" className="cursor-pointer font-normal">
+                            Absolute (fixed $ from initial capital)
+                          </Label>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                            20% of initial $1M = $200K quota stays fixed forever
+                          </p>
+                        </div>
+                      </div>
+                    </RadioGroup>
+                  </div>
                 </div>
               </div>
 

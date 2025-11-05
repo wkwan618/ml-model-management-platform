@@ -185,6 +185,7 @@ export const createBacktestSchema = z.object({
   multipleBatch: z.boolean().default(false),
   preventOverlappingPositions: z.boolean().default(false),
   allocationType: z.enum(["fixed", "custom"]).default("fixed"),
+  allocationMode: z.enum(["relative", "absolute"]).default("relative"),
   customAllocations: z.record(z.string(), z.number().min(0.1).max(100)).optional(),
   externalApiUrl: z.string().url("Must be a valid URL").optional(),
   // Parallel processing configuration (optional, defaults to disabled)

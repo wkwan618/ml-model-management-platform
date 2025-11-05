@@ -1254,7 +1254,10 @@ class BacktestEngine:
                     # Calculate position size using allocation for this ticker
                     if self.config.allocation_mode == "absolute":
                         # Use fixed dollar amount calculated from initial capital
-                        max_position_value = self.fixed_allocations.get(ticker, 0)
+                        # Subtract existing positions to avoid over-allocation
+                        max_allocation_for_ticker = self.fixed_allocations.get(ticker, 0)
+                        current_allocation = self._get_current_allocation_for_ticker(ticker)
+                        max_position_value = max(0, max_allocation_for_ticker - current_allocation)
                     else:
                         # Use percentage of available budget (relative mode)
                         allocation_pct = self._get_allocation_pct_for_ticker(ticker)

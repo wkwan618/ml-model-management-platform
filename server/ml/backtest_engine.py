@@ -1625,19 +1625,27 @@ class BacktestEngine:
     
     def _get_available_budget(self) -> float:
         """
-        Calculate available budget for new positions.
+        Calculate available CASH budget for new positions.
         
         In multi-batch mode, current_equity represents total portfolio value
-        (realized cash + unrealized P&L from active positions). We return this
-        directly since individual position sizing already enforces max_allocation_pct
-        limits per ticker.
+        (cash + unrealized P&L from active positions). To get available CASH,
+        we must subtract the capital tied up in active positions.
+        
+        Formula: available_cash = current_equity - Σ(active_position_principal)
         
         Returns:
-            Available budget for new positions
+            Available cash budget for new positions
         """
-        # current_equity is the total portfolio value - return it directly
-        # Individual positions will be sized based on max_allocation_pct
-        return max(0.0, self.current_equity)
+        # Calculate capital tied up in active positions (principal, not market value)
+        tied_up_capital = sum(
+            position['shares'] * position['entry_price'] 
+            for position in self.active_positions
+        )
+        
+        # Available cash = total portfolio value - capital tied up
+        available_cash = self.current_equity - tied_up_capital
+        
+        return max(0.0, available_cash)
     
     def _should_trade(self, prediction: str) -> tuple[bool, str]:
         """

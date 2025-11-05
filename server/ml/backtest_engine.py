@@ -329,7 +329,7 @@ class BacktestEngine:
         self.failed_predictions: List[Dict] = []
     
     def _update_progress(self, progress_pct: int):
-        """Update backtest progress in database"""
+        """Update backtest progress and live data in database"""
         if not self.backtest_id:
             return
         
@@ -341,11 +341,34 @@ class BacktestEngine:
             conn = psycopg2.connect(db_url)
             cursor = conn.cursor()
             
+            # Prepare live data with equity curve and recent trades
+            live_data = {
+                'currentEquity': float(self.current_equity),
+                'equityPoints': [
+                    {'date': point['date'], 'equity': float(point['equity'])} 
+                    for point in self.equity_history[-100:]  # Last 100 points for live chart
+                ],
+                'recentTrades': [
+                    {
+                        'ticker': t.ticker,
+                        'entryDate': t.entry_date,
+                        'exitDate': t.exit_date,
+                        'pnl': float(t.pnl),
+                        'pnlPct': float(t.pnl_pct),
+                        'direction': t.direction
+                    }
+                    for t in self.trades[-30:]  # Last 30 trades
+                ],
+                'totalTrades': len(self.trades),
+                'activePositions': len(self.active_positions)
+            }
+            
             cursor.execute("""
                 UPDATE backtests
-                SET progress = %s
+                SET progress = %s,
+                    live_data = %s
                 WHERE id = %s
-            """, (progress_pct, self.backtest_id))
+            """, (progress_pct, json.dumps(live_data), self.backtest_id))
             
             conn.commit()
             cursor.close()

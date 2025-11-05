@@ -71,6 +71,7 @@ export const backtests = pgTable("backtests", {
   equityChartPath: text("equity_chart_path"),
   errorMessage: text("error_message"),
   cacheStats: jsonb("cache_stats"),
+  liveData: jsonb("live_data"),
 });
 
 export const backtestTrades = pgTable("backtest_trades", {

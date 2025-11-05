@@ -351,10 +351,10 @@ class BacktestEngine:
                 'recentTrades': [
                     {
                         'ticker': t.ticker,
-                        'entryDate': t.entry_date,
-                        'exitDate': t.exit_date,
+                        'entryDate': t.entryDate,
+                        'exitDate': t.exitDate,
                         'pnl': float(t.pnl),
-                        'pnlPct': float(t.pnl_pct),
+                        'pnlPct': float(t.pnlPct),
                         'direction': t.direction
                     }
                     for t in self.trades[-30:]  # Last 30 trades

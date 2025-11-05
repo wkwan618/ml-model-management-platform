@@ -891,6 +891,12 @@ class BacktestEngine:
                     print(f"Skipping {entry_date_str} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
                     break
             
+            # Skip if monthly alignment is enabled and exit crosses into different month
+            if self.config.monthly_alignment:
+                if exit_date.month != entry_date.month or exit_date.year != entry_date.year:
+                    print(f"Skipping {entry_date_str} - exit date {exit_date_str} crosses into different month (monthly alignment enabled)", file=sys.stderr)
+                    continue
+            
             print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: {entry_date_str} -> {exit_date_str}", file=sys.stderr)
             
             # Create fresh worker pool for this period
@@ -1406,6 +1412,12 @@ class BacktestEngine:
                     # Calculate exit date
                     exit_date = current_date + timedelta(days=self.config.holding_period_days)
                     exit_date_str = exit_date.strftime('%Y-%m-%d')
+                    
+                    # Skip if monthly alignment is enabled and exit crosses into next month
+                    if self.config.monthly_alignment:
+                        if exit_date.month != current_date.month or exit_date.year != current_date.year:
+                            print(f"Skipping {ticker} - exit date {exit_date_str} crosses into different month (monthly alignment enabled)", file=sys.stderr)
+                            continue
                     
                     # Skip if exit date is beyond backtest range
                     if exit_date > end_date:

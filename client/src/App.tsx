@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Dashboard from "@/pages/dashboard";
 import BacktestingPage from "@/pages/backtesting";
 import BacktestDetailPage from "@/pages/backtest-detail";
+import PortfoliosPage from "@/pages/portfolios";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -15,6 +16,7 @@ function Router() {
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/backtesting" component={BacktestingPage} />
       <Route path="/backtests/:id" component={BacktestDetailPage} />
+      <Route path="/portfolios" component={PortfoliosPage} />
       <Route component={NotFound} />
     </Switch>
   );

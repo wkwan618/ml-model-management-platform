@@ -190,6 +190,7 @@ class BacktestConfig:
     prevent_overlapping_positions: bool = False  # Skip ticker if allocation is already full
     allocation_type: str = "fixed"  # 'fixed' or 'custom'
     allocation_mode: str = "relative"  # 'relative' (% of current equity) or 'absolute' (fixed $ from initial)
+    monthly_alignment: bool = False  # Align trades to calendar months (first to last trading day)
     lookback_days: int = 20  # Default lookback period for model
     custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
     external_api_url: Optional[str] = None  # If provided, use external API instead of local model
@@ -433,6 +434,52 @@ class BacktestEngine:
         except Exception as e:
             print(f"Failed to mark backtest as interrupted: {e}", file=sys.stderr)
     
+    def _generate_monthly_trading_dates(self, start_date: datetime, end_date: datetime) -> List[Tuple[datetime, datetime]]:
+        """
+        Generate monthly trading date pairs (entry, exit) aligned to calendar months
+        Entry = first trading day of month (Mon-Fri)
+        Exit = last trading day of month (Mon-Fri)
+        
+        Args:
+            start_date: Backtest start date
+            end_date: Backtest end date
+            
+        Returns:
+            List of (entry_date, exit_date) tuples
+        """
+        from calendar import monthrange
+        
+        trading_dates = []
+        current_date = start_date.replace(day=1)  # Start of first month
+        
+        while current_date <= end_date:
+            # Get first and last day of this month
+            year = current_date.year
+            month = current_date.month
+            _, last_day = monthrange(year, month)
+            
+            # Entry date: first trading day of month (skip weekends)
+            entry_date = current_date.replace(day=1)
+            while entry_date.weekday() >= 5:  # 5=Saturday, 6=Sunday
+                entry_date += timedelta(days=1)
+            
+            # Exit date: last trading day of month (skip weekends)
+            exit_date = current_date.replace(day=last_day)
+            while exit_date.weekday() >= 5:  # 5=Saturday, 6=Sunday
+                exit_date -= timedelta(days=1)
+            
+            # Only add if both entry and exit are within backtest range
+            if entry_date >= start_date and exit_date <= end_date:
+                trading_dates.append((entry_date, exit_date))
+            
+            # Move to next month
+            if month == 12:
+                current_date = current_date.replace(year=year + 1, month=1, day=1)
+            else:
+                current_date = current_date.replace(month=month + 1, day=1)
+        
+        return trading_dates
+    
     def _get_allocation_pct_for_ticker(self, ticker: str) -> float:
         """
         Get the allocation percentage for a specific ticker
@@ -534,7 +581,7 @@ class BacktestEngine:
         Phase 1: Pre-fetch all required prices in parallel
         
         Args:
-            trading_dates: List of datetime objects
+            trading_dates: List of datetime objects or (entry_date, exit_date) tuples
             tickers: List of ticker symbols
             
         Returns:
@@ -548,10 +595,21 @@ class BacktestEngine:
         
         # Collect all (ticker, date) pairs needed
         price_requests = []
-        for date in trading_dates:
-            date_str = date.strftime('%Y-%m-%d')
-            for ticker in tickers:
-                price_requests.append((ticker, date_str))
+        for date_item in trading_dates:
+            # Handle both monthly alignment mode (tuples) and regular mode (single dates)
+            if isinstance(date_item, tuple):
+                entry_date, exit_date = date_item
+                dates = [entry_date, exit_date]
+            else:
+                # Regular mode: entry date and calculated exit date
+                entry_date = date_item
+                exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+                dates = [entry_date, exit_date]
+            
+            for date in dates:
+                date_str = date.strftime('%Y-%m-%d')
+                for ticker in tickers:
+                    price_requests.append((ticker, date_str))
         
         # Batch check cache
         cached_prices = self.fmp_client.batch_check_price_cache(price_requests)
@@ -761,13 +819,20 @@ class BacktestEngine:
             'equity': self.current_equity
         })
         
-        # Generate trading dates (step by holding_period_days)
-        current_date = start_date
-        trading_dates = []
-        
-        while current_date <= end_date:
-            trading_dates.append(current_date)
-            current_date += timedelta(days=self.config.holding_period_days)
+        # Generate trading dates
+        if self.config.monthly_alignment:
+            # Monthly alignment: generate entry/exit pairs for each month
+            monthly_date_pairs = self._generate_monthly_trading_dates(start_date, end_date)
+            print(f"Monthly Alignment Mode: {len(monthly_date_pairs)} months", file=sys.stderr)
+            trading_dates = monthly_date_pairs  # List of (entry_date, exit_date) tuples
+        else:
+            # Regular mode: step by holding_period_days
+            current_date = start_date
+            trading_dates = []
+            
+            while current_date <= end_date:
+                trading_dates.append(current_date)
+                current_date += timedelta(days=self.config.holding_period_days)
         
         print(f"Backtesting {len(self.config.tickers)} tickers over {len(trading_dates)} periods", file=sys.stderr)
         
@@ -785,7 +850,7 @@ class BacktestEngine:
                 self.config.enable_parallel_prices = False
         
         # Process each trading date
-        for date_idx, entry_date in enumerate(trading_dates):
+        for date_idx, date_item in enumerate(trading_dates):
             # Check for interruption signal
             if self._interrupted:
                 print(f"\n[INTERRUPTED] Stopping backtest at period {date_idx + 1}/{len(trading_dates)}", file=sys.stderr)
@@ -805,16 +870,26 @@ class BacktestEngine:
             # Update progress (15% to 90% based on dates processed)
             progress = 15 + int(75 * (date_idx / len(trading_dates)))
             self._update_progress(progress)
-            entry_date_str = entry_date.strftime('%Y-%m-%d')
             
-            # Calculate exit date (holding_period_days later)
-            exit_date = entry_date + timedelta(days=self.config.holding_period_days)
-            exit_date_str = exit_date.strftime('%Y-%m-%d')
-            
-            # Skip if exit date is beyond backtest range
-            if exit_date > end_date:
-                print(f"Skipping {entry_date_str} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
-                break
+            # Handle monthly alignment mode vs regular mode
+            if self.config.monthly_alignment:
+                # Monthly mode: date_item is a (entry_date, exit_date) tuple
+                entry_date, exit_date = date_item
+                entry_date_str = entry_date.strftime('%Y-%m-%d')
+                exit_date_str = exit_date.strftime('%Y-%m-%d')
+            else:
+                # Regular mode: date_item is an entry_date, calculate exit_date
+                entry_date = date_item
+                entry_date_str = entry_date.strftime('%Y-%m-%d')
+                
+                # Calculate exit date (holding_period_days later)
+                exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+                exit_date_str = exit_date.strftime('%Y-%m-%d')
+                
+                # Skip if exit date is beyond backtest range
+                if exit_date > end_date:
+                    print(f"Skipping {entry_date_str} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
+                    break
             
             print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: {entry_date_str} -> {exit_date_str}", file=sys.stderr)
             

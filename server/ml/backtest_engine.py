@@ -569,9 +569,9 @@ class BacktestEngine:
             # Local model: Can take 60-90s per batch due to chart generation + ML inference
             # Use generous timeout to avoid false positives, but still prevent infinite hangs
             if self.config.external_api_url:
-                batch_timeout = 180  # 3 minutes for external API (generous for network issues)
+                batch_timeout = 240  # 4 minutes for external API (generous for network issues)
             else:
-                batch_timeout = 120  # 2 minutes for local models (chart gen + inference)
+                batch_timeout = 240  # 4 minutes for local models (chart gen + inference)
             print(f"DEBUG: Batch timeout set to {batch_timeout}s (parallel workers)", file=sys.stderr)
             
             try:
@@ -642,29 +642,10 @@ class BacktestEngine:
         if self.config.enable_parallel_predictions:
             print(f"  - Workers: {self.config.prediction_workers}", file=sys.stderr)
             print(f"  - Batch Size: {self.config.prediction_batch_size}", file=sys.stderr)
-            print(f"  - Strategy: PERSISTENT warm worker pool (model loads once per worker, stays warm for ENTIRE backtest)", file=sys.stderr)
+            print(f"  - Strategy: FRESH worker pool per period (prevents resource accumulation across periods)", file=sys.stderr)
         print(f"===========================\n", file=sys.stderr)
         
         try:
-            # Create persistent worker pool if parallel predictions enabled
-            if self.config.enable_parallel_predictions:
-                print(f"DEBUG: Creating persistent worker pool with {self.config.prediction_workers} workers", file=sys.stderr)
-                
-                # Skip model initialization if using external API
-                if self.config.external_api_url:
-                    print(f"DEBUG: Using external API - skipping model loading in workers", file=sys.stderr)
-                    self._worker_pool = ProcessPoolExecutor(
-                        max_workers=self.config.prediction_workers
-                    )
-                else:
-                    print(f"DEBUG: Using local model - initializing warm workers", file=sys.stderr)
-                    self._worker_pool = ProcessPoolExecutor(
-                        max_workers=self.config.prediction_workers,
-                        initializer=_initialize_worker,
-                        initargs=(self.config.model_path, self.config.lookback_days)
-                    )
-                print(f"DEBUG: Worker pool created - workers will stay alive for entire backtest", file=sys.stderr)
-            
             # Run the backtest
             if self.config.multiple_batch:
                 result = self._run_multiple_batch_backtest()
@@ -680,12 +661,6 @@ class BacktestEngine:
                 'trades': [],
                 'performance': {}
             }
-        finally:
-            # Always clean up worker pool
-            if self._worker_pool:
-                print(f"DEBUG: Shutting down persistent worker pool", file=sys.stderr)
-                self._worker_pool.shutdown(wait=True)
-                self._worker_pool = None
     
     def _run_single_batch_backtest(self) -> Dict:
         """
@@ -758,6 +733,27 @@ class BacktestEngine:
                 break
             
             print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: {entry_date_str} -> {exit_date_str}", file=sys.stderr)
+            
+            # Create fresh worker pool for this period
+            if self.config.enable_parallel_predictions:
+                print(f"DEBUG: Creating fresh worker pool for period {date_idx + 1} with {self.config.prediction_workers} workers", file=sys.stderr)
+                try:
+                    if self.config.external_api_url:
+                        print(f"DEBUG: Using external API - no model loading needed", file=sys.stderr)
+                        self._worker_pool = ProcessPoolExecutor(
+                            max_workers=self.config.prediction_workers
+                        )
+                    else:
+                        print(f"DEBUG: Using local model - initializing warm workers", file=sys.stderr)
+                        self._worker_pool = ProcessPoolExecutor(
+                            max_workers=self.config.prediction_workers,
+                            initializer=_initialize_worker,
+                            initargs=(self.config.model_path, self.config.lookback_days)
+                        )
+                except Exception as e:
+                    print(f"ERROR: Failed to create worker pool: {e}", file=sys.stderr)
+                    self.config.enable_parallel_predictions = False
+                    self._worker_pool = None
             
             # Generate predictions in parallel (if enabled), otherwise sequential
             predictions_dict = {}
@@ -904,6 +900,16 @@ class BacktestEngine:
                 'date': exit_date_str,
                 'equity': self.current_equity
             })
+            
+            # Cleanup worker pool after this period
+            if self._worker_pool:
+                print(f"DEBUG: Shutting down worker pool for period {date_idx + 1}", file=sys.stderr)
+                try:
+                    self._worker_pool.shutdown(wait=True, cancel_futures=True)
+                except Exception as e:
+                    print(f"WARNING: Error shutting down worker pool: {e}", file=sys.stderr)
+                finally:
+                    self._worker_pool = None
         
         # Calculate performance metrics
         performance = self._calculate_performance()

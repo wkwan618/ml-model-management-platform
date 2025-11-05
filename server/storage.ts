@@ -3,6 +3,7 @@ import {
   predictions, 
   backtests, 
   backtestTrades,
+  portfolios,
   type Model, 
   type InsertModel, 
   type Prediction, 
@@ -10,7 +11,9 @@ import {
   type Backtest,
   type InsertBacktest,
   type BacktestTrade,
-  type InsertBacktestTrade
+  type InsertBacktestTrade,
+  type Portfolio,
+  type InsertPortfolio
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq, and, desc } from "drizzle-orm";
@@ -40,6 +43,13 @@ export interface IStorage {
   deleteBacktest(id: number): Promise<boolean>;
   createBacktestTrade(trade: InsertBacktestTrade): Promise<BacktestTrade>;
   getBacktestTrades(backtestId: number): Promise<BacktestTrade[]>;
+  
+  // Portfolio management
+  createPortfolio(portfolio: InsertPortfolio): Promise<Portfolio>;
+  getPortfolio(id: number): Promise<Portfolio | undefined>;
+  getAllPortfolios(): Promise<Portfolio[]>;
+  updatePortfolio(id: number, updates: Partial<InsertPortfolio>): Promise<Portfolio | undefined>;
+  deletePortfolio(id: number): Promise<boolean>;
 }
 
 export class MemStorage implements IStorage {
@@ -189,6 +199,26 @@ export class MemStorage implements IStorage {
 
   async getBacktestTrades(backtestId: number): Promise<BacktestTrade[]> {
     throw new Error("Backtesting not supported in memory storage");
+  }
+
+  async createPortfolio(portfolio: InsertPortfolio): Promise<Portfolio> {
+    throw new Error("Portfolios not supported in memory storage");
+  }
+
+  async getPortfolio(id: number): Promise<Portfolio | undefined> {
+    throw new Error("Portfolios not supported in memory storage");
+  }
+
+  async getAllPortfolios(): Promise<Portfolio[]> {
+    throw new Error("Portfolios not supported in memory storage");
+  }
+
+  async updatePortfolio(id: number, updates: Partial<InsertPortfolio>): Promise<Portfolio | undefined> {
+    throw new Error("Portfolios not supported in memory storage");
+  }
+
+  async deletePortfolio(id: number): Promise<boolean> {
+    throw new Error("Portfolios not supported in memory storage");
   }
 }
 
@@ -362,6 +392,39 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(backtestTrades)
       .where(eq(backtestTrades.backtestId, backtestId));
+  }
+
+  async createPortfolio(portfolio: InsertPortfolio): Promise<Portfolio> {
+    const [created] = await this.db.insert(portfolios).values(portfolio).returning();
+    return created;
+  }
+
+  async getPortfolio(id: number): Promise<Portfolio | undefined> {
+    const [portfolio] = await this.db.select().from(portfolios).where(eq(portfolios.id, id));
+    return portfolio;
+  }
+
+  async getAllPortfolios(): Promise<Portfolio[]> {
+    return await this.db.select().from(portfolios).orderBy(portfolios.name);
+  }
+
+  async updatePortfolio(id: number, updates: Partial<InsertPortfolio>): Promise<Portfolio | undefined> {
+    const [portfolio] = await this.db
+      .update(portfolios)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(portfolios.id, id))
+      .returning();
+    return portfolio;
+  }
+
+  async deletePortfolio(id: number): Promise<boolean> {
+    try {
+      await this.db.delete(portfolios).where(eq(portfolios.id, id));
+      return true;
+    } catch (error) {
+      console.error(`Error deleting portfolio ${id}:`, error);
+      return false;
+    }
   }
 }
 

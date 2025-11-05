@@ -2,7 +2,7 @@ import type { Express } from "express";
 import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertModelSchema, uploadModelSchema, predictSchema, createBacktestSchema } from "@shared/schema";
+import { insertModelSchema, uploadModelSchema, predictSchema, createBacktestSchema, insertPortfolioSchema } from "@shared/schema";
 import multer from "multer";
 import path from "path";
 import fs from "fs/promises";
@@ -1011,6 +1011,81 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting backtest:", error);
       res.status(500).json({ error: "Failed to delete backtest" });
+    }
+  });
+
+  // Portfolio routes
+  app.get("/api/portfolios", async (req, res) => {
+    try {
+      const portfolios = await storage.getAllPortfolios();
+      res.json(portfolios);
+    } catch (error) {
+      console.error("Error fetching portfolios:", error);
+      res.status(500).json({ error: "Failed to fetch portfolios" });
+    }
+  });
+
+  app.post("/api/portfolios", async (req, res) => {
+    try {
+      const validation = insertPortfolioSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Validation failed",
+          details: validation.error.format()
+        });
+      }
+
+      const portfolio = await storage.createPortfolio(validation.data);
+      res.status(201).json(portfolio);
+    } catch (error) {
+      console.error("Error creating portfolio:", error);
+      res.status(500).json({ error: "Failed to create portfolio" });
+    }
+  });
+
+  app.patch("/api/portfolios/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid portfolio ID" });
+      }
+
+      const validation = insertPortfolioSchema.partial().safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ 
+          error: "Validation failed",
+          details: validation.error.format()
+        });
+      }
+
+      const portfolio = await storage.updatePortfolio(id, validation.data);
+      if (!portfolio) {
+        return res.status(404).json({ error: "Portfolio not found" });
+      }
+
+      res.json(portfolio);
+    } catch (error) {
+      console.error("Error updating portfolio:", error);
+      res.status(500).json({ error: "Failed to update portfolio" });
+    }
+  });
+
+  app.delete("/api/portfolios/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid portfolio ID" });
+      }
+
+      const success = await storage.deletePortfolio(id);
+      if (!success) {
+        return res.status(404).json({ error: "Portfolio not found" });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting portfolio:", error);
+      res.status(500).json({ error: "Failed to delete portfolio" });
     }
   });
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -124,6 +124,16 @@ export default function BacktestDetailPage() {
   }
 
   const { backtest, trades, model } = data;
+
+  // Sort trades by entry date (ascending - earliest first)
+  const sortedTrades = useMemo(() => {
+    if (!trades) return [];
+    return [...trades].sort((a, b) => {
+      const dateA = new Date(a.entryDate);
+      const dateB = new Date(b.entryDate);
+      return dateA.getTime() - dateB.getTime();
+    });
+  }, [trades]);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -425,11 +435,11 @@ export default function BacktestDetailPage() {
                     {backtest.multipleBatch ? "Multiple Batch" : "Single Batch"}
                   </p>
                 </div>
-                {backtest.multipleBatch && trades.length > 0 && (
+                {backtest.multipleBatch && sortedTrades.length > 0 && (
                   <div>
                     <p className="text-gray-600 dark:text-gray-400">Batches Created</p>
                     <p className="font-semibold text-gray-900 dark:text-white">
-                      {Math.max(...trades.map(t => t.batchNumber || 1))}
+                      {Math.max(...sortedTrades.map(t => t.batchNumber || 1))}
                     </p>
                   </div>
                 )}
@@ -453,7 +463,7 @@ export default function BacktestDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle>Trade History</CardTitle>
-              <CardDescription>{trades.length} trades executed</CardDescription>
+              <CardDescription>{sortedTrades.length} trades executed (sorted by entry date)</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -478,7 +488,7 @@ export default function BacktestDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {trades.map((trade, idx) => (
+                    {sortedTrades.map((trade, idx) => (
                       <tr 
                         key={trade.id}
                         className="border-b border-gray-100 dark:border-gray-800"

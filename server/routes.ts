@@ -776,6 +776,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
             ? Math.min(...trades.map(t => parseFloat(t.pnl || "0"))).toFixed(2)
             : "0.00"
         },
+        monthlyPerformance: (() => {
+          if (trades.length === 0 || !backtest.startingCapital) {
+            return { years: [], data: {} };
+          }
+
+          const startingCapital = parseFloat(backtest.startingCapital);
+          const monthlyPnL: { [key: string]: number } = {};
+
+          // Group trades by month based on exit date
+          trades.forEach(trade => {
+            const exitDate = new Date(trade.exitDate);
+            const yearMonth = `${exitDate.getFullYear()}-${String(exitDate.getMonth() + 1).padStart(2, '0')}`;
+            monthlyPnL[yearMonth] = (monthlyPnL[yearMonth] || 0) + parseFloat(trade.pnl || "0");
+          });
+
+          // Organize by year and month
+          const yearData: { [year: number]: { [month: number]: number } } = {};
+          const years = new Set<number>();
+
+          Object.entries(monthlyPnL).forEach(([yearMonth, pnl]) => {
+            const [year, month] = yearMonth.split('-').map(Number);
+            years.add(year);
+            if (!yearData[year]) yearData[year] = {};
+            yearData[year][month] = (pnl / startingCapital) * 100; // Convert to %
+          });
+
+          // Calculate YTD for each year
+          const yearsWithYtd = Array.from(years).sort((a, b) => b - a).map(year => {
+            const monthlyData = yearData[year] || {};
+            const ytd = Object.values(monthlyData).reduce((sum, val) => sum + val, 0);
+            return {
+              year,
+              months: {
+                jan: monthlyData[1] || null,
+                feb: monthlyData[2] || null,
+                mar: monthlyData[3] || null,
+                apr: monthlyData[4] || null,
+                may: monthlyData[5] || null,
+                jun: monthlyData[6] || null,
+                jul: monthlyData[7] || null,
+                aug: monthlyData[8] || null,
+                sep: monthlyData[9] || null,
+                oct: monthlyData[10] || null,
+                nov: monthlyData[11] || null,
+                dec: monthlyData[12] || null
+              },
+              ytd
+            };
+          });
+
+          return {
+            years: yearsWithYtd,
+            description: "Monthly returns as percentage of starting capital"
+          };
+        })(),
         cacheStats: backtest.cacheStats || null
       };
 

@@ -93,6 +93,8 @@ export default function BacktestDetailPage() {
     if (!data?.trades || !data?.backtest) return { years: [], data: {} };
 
     const startingCapital = parseFloat(data.backtest.startingCapital || "0");
+    if (startingCapital === 0) return { years: [], data: {} };
+
     const monthlyPnL: { [key: string]: number } = {};
 
     // Group trades by month based on exit date

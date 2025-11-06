@@ -12,7 +12,9 @@ System behavior: If something doesn't work, it fails properly - no safety nets o
 Implementation: Fix issues properly rather than working around them with mock data.
 
 ## Recent Changes
-✓ November 05, 2025: MONTHLY ALIGNMENT CROSS-MONTH FIX - Fixed monthly alignment to skip trades where exit date crosses into different month. When monthly_alignment is enabled, system now checks if exit_date.month != entry_date.month and skips the trade. This prevents entries like March 31 → April 7. Applied to both single-batch and multi-batch modes. Trades only execute when both entry and exit dates are within the same calendar month.
+✓ November 06, 2025: CRITICAL MONTHLY ALIGNMENT BUG FIX - Fixed critical bug where monthly_alignment and prevent_overlapping_positions parameters were not being read from the JSON args when creating BacktestConfig. Even though the database stored these settings and TypeScript backend passed them, Python backtest engine ignored them completely. This caused backtests to use 7-day holding periods instead of monthly periods, breaking the entire monthly alignment feature. Added both parameters to BacktestConfig initialization. Monthly alignment now works: generates one trade per month (first trading day → last trading day) instead of every 7 days.
+
+✓ November 06, 2025: MONTHLY ALIGNMENT CROSS-MONTH FIX - Fixed monthly alignment to skip trades where exit date crosses into different month. When monthly_alignment is enabled, system now checks if exit_date.month != entry_date.month and skips the trade. This prevents entries like March 31 → April 7. Applied to both single-batch and multi-batch modes. Trades only execute when both entry and exit dates are within the same calendar month.
 
 ✓ November 05, 2025: LIVE PREVIEW POLLING FIX - Fixed backtest live preview polling from 30s to 5s to match UI description. Progress query now starts immediately when viewing a running backtest instead of waiting for main query. Cleaned up stuck backtest #63 at 88% from 3+ hours ago.
 

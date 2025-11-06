@@ -2026,8 +2026,10 @@ def main():
             max_allocation_pct=float(args['max_allocation_pct']),
             lookback_days=int(args.get('lookback_days', 20)),
             multiple_batch=bool(args.get('multiple_batch', False)),
+            prevent_overlapping_positions=bool(args.get('prevent_overlapping_positions', False)),
             allocation_type=args.get('allocation_type', 'fixed'),
             allocation_mode=args.get('allocation_mode', 'relative'),
+            monthly_alignment=bool(args.get('monthly_alignment', False)),
             custom_allocations=args.get('custom_allocations', {}),
             external_api_url=args.get('external_api_url', None),
             # Parallel processing configuration (validated and clamped)

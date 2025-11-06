@@ -819,13 +819,46 @@ class BacktestEngine:
             'equity': self.current_equity
         })
         
-        # Generate trading dates (always step by holding_period_days)
-        current_date = start_date
+        # Generate trading dates
         trading_dates = []
         
-        while current_date <= end_date:
-            trading_dates.append(current_date)
-            current_date += timedelta(days=self.config.holding_period_days)
+        if self.config.monthly_alignment:
+            # Reset to 1st of each month (or first trading day)
+            current_month_start = start_date.replace(day=1)
+            
+            while current_month_start <= end_date:
+                # Start from 1st of this month (or first trading day if weekend)
+                month_date = current_month_start
+                while month_date.weekday() >= 5:  # Skip weekends
+                    month_date += timedelta(days=1)
+                
+                # Clamp to start_date if this is the first month and we're before the start
+                if month_date < start_date:
+                    month_date = start_date
+                    # Re-apply weekend skip after clamping
+                    while month_date.weekday() >= 5:  # Skip weekends
+                        month_date += timedelta(days=1)
+                
+                # Generate dates within this month
+                while month_date <= end_date:
+                    # Check if we're still in the same month
+                    if month_date.month != current_month_start.month or month_date.year != current_month_start.year:
+                        break
+                    
+                    trading_dates.append(month_date)
+                    month_date += timedelta(days=self.config.holding_period_days)
+                
+                # Move to next month
+                if current_month_start.month == 12:
+                    current_month_start = current_month_start.replace(year=current_month_start.year + 1, month=1, day=1)
+                else:
+                    current_month_start = current_month_start.replace(month=current_month_start.month + 1, day=1)
+        else:
+            # Regular mode: continuous stepping by holding_period_days
+            current_date = start_date
+            while current_date <= end_date:
+                trading_dates.append(current_date)
+                current_date += timedelta(days=self.config.holding_period_days)
         
         print(f"Backtesting {len(self.config.tickers)} tickers over {len(trading_dates)} periods", file=sys.stderr)
         

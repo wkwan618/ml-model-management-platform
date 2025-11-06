@@ -868,29 +868,8 @@ class BacktestEngine:
             entry_date = date_item
             entry_date_str = entry_date.strftime('%Y-%m-%d')
             
-            # Calculate exit date based on mode
-            if self.config.monthly_alignment:
-                # Monthly alignment: exit on last trading day of the month
-                from calendar import monthrange
-                year = entry_date.year
-                month = entry_date.month
-                _, last_day = monthrange(year, month)
-                
-                # Get last day of month
-                exit_date = entry_date.replace(day=last_day)
-                
-                # Adjust backwards if it's a weekend
-                while exit_date.weekday() >= 5:  # 5=Saturday, 6=Sunday
-                    exit_date -= timedelta(days=1)
-                
-                # Skip if exit would be before entry (shouldn't happen, but safety check)
-                if exit_date < entry_date:
-                    print(f"Skipping {entry_date_str} - exit date would be before entry date", file=sys.stderr)
-                    continue
-            else:
-                # Regular mode: exit = entry + holding_period_days
-                exit_date = entry_date + timedelta(days=self.config.holding_period_days)
-            
+            # Calculate exit date (always holding_period_days later)
+            exit_date = entry_date + timedelta(days=self.config.holding_period_days)
             exit_date_str = exit_date.strftime('%Y-%m-%d')
             
             # Skip if exit date is beyond backtest range

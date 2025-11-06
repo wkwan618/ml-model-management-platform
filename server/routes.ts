@@ -662,6 +662,130 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Export comprehensive backtest results for external programs
+  app.get("/api/backtests/:id/export", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid backtest ID" });
+      }
+
+      const backtest = await storage.getBacktest(id);
+      if (!backtest) {
+        return res.status(404).json({ error: "Backtest not found" });
+      }
+
+      // Only allow export of completed backtests
+      if (backtest.status !== "completed") {
+        return res.status(400).json({ 
+          error: "Backtest not completed", 
+          status: backtest.status,
+          message: backtest.status === "running" 
+            ? "Backtest is still running. Please wait for completion."
+            : backtest.status === "failed"
+            ? `Backtest failed: ${backtest.errorMessage || "Unknown error"}`
+            : "Backtest has not been executed yet."
+        });
+      }
+
+      const trades = await storage.getBacktestTrades(id);
+      const model = await storage.getModel(backtest.modelId);
+
+      // Structure comprehensive export data
+      const exportData = {
+        metadata: {
+          backtestId: backtest.id,
+          backtestName: backtest.name,
+          exportedAt: new Date().toISOString(),
+          status: backtest.status,
+          createdAt: backtest.createdAt,
+          completedAt: backtest.completedAt
+        },
+        configuration: {
+          modelId: backtest.modelId,
+          modelName: model?.name || "Unknown Model",
+          lookbackDays: model?.lookbackDays || null,
+          tickers: backtest.tickers,
+          dateRange: {
+            from: backtest.fromDate,
+            to: backtest.toDate
+          },
+          strategy: {
+            type: backtest.strategyType,
+            holdingPeriodDays: backtest.holdingPeriodDays,
+            confidenceThreshold: backtest.confidenceThreshold,
+            monthlyAlignment: backtest.monthlyAlignment
+          },
+          capitalManagement: {
+            startingCapital: backtest.startingCapital,
+            maxAllocationPct: backtest.maxAllocationPct,
+            allocationType: backtest.allocationType,
+            allocationMode: backtest.allocationMode,
+            customAllocations: backtest.customAllocations
+          },
+          positionManagement: {
+            multipleBatch: backtest.multipleBatch,
+            preventOverlappingPositions: backtest.preventOverlappingPositions
+          },
+          externalApi: backtest.externalApiUrl ? {
+            url: backtest.externalApiUrl
+          } : null
+        },
+        performance: {
+          totalReturn: backtest.totalReturn,
+          totalReturnPct: backtest.totalReturnPct,
+          finalEquity: backtest.startingCapital ? 
+            (parseFloat(backtest.startingCapital) + (backtest.totalReturn ? parseFloat(backtest.totalReturn) : 0)).toFixed(2) : null,
+          totalTrades: backtest.totalTrades,
+          winningTrades: backtest.winningTrades,
+          losingTrades: backtest.losingTrades,
+          winRate: backtest.winRate,
+          sharpeRatio: backtest.sharpeRatio,
+          maxDrawdown: backtest.maxDrawdown
+        },
+        trades: trades.map(trade => ({
+          ticker: trade.ticker,
+          entryDate: trade.entryDate,
+          exitDate: trade.exitDate,
+          entryPrice: trade.entryPrice,
+          exitPrice: trade.exitPrice,
+          shares: trade.shares,
+          direction: trade.direction,
+          pnl: trade.pnl,
+          pnlPct: trade.pnlPct,
+          confidence: trade.confidence,
+          prediction: trade.prediction,
+          batchNumber: trade.batchNumber
+        })),
+        statistics: {
+          totalTickersTraded: Array.from(new Set(trades.map(t => t.ticker))).length,
+          averagePnlPct: trades.length > 0 
+            ? (trades.reduce((sum, t) => sum + (parseFloat(t.pnlPct || "0")), 0) / trades.length).toFixed(2)
+            : "0.00",
+          averageHoldingDays: trades.length > 0
+            ? (trades.reduce((sum, t) => {
+                const entry = new Date(t.entryDate);
+                const exit = new Date(t.exitDate);
+                return sum + Math.ceil((exit.getTime() - entry.getTime()) / (1000 * 60 * 60 * 24));
+              }, 0) / trades.length).toFixed(1)
+            : "0.0",
+          largestWin: trades.length > 0
+            ? Math.max(...trades.map(t => parseFloat(t.pnl || "0"))).toFixed(2)
+            : "0.00",
+          largestLoss: trades.length > 0
+            ? Math.min(...trades.map(t => parseFloat(t.pnl || "0"))).toFixed(2)
+            : "0.00"
+        },
+        cacheStats: backtest.cacheStats || null
+      };
+
+      res.json(exportData);
+    } catch (error) {
+      console.error("Error exporting backtest:", error);
+      res.status(500).json({ error: "Failed to export backtest results" });
+    }
+  });
+
   // Run a new backtest
   app.post("/api/backtests", async (req, res) => {
     try {

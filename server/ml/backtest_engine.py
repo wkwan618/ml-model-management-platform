@@ -819,20 +819,13 @@ class BacktestEngine:
             'equity': self.current_equity
         })
         
-        # Generate trading dates
-        if self.config.monthly_alignment:
-            # Monthly alignment: generate entry/exit pairs for each month
-            monthly_date_pairs = self._generate_monthly_trading_dates(start_date, end_date)
-            print(f"Monthly Alignment Mode: {len(monthly_date_pairs)} months", file=sys.stderr)
-            trading_dates = monthly_date_pairs  # List of (entry_date, exit_date) tuples
-        else:
-            # Regular mode: step by holding_period_days
-            current_date = start_date
-            trading_dates = []
-            
-            while current_date <= end_date:
-                trading_dates.append(current_date)
-                current_date += timedelta(days=self.config.holding_period_days)
+        # Generate trading dates (always step by holding_period_days)
+        current_date = start_date
+        trading_dates = []
+        
+        while current_date <= end_date:
+            trading_dates.append(current_date)
+            current_date += timedelta(days=self.config.holding_period_days)
         
         print(f"Backtesting {len(self.config.tickers)} tickers over {len(trading_dates)} periods", file=sys.stderr)
         
@@ -871,25 +864,39 @@ class BacktestEngine:
             progress = 15 + int(75 * (date_idx / len(trading_dates)))
             self._update_progress(progress)
             
-            # Handle monthly alignment mode vs regular mode
+            # Entry date is the current trading date
+            entry_date = date_item
+            entry_date_str = entry_date.strftime('%Y-%m-%d')
+            
+            # Calculate exit date based on mode
             if self.config.monthly_alignment:
-                # Monthly mode: date_item is a (entry_date, exit_date) tuple
-                entry_date, exit_date = date_item
-                entry_date_str = entry_date.strftime('%Y-%m-%d')
-                exit_date_str = exit_date.strftime('%Y-%m-%d')
+                # Monthly alignment: exit on last trading day of the month
+                from calendar import monthrange
+                year = entry_date.year
+                month = entry_date.month
+                _, last_day = monthrange(year, month)
+                
+                # Get last day of month
+                exit_date = entry_date.replace(day=last_day)
+                
+                # Adjust backwards if it's a weekend
+                while exit_date.weekday() >= 5:  # 5=Saturday, 6=Sunday
+                    exit_date -= timedelta(days=1)
+                
+                # Skip if exit would be before entry (shouldn't happen, but safety check)
+                if exit_date < entry_date:
+                    print(f"Skipping {entry_date_str} - exit date would be before entry date", file=sys.stderr)
+                    continue
             else:
-                # Regular mode: date_item is an entry_date, calculate exit_date
-                entry_date = date_item
-                entry_date_str = entry_date.strftime('%Y-%m-%d')
-                
-                # Calculate exit date (holding_period_days later)
+                # Regular mode: exit = entry + holding_period_days
                 exit_date = entry_date + timedelta(days=self.config.holding_period_days)
-                exit_date_str = exit_date.strftime('%Y-%m-%d')
-                
-                # Skip if exit date is beyond backtest range
-                if exit_date > end_date:
-                    print(f"Skipping {entry_date_str} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
-                    break
+            
+            exit_date_str = exit_date.strftime('%Y-%m-%d')
+            
+            # Skip if exit date is beyond backtest range
+            if exit_date > end_date:
+                print(f"Skipping {entry_date_str} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
+                break
             
             # Skip if monthly alignment is enabled and exit crosses into different month
             if self.config.monthly_alignment:

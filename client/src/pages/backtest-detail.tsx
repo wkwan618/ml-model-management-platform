@@ -88,6 +88,37 @@ export default function BacktestDetailPage() {
     });
   }, [data?.trades]);
 
+  // Calculate monthly performance for tear sheet
+  const monthlyPerformance = useMemo(() => {
+    if (!data?.trades || !data?.backtest) return { years: [], data: {} };
+
+    const startingCapital = parseFloat(data.backtest.startingCapital || "0");
+    const monthlyPnL: { [key: string]: number } = {};
+
+    // Group trades by month based on exit date
+    data.trades.forEach(trade => {
+      const exitDate = new Date(trade.exitDate);
+      const yearMonth = `${exitDate.getFullYear()}-${String(exitDate.getMonth() + 1).padStart(2, '0')}`;
+      monthlyPnL[yearMonth] = (monthlyPnL[yearMonth] || 0) + parseFloat(trade.pnl || "0");
+    });
+
+    // Organize by year and month
+    const yearData: { [year: number]: { [month: number]: number } } = {};
+    const years = new Set<number>();
+
+    Object.entries(monthlyPnL).forEach(([yearMonth, pnl]) => {
+      const [year, month] = yearMonth.split('-').map(Number);
+      years.add(year);
+      if (!yearData[year]) yearData[year] = {};
+      yearData[year][month] = (pnl / startingCapital) * 100; // Convert to %
+    });
+
+    return {
+      years: Array.from(years).sort((a, b) => b - a), // Descending order
+      data: yearData
+    };
+  }, [data?.trades, data?.backtest]);
+
   const handleDelete = async () => {
     try {
       await apiRequest("DELETE", `/api/backtests/${backtestId}`, undefined);
@@ -410,6 +441,80 @@ export default function BacktestDetailPage() {
                   className="w-full rounded-lg"
                   data-testid="img-equity-chart"
                 />
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Monthly Performance Tear Sheet */}
+          {monthlyPerformance.years.length > 0 && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Monthly Performance Tear Sheet</CardTitle>
+                <CardDescription>Returns by month and year (%)</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-gray-200 dark:border-gray-700">
+                        <th className="text-left py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Year</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Jan</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Feb</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Mar</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Apr</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">May</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Jun</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Jul</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Aug</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Sep</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Oct</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Nov</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300">Dec</th>
+                        <th className="text-right py-2 px-3 font-semibold text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800">YTD</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {monthlyPerformance.years.map(year => {
+                        const yearDataObj = monthlyPerformance.data[year] || {};
+                        const ytd = Object.values(yearDataObj).reduce((sum, val) => sum + val, 0);
+                        
+                        return (
+                          <tr key={year} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                            <td className="py-2 px-3 font-semibold text-gray-900 dark:text-white">{year}</td>
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(month => {
+                              const value = yearDataObj[month];
+                              return (
+                                <td 
+                                  key={month} 
+                                  className={`text-right py-2 px-3 font-medium ${
+                                    value !== undefined
+                                      ? value >= 0 
+                                        ? 'text-green-600 dark:text-green-400' 
+                                        : 'text-red-600 dark:text-red-400'
+                                      : 'text-gray-400 dark:text-gray-600'
+                                  }`}
+                                  data-testid={`cell-${year}-${month}`}
+                                >
+                                  {value !== undefined ? `${value >= 0 ? '+' : ''}${value.toFixed(2)}%` : '-'}
+                                </td>
+                              );
+                            })}
+                            <td 
+                              className={`text-right py-2 px-3 font-bold bg-gray-50 dark:bg-gray-800 ${
+                                ytd >= 0 
+                                  ? 'text-green-600 dark:text-green-400' 
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}
+                              data-testid={`cell-${year}-ytd`}
+                            >
+                              {ytd >= 0 ? '+' : ''}{ytd.toFixed(2)}%
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </CardContent>
             </Card>
           )}

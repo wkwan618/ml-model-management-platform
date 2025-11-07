@@ -777,15 +777,28 @@ class BacktestEngine:
             Dictionary with trades and performance metrics
         """
         # Log processing configuration at startup
-        print(f"\n=== BACKTEST CONFIGURATION ===", file=sys.stderr)
-        print(f"Parallel Price Fetching: {'ENABLED' if self.config.enable_parallel_prices else 'DISABLED'}", file=sys.stderr)
+        print(f"\n{'='*60}", file=sys.stderr)
+        print(f"=== BACKTEST CONFIGURATION ===", file=sys.stderr)
+        print(f"{'='*60}", file=sys.stderr)
+        
+        # PREDICTION MODE - CRITICAL INFO
+        if self.config.external_api_url:
+            print(f"🌐 PREDICTION MODE: EXTERNAL API", file=sys.stderr)
+            print(f"   URL: {self.config.external_api_url}", file=sys.stderr)
+            print(f"   ⚠️  Local model will NOT be used", file=sys.stderr)
+        else:
+            print(f"🤖 PREDICTION MODE: LOCAL MODEL", file=sys.stderr)
+            print(f"   Path: {self.config.model_path}", file=sys.stderr)
+            print(f"   ⚠️  External API is NOT configured", file=sys.stderr)
+        
+        print(f"\nParallel Price Fetching: {'ENABLED' if self.config.enable_parallel_prices else 'DISABLED'}", file=sys.stderr)
         print(f"  - Workers: {self.config.price_workers if self.config.enable_parallel_prices else 'N/A'}", file=sys.stderr)
         print(f"Parallel Predictions (Warm Workers): {'ENABLED' if self.config.enable_parallel_predictions else 'DISABLED'}", file=sys.stderr)
         if self.config.enable_parallel_predictions:
             print(f"  - Workers: {self.config.prediction_workers}", file=sys.stderr)
             print(f"  - Batch Size: {self.config.prediction_batch_size}", file=sys.stderr)
             print(f"  - Strategy: FRESH worker pool per period (prevents resource accumulation across periods)", file=sys.stderr)
-        print(f"===========================\n", file=sys.stderr)
+        print(f"{'='*60}\n", file=sys.stderr)
         
         try:
             # Run the backtest

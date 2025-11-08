@@ -25,8 +25,9 @@ The application employs a modern full-stack architecture, separating frontend, b
 - **Database**: PostgreSQL with Drizzle ORM for models, predictions, backtests, and price cache.
 - **ML Infrastructure**: Python-based PyTorch for model management and inference, with lazy loading optimizations for reduced memory footprint.
 - **Prediction System**: Real-time serving of predictions for financial chart images with confidence scores, supported by a database-backed cache.
+- **Chart Caching System**: Model-agnostic chart cache keyed by (ticker, asOfDate, lookbackDays) with file system storage and database metadata. Charts are reused across different models with the same lookback period, reducing chart generation overhead by ~50% for backtests with multiple models. Includes batch cache checking and on-demand base64 conversion via API endpoint.
 - **Backtesting System**: Python engine for simulating trades with configurable strategies, capital management, and batch processing. It supports dynamic and fixed allocation modes, prevents overlapping positions, and features real-time visualization of equity curves and trades.
-- **Parallel Processing**: Two-phase parallelization using `ProcessPoolExecutor` for price fetching and ML predictions, with a fresh worker pool created per processing period to prevent resource accumulation. Includes batch cache checking to optimize database connections.
+- **Parallel Processing**: Two-phase parallelization using `ProcessPoolExecutor` for price fetching and ML predictions, with a fresh worker pool created per processing period to prevent resource accumulation. Includes batch cache checking for both predictions and charts to optimize database connections.
 - **API Design**: RESTful endpoints for model management, predictions, and backtesting.
 - **Data Flow**: Supports model uploads, validation, ML pipeline registration, database persistence, and API serving.
 - **Image Processing**: Financial chart preprocessing pipeline with binarization and user-defined transformations.

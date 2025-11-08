@@ -907,7 +907,111 @@ def get_or_create_prediction(ticker, date, lookback_days, model_path, model_id):
 - Reduces redundant ML inference
 - Typical cache hit rate: 80-95% on second run
 
-### 5.4 Parallel Processing
+### 5.4 Chart Caching
+
+**Cache Key:** `(ticker, date, lookback_days)` - Model-agnostic!
+
+**Design Philosophy:**
+- Charts are independent of model type
+- Same chart reused across all models with identical lookback period
+- File system storage with database metadata
+- On-demand base64 conversion for API requests
+
+**Database Schema:**
+```typescript
+export const chartCache = pgTable("chart_cache", {
+  id: serial("id").primaryKey(),
+  ticker: text("ticker").notNull(),
+  asOfDate: text("as_of_date").notNull(),
+  lookbackDays: integer("lookback_days").notNull(),
+  imagePath: text("image_path").notNull(),
+  imageSize: integer("image_size"),
+  createdAt: timestamp("created_at").notNull().defaultNow()
+}, (table) => ({
+  uniqueChart: uniqueIndex("unique_chart").on(table.ticker, table.asOfDate, table.lookbackDays)
+}));
+```
+
+**Flow:**
+```python
+def predict_with_chart(ticker, date, lookback_days, model_path, chart_path=None, db_url=None):
+    # Check if pre-cached chart provided
+    if chart_path and os.path.exists(chart_path):
+        print(f"Using cached chart: {chart_path}")
+    else:
+        # Generate chart
+        folder_path = "uploads/charts/cache"
+        file_name = f"{ticker}_{date}_{lookback_days}day"
+        chart_path = createOneChart(...)  # User's exact function
+        
+        # Save to cache
+        if db_url:
+            _save_chart_to_cache(ticker, date, lookback_days, chart_path, db_url)
+    
+    # Run prediction with chart
+    prediction = predict_with_model(chart_path, lookback_days, model_path)
+    return prediction
+```
+
+**Batch Cache Checking (Optimization):**
+```python
+def _batch_check_chart_cache(ticker_date_pairs, lookback_days, db_url):
+    """Single query to check all charts at once"""
+    query = """
+        SELECT ticker, as_of_date, image_path
+        FROM chart_cache
+        WHERE (ticker, as_of_date, lookback_days) IN %s
+    """
+    # Returns Dict[(ticker, date) -> image_path]
+```
+
+**Integration in Backtest Pipeline:**
+```python
+def _generate_predictions_parallel_warm(self, ticker_date_pairs):
+    # Step 1: Batch check prediction cache
+    cached_predictions = _batch_check_prediction_cache(ticker_date_pairs, model_id)
+    
+    # Step 2: Identify cache misses
+    cache_misses = [pair for pair in ticker_date_pairs if pair not in cached_predictions]
+    
+    # Step 2.5: Batch check chart cache for misses (NEW!)
+    cached_charts = _batch_check_chart_cache(cache_misses, lookback_days, db_url)
+    
+    # Step 3: Submit workers with cached chart paths
+    for ticker, date in cache_misses:
+        chart_path = cached_charts.get((ticker, date))  # May be None
+        executor.submit(_warm_worker_predict, ticker, date, ..., chart_path)
+```
+
+**API Endpoint:**
+```typescript
+GET /api/chart-cache/:ticker/:date/:lookback
+
+Response:
+{
+  ticker: string,
+  asOfDate: string,
+  lookbackDays: number,
+  imagePath: string,
+  imageSize: number,
+  image: string,  // base64 encoded
+  createdAt: string
+}
+```
+
+**Performance Impact:**
+- **First backtest with Model A:** Chart generated & cached
+- **Second backtest with Model B (same lookback):** Chart cache hit! ~50% faster
+- **Chart generation time:** ~2-3 seconds per chart
+- **Expected speedup:** ~50% reduction in backtest time for multi-model testing
+
+**Benefits:**
+- Eliminates redundant chart generation across models
+- Reduces FMP API calls (market data already fetched)
+- File system storage prevents database bloat
+- Model-agnostic design maximizes cache reuse
+
+### 5.5 Parallel Processing
 
 **Two-Phase Parallelization:**
 

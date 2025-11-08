@@ -244,10 +244,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Get all trades from all backtests for this model
+      // Also track which backtests each ticker appeared in
       const allTrades: any[] = [];
+      const tickerBacktestMap = new Map<string, Set<number>>();
+      
       for (const backtest of modelBacktests) {
         const trades = await storage.getBacktestTrades(backtest.id);
-        allTrades.push(...trades);
+        for (const trade of trades) {
+          allTrades.push(trade);
+          // Track which backtests this ticker appeared in
+          if (!tickerBacktestMap.has(trade.ticker)) {
+            tickerBacktestMap.set(trade.ticker, new Set());
+          }
+          tickerBacktestMap.get(trade.ticker)!.add(backtest.id);
+        }
       }
 
       if (allTrades.length === 0) {
@@ -292,7 +302,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         if (!aggregatedStats[ticker]) {
           aggregatedStats[ticker] = {
-            totalBacktests: modelBacktests.length,
+            totalBacktests: tickerBacktestMap.get(ticker)?.size || 0,
             totalTrades: 0,
             winningTrades: 0,
             losingTrades: 0,

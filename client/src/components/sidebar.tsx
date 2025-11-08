@@ -1,4 +1,4 @@
-import { Brain, BarChart3, Box, FlaskRound, Book, Settings, User, FileImage, Activity, FolderOpen } from "lucide-react";
+import { Brain, BarChart3, Box, FlaskRound, Book, Settings, User, FileImage, Activity, FolderOpen, Shield } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 interface SidebarProps {
@@ -84,6 +84,22 @@ export default function Sidebar({ activeTab, onTabChange }: SidebarProps) {
             >
               <FolderOpen className="w-5 h-5" />
               <span>Portfolios</span>
+            </Link>
+          </li>
+          
+          {/* Admin Panel Link */}
+          <li>
+            <Link 
+              href="/admin"
+              className={`w-full flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors ${
+                location === "/admin"
+                  ? "bg-blue-50 text-primary font-medium"
+                  : "text-gray-600 hover:bg-gray-50"
+              }`}
+              data-testid="link-admin"
+            >
+              <Shield className="w-5 h-5" />
+              <span>Admin</span>
             </Link>
           </li>
         </ul>

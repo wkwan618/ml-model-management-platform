@@ -7,6 +7,7 @@ import Dashboard from "@/pages/dashboard";
 import BacktestingPage from "@/pages/backtesting";
 import BacktestDetailPage from "@/pages/backtest-detail";
 import PortfoliosPage from "@/pages/portfolios";
+import AdminPage from "@/pages/admin";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -17,6 +18,7 @@ function Router() {
       <Route path="/backtesting" component={BacktestingPage} />
       <Route path="/backtests/:id" component={BacktestDetailPage} />
       <Route path="/portfolios" component={PortfoliosPage} />
+      <Route path="/admin" component={AdminPage} />
       <Route component={NotFound} />
     </Switch>
   );

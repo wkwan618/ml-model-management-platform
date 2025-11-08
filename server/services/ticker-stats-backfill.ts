@@ -1,6 +1,6 @@
-import { db } from "@db";
-import { backtests, backtestTrades, adminJobs } from "@db/schema";
-import { eq, and, isNull, sql } from "drizzle-orm";
+import { db } from "../storage";
+import { backtests, backtestTrades, adminJobs } from "@shared/schema";
+import { eq, and, isNull } from "drizzle-orm";
 
 interface TickerStats {
   totalTrades: number;

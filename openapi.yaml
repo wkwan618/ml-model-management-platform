@@ -274,6 +274,227 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /api/backtests:
+    get:
+      summary: List all backtests
+      description: Returns a list of all backtests with their status and results
+      operationId: listBacktests
+      tags:
+        - Backtesting
+      responses:
+        '200':
+          description: List of backtests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  backtests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Backtest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    
+    post:
+      summary: Create new backtest
+      description: |
+        Creates and executes a new backtest simulation.
+        Runs as a background job and updates progress in real-time.
+      operationId: createBacktest
+      tags:
+        - Backtesting
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BacktestRequest'
+      responses:
+        '200':
+          description: Backtest created and started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  backtest:
+                    $ref: '#/components/schemas/Backtest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: Model not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Model not found"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/backtests/{id}:
+    get:
+      summary: Get backtest details
+      description: |
+        Returns complete backtest information including all metrics, results, and trades.
+        This is the primary endpoint for retrieving backtest results.
+      operationId: getBacktest
+      tags:
+        - Backtesting
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Backtest ID
+      responses:
+        '200':
+          description: Backtest details with full results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  backtest:
+                    $ref: '#/components/schemas/Backtest'
+                  trades:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BacktestTrade'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    
+    delete:
+      summary: Delete backtest
+      description: Deletes a backtest and all associated trades
+      operationId: deleteBacktest
+      tags:
+        - Backtesting
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Backtest ID
+      responses:
+        '200':
+          description: Backtest deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/backtests/{id}/progress:
+    get:
+      summary: Get backtest progress
+      description: |
+        Returns real-time progress for a running backtest.
+        Includes live equity data and recent trades.
+        Poll this endpoint every 5 seconds during backtest execution.
+      operationId: getBacktestProgress
+      tags:
+        - Backtesting
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Backtest ID
+      responses:
+        '200':
+          description: Backtest progress information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                    example: 1
+                  status:
+                    type: string
+                    enum: [pending, running, completed, failed]
+                    example: "running"
+                  progress:
+                    type: integer
+                    description: Progress percentage (0-100)
+                    example: 45
+                  liveData:
+                    type: object
+                    nullable: true
+                    description: Real-time equity curve data
+                    properties:
+                      dates:
+                        type: array
+                        items:
+                          type: string
+                        example: ["2024-01-01", "2024-01-08", "2024-01-15"]
+                      equity:
+                        type: array
+                        items:
+                          type: number
+                        example: [1000000, 1015000, 1023000]
+                      recentTrades:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/BacktestTrade'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/backtests/{id}/export:
+    get:
+      summary: Export backtest data
+      description: |
+        Exports complete backtest data in JSON format for external analysis.
+        Includes all configuration, metrics, and individual trades.
+      operationId: exportBacktest
+      tags:
+        - Backtesting
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Backtest ID
+      responses:
+        '200':
+          description: Complete backtest export data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BacktestExport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /charts/{filename}:
     get:
       summary: Serve chart images
@@ -492,6 +713,442 @@ components:
           description: Whether prediction meets high confidence threshold (>58%)
           example: true
 
+    BacktestRequest:
+      type: object
+      required:
+        - modelId
+        - name
+        - tickers
+        - fromDate
+        - toDate
+        - startingCapital
+      properties:
+        modelId:
+          type: integer
+          description: ID of the model to use for predictions
+          example: 1
+        name:
+          type: string
+          description: Display name for the backtest
+          example: "Q4 2024 FAANG Backtest"
+        tickers:
+          type: array
+          items:
+            type: string
+          description: List of stock ticker symbols
+          example: ["AAPL", "GOOGL", "MSFT", "AMZN", "META"]
+        fromDate:
+          type: string
+          format: date
+          description: Start date (YYYY-MM-DD)
+          example: "2024-01-01"
+        toDate:
+          type: string
+          format: date
+          description: End date (YYYY-MM-DD)
+          example: "2024-12-31"
+        holdingPeriodDays:
+          type: integer
+          default: 7
+          description: Number of days to hold each position
+          example: 7
+        strategyType:
+          type: string
+          enum: [long, short, long_short]
+          default: long
+          description: Trading strategy type
+          example: "long"
+        confidenceThreshold:
+          type: number
+          format: float
+          default: 0.58
+          description: Minimum confidence threshold for trades (0-1)
+          example: 0.58
+        startingCapital:
+          type: number
+          format: float
+          description: Initial capital amount
+          example: 1000000
+        maxAllocationPct:
+          type: number
+          format: float
+          default: 20
+          description: Maximum allocation per position as percentage
+          example: 20
+        multipleBatch:
+          type: boolean
+          default: false
+          description: Enable multiple concurrent positions
+        preventOverlappingPositions:
+          type: boolean
+          default: false
+          description: Prevent overlapping positions in same ticker
+        allocationType:
+          type: string
+          enum: [fixed, custom]
+          default: fixed
+          description: Allocation strategy type
+          example: "fixed"
+        allocationMode:
+          type: string
+          enum: [relative, absolute]
+          default: relative
+          description: Whether allocation is relative to current equity or absolute
+          example: "relative"
+        customAllocations:
+          type: object
+          nullable: true
+          description: Custom allocation percentages per ticker
+          additionalProperties:
+            type: number
+          example:
+            AAPL: 25
+            GOOGL: 30
+            MSFT: 20
+        monthlyAlignment:
+          type: boolean
+          default: false
+          description: Align entry dates to monthly schedule
+        externalApiUrl:
+          type: string
+          nullable: true
+          description: URL for external prediction API
+          example: "https://external-api.example.com/predict"
+        enableParallelPrices:
+          type: boolean
+          default: false
+          description: Enable parallel price fetching
+        enableParallelPredictions:
+          type: boolean
+          default: false
+          description: Enable parallel ML predictions
+        priceWorkers:
+          type: integer
+          default: 4
+          minimum: 1
+          maximum: 50
+          description: Number of worker processes for price fetching
+          example: 4
+        predictionWorkers:
+          type: integer
+          default: 4
+          minimum: 1
+          maximum: 50
+          description: Number of worker processes for predictions
+          example: 4
+        predictionBatchSize:
+          type: integer
+          default: 5
+          minimum: 1
+          maximum: 100
+          description: Batch size for prediction workers
+          example: 5
+        externalApiPriceWorkers:
+          type: integer
+          default: 10
+          minimum: 1
+          maximum: 50
+          description: Number of workers for price fetching when using external API
+          example: 10
+        externalApiPredictionWorkers:
+          type: integer
+          default: 10
+          minimum: 1
+          maximum: 50
+          description: Number of workers for predictions when using external API
+          example: 10
+        externalApiBatchSize:
+          type: integer
+          default: 16
+          minimum: 1
+          maximum: 100
+          description: Batch size when using external API
+          example: 16
+
+    Backtest:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Unique backtest identifier
+          example: 1
+        modelId:
+          type: integer
+          description: ID of model used
+          example: 1
+        name:
+          type: string
+          description: Backtest name
+          example: "Q4 2024 FAANG Backtest"
+        tickers:
+          type: array
+          items:
+            type: string
+          description: Stock tickers tested
+          example: ["AAPL", "GOOGL", "MSFT"]
+        fromDate:
+          type: string
+          format: date
+          description: Backtest start date
+          example: "2024-01-01"
+        toDate:
+          type: string
+          format: date
+          description: Backtest end date
+          example: "2024-12-31"
+        holdingPeriodDays:
+          type: integer
+          description: Holding period in days
+          example: 7
+        strategyType:
+          type: string
+          enum: [long, short, long_short]
+          description: Trading strategy
+          example: "long"
+        confidenceThreshold:
+          type: number
+          format: float
+          description: Confidence threshold used
+          example: 0.58
+        startingCapital:
+          type: number
+          format: float
+          description: Initial capital
+          example: 1000000
+        maxAllocationPct:
+          type: number
+          format: float
+          description: Max allocation percentage
+          example: 20
+        multipleBatch:
+          type: boolean
+          description: Multiple batch mode enabled
+          example: false
+        preventOverlappingPositions:
+          type: boolean
+          description: Prevent overlaps enabled
+          example: false
+        allocationType:
+          type: string
+          enum: [fixed, custom]
+          description: Allocation type
+          example: "fixed"
+        allocationMode:
+          type: string
+          enum: [relative, absolute]
+          description: Allocation mode
+          example: "relative"
+        customAllocations:
+          type: object
+          nullable: true
+          description: Custom allocations
+        monthlyAlignment:
+          type: boolean
+          description: Monthly alignment enabled
+          example: false
+        externalApiUrl:
+          type: string
+          nullable: true
+          description: External API URL
+        status:
+          type: string
+          enum: [pending, running, completed, failed]
+          description: Current status
+          example: "completed"
+        progress:
+          type: integer
+          description: Progress percentage (0-100)
+          example: 100
+        createdAt:
+          type: string
+          format: date-time
+          description: Creation timestamp
+          example: "2024-11-08T10:30:00.000Z"
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Completion timestamp
+          example: "2024-11-08T11:45:30.000Z"
+        totalReturn:
+          type: number
+          format: float
+          nullable: true
+          description: Total return in dollars
+          example: 125000
+        totalReturnPct:
+          type: number
+          format: float
+          nullable: true
+          description: Total return as percentage
+          example: 12.5
+        winRate:
+          type: number
+          format: float
+          nullable: true
+          description: Win rate percentage
+          example: 62.5
+        totalTrades:
+          type: integer
+          nullable: true
+          description: Total number of trades
+          example: 48
+        winningTrades:
+          type: integer
+          nullable: true
+          description: Number of winning trades
+          example: 30
+        losingTrades:
+          type: integer
+          nullable: true
+          description: Number of losing trades
+          example: 18
+        sharpeRatio:
+          type: number
+          format: float
+          nullable: true
+          description: Sharpe ratio (annualized)
+          example: 1.85
+        maxDrawdown:
+          type: number
+          format: float
+          nullable: true
+          description: Maximum drawdown percentage
+          example: -8.3
+        equityChartPath:
+          type: string
+          nullable: true
+          description: Path to equity curve chart
+          example: "equity_backtest_1.png"
+        errorMessage:
+          type: string
+          nullable: true
+          description: Error message if failed
+        liveData:
+          type: object
+          nullable: true
+          description: Real-time equity data
+          properties:
+            dates:
+              type: array
+              items:
+                type: string
+            equity:
+              type: array
+              items:
+                type: number
+            recentTrades:
+              type: array
+              items:
+                type: object
+        cacheStats:
+          type: object
+          nullable: true
+          description: Cache performance statistics
+          properties:
+            predictionCacheHits:
+              type: integer
+              example: 42
+            predictionCacheMisses:
+              type: integer
+              example: 6
+            chartCacheHits:
+              type: integer
+              example: 35
+            chartCacheMisses:
+              type: integer
+              example: 13
+
+    BacktestTrade:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Trade ID
+          example: 1
+        backtestId:
+          type: integer
+          description: Parent backtest ID
+          example: 1
+        ticker:
+          type: string
+          description: Stock ticker
+          example: "AAPL"
+        entryDate:
+          type: string
+          format: date
+          description: Entry date
+          example: "2024-01-15"
+        exitDate:
+          type: string
+          format: date
+          description: Exit date
+          example: "2024-01-22"
+        entryPrice:
+          type: number
+          format: float
+          description: Entry price per share
+          example: 185.50
+        exitPrice:
+          type: number
+          format: float
+          description: Exit price per share
+          example: 192.75
+        shares:
+          type: number
+          format: float
+          description: Number of shares
+          example: 538.1722
+        direction:
+          type: string
+          enum: [long, short]
+          description: Trade direction
+          example: "long"
+        pnl:
+          type: number
+          format: float
+          description: Profit/loss in dollars
+          example: 3900.50
+        pnlPct:
+          type: number
+          format: float
+          description: Profit/loss as percentage
+          example: 3.91
+        confidence:
+          type: number
+          format: float
+          description: Model confidence at entry
+          example: 0.73
+        prediction:
+          type: string
+          enum: [Up, Down]
+          description: Model prediction
+          example: "Up"
+        batchNumber:
+          type: integer
+          description: Batch number if multiple batches
+          example: 1
+
+    BacktestExport:
+      type: object
+      properties:
+        backtest:
+          $ref: '#/components/schemas/Backtest'
+        trades:
+          type: array
+          items:
+            $ref: '#/components/schemas/BacktestTrade'
+        metadata:
+          type: object
+          properties:
+            exportedAt:
+              type: string
+              format: date-time
+              example: "2024-11-08T12:00:00.000Z"
+            version:
+              type: string
+              example: "1.0.0"
+
     Error:
       type: object
       properties:
@@ -546,6 +1203,8 @@ tags:
     description: Financial prediction operations
   - name: Charts
     description: Financial chart serving
+  - name: Backtesting
+    description: Historical trading strategy simulation and backtesting
 
 x-readme:
   samples-languages:

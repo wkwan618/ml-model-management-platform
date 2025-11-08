@@ -14,11 +14,11 @@
       "description": "Development server"
     },
     {
-      "url": "https://{project}.replit.app",
+      "url": "https://wk-model.replit.app",
       "description": "Production server",
       "variables": {
         "project": {
-          "default": "your-replit-project"
+          "default": "wk-model"
         }
       }
     }

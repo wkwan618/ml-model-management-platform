@@ -1,23 +1,25 @@
 """
 Real ML prediction integration using user's EXACT transformOneImage logic
 """
-import torch
 import numpy as np
 from PIL import Image
 import os
 import sys
 import gc
-from torchvision import transforms
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from models import Model, Model20d
 
 
 def binarize(tensor, threshold=0.05):
+    # Lazy import - only load when actually needed
     return (tensor > threshold).float()
 
 
 def getImageTransform(lookbackDays):
+    # Lazy import torch inside function to avoid crashes in worker processes
+    from torchvision import transforms
+    
     if lookbackDays not in [5, 20, 60]: 
         raise Exception(f"lookbackDays must be 5, 20, or 60, but got {lookbackDays}")
     resizer = (32, 15)
@@ -34,7 +36,10 @@ def getImageTransform(lookbackDays):
     return imageTransform
 
 
-def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, fileExtension: str = ".png") -> torch.Tensor:
+def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, fileExtension: str = ".png"):
+    # Lazy import torch
+    import torch
+    
     imageTransform = getImageTransform(lookbackDays)
     fileNameWithExtension = f"{fileName}{fileExtension}"
     if fileNameWithExtension.endswith(fileExtension) == False: 
@@ -51,10 +56,13 @@ def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, f
         gc.collect()  # Force garbage collection after processing
 
 
-def transform_chart_image(image_path: str, lookback_days: int) -> torch.Tensor:
+def transform_chart_image(image_path: str, lookback_days: int):
     """
     Transform chart image using EXACT user's torchvision transformOneImage logic
     """
+    # Lazy import torch
+    import torch
+    
     try:
         print(f"DEBUG: Original image path: {image_path}", file=sys.stderr)
         print(f"DEBUG: Lookback days: {lookback_days}", file=sys.stderr)
@@ -102,6 +110,9 @@ def load_model(model_file_path: str, lookback_days: int):
     """
     Load model from file and return the loaded model object
     """
+    # Lazy import torch - only when actually loading a model
+    import torch
+    
     # Load appropriate model architecture
     if lookback_days == 5:
         model = Model()
@@ -149,6 +160,9 @@ def predict_with_loaded_model(chart_path: str, lookback_days: int, model) -> dic
     """
     Make prediction using a preloaded model (avoids reload overhead)
     """
+    # Lazy import torch
+    import torch
+    
     try:
         # Transform the chart image using user's exact logic
         input_tensor = transform_chart_image(chart_path, lookback_days)

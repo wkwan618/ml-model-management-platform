@@ -1,0 +1,131 @@
+2025-11-08 13:21:04.87
+879c6a1f
+User
+import torch
+2025-11-08 13:21:04.87
+879c6a1f
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/torch/__init__.py", line 2808, in
+2025-11-08 13:21:04.87
+879c6a1f
+User
+_import_device_backends()
+2025-11-08 13:21:04.87
+879c6a1f
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/torch/__init__.py", line 2758, in _import_device_backends
+2025-11-08 13:21:04.87
+879c6a1f
+User
+backend_extensions = entry_points(group=group_name)
+2025-11-08 13:21:04.87
+879c6a1f
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-08 13:21:04.87
+879c6a1f
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1041, in entry_points
+2025-11-08 13:21:04.87
+879c6a1f
+User
+return SelectableGroups.load(eps).select(**params)
+2025-11-08 13:21:04.87
+879c6a1f
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-08 13:21:04.87
+879c6a1f
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 476, in load
+2025-11-08 13:21:04.87
+879c6a1f
+User
+ordered = sorted(eps, key=by_group)
+2025-11-08 13:21:04.87
+879c6a1f
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-08 13:21:04.87
+879c6a1f
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1039, in
+2025-11-08 13:21:04.87
+879c6a1f
+User
+dist.entry_points for dist in _unique(distributions())
+2025-11-08 13:21:04.87
+879c6a1f
+User
+^^^^^^^^^^^^^^^^^
+2025-11-08 13:21:04.87
+879c6a1f
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 636, in entry_points
+2025-11-08 13:21:04.87
+879c6a1f
+User
+return EntryPoints._from_text_for(self.read_text('entry_points.txt'), self)
+2025-11-08 13:21:04.87
+879c6a1f
+User
+return self._path.joinpath(filename).read_text(encoding='utf-8')
+2025-11-08 13:21:04.87
+879c6a1f
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/pathlib.py", line 1059, in read_text
+2025-11-08 13:21:04.87
+879c6a1f
+User
+^^^^^^^^
+2025-11-08 13:21:07.00
+879c6a1f
+User
+Backtest 48 stderr: Progress updated: 32%
+2025-11-08 13:21:07.00
+879c6a1f
+User
+2025-11-08 13:21:07.00
+879c6a1f
+User
+Backtest 48 stderr:
+2025-11-08 13:21:07.00
+879c6a1f
+User
+Processing day 54/222: 2025-03-18 (Batch 54)
+2025-11-08 13:21:07.00
+879c6a1f
+User
+DEBUG: Creating fresh worker pool for day 54 with 6 workers
+2025-11-08 13:21:07.00
+879c6a1f
+User
+DEBUG: Using local model - initializing warm workers
+2025-11-08 13:21:07.31
+879c6a1f
+User
+Backtest 48 stderr: DEBUG: Using 11 cached price records for NVDA (API call avoided)
+2025-11-08 13:21:07.31
+879c6a1f
+User
+Backtest 48 stderr: Closed position: NVDA long 170 shares @ $108.76 -> $115.43, P&L: $1133.90 (6.13%)
+2025-11-08 13:21:07.61
+879c6a1f
+User
+Backtest 48 stderr: DEBUG: Using 11 cached price records for BAC (API call avoided)
+2025-11-08 13:21:07.61
+879c6a1f
+User
+Backtest 48 stderr: Closed position: BAC long 466 shares @ $39.61 -> $41.65, P&L: $950.64 (5.15%)
+2025-11-08 13:21:07.91
+879c6a1f
+User
+Backtest 48 stderr: DEBUG: Using 11 cached price records for TSM (API call avoided)
+2025-11-08 13:21:07.91
+879c6a1f
+User
+Backtest 48 stderr: Closed position: TSM long 108 shares @ $170.97 -> $173.13, P&L: $233.28 (1.26%)
+2025-11-08 13:21:07.91
+879c6a1f
+User
+Current equity: $1039723.04, Available budget: $305731.11, Active positions: 4

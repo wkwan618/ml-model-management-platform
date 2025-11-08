@@ -1,0 +1,64 @@
+Based on the stack trace, your deployment is crashing because PyTorch's initialization is triggering a scan of all installed Python packages' metadata, and one of those metadata files is malformed (likely a UnicodeDecodeError when reading an entry_points.txt` file). This is a common issue in Replit's Nix-based environment.
+Root Cause
+
+The error path is clear:
+backtest_engine.py starts a multiprocessing worker.
+The worker imports predictor.py.
+predictor.py imports torch at the module level.
+During torch import, it calls _import_device_backends() to discover plugins.
+This scans all packages via importlib.metadata.entry_points().
+While reading an entry_points.txt file from a corrupted package install, UTF-8 decoding fails.
+How to Fix It
+
+Solution 1: Lazy Import (Immediate & Robust)
+
+Don't import torch at the top level in predictor.py. Move it inside the function that uses it. This prevents the heavy import from happening in every worker, especially if they don't all need ML inference.
+In /home/runner/workspace/server/ml/predictor.py:
+Python
+
+Copy
+# Remove this from the top:
+# import torch
+
+def load_model():
+    # Import ONLY when the function is actually called
+    import torch  # <-- Move it here
+    
+    # Your existing code...
+    model = torch.load(...)
+    return model
+Why this works: If your worker process doesn't execute load_model(), it never imports torch and avoids the crash. Even if it does, the import happens later and might be safer in some contexts.
+Solution 2: Clean Your Replit Environment (Addresses Root Cause)
+
+The error stems from corrupted metadata in .pythonlibs. Purge and reinstall:
+Open Replit's Shell (not the Console).
+Run these commands:
+bash
+
+Copy
+# Stop the application first
+pkill -f python
+
+# Remove cached Python libraries and bytecode
+rm -rf .pythonlibs __pycache__ .cache
+
+# Reinstall your dependencies cleanly
+poetry install  # If using Poetry
+# OR
+pip install -r requirements.txt  # If using pip
+Restart your Repl using the "Run" button.
+Solution 3: Manual Environment Variable (If Others Fail)
+
+If you must import torch at the module level, try disabling the device backend scan. This is less ideal but can be a workaround.
+Add to your Replit secrets or at the very top of main.py/backtest_engine.py:
+Python
+
+Copy
+import os
+os.environ['TORCH_DEVICE_BACKEND_WHITELIST'] = ''  # Empty whitelist skips scanning
+Recommended Approach
+
+Combine Solution 1 & 2: Clean your environment first, then refactor to lazy imports. This ensures:
+The corrupted file is removed.
+Your multiprocessing workers start faster and use less memory.
+You avoid similar issues with other heavy libraries in the future.

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { 
   TrendingUp, 
@@ -8,7 +8,8 @@ import {
   Play, 
   Clock, 
   AlertTriangle,
-  RotateCcw 
+  RotateCcw,
+  BarChart3
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,14 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import type { Model } from "@shared/schema";
@@ -68,8 +77,30 @@ function getStatusBadge(status: string) {
 
 export default function ModelCard({ model }: ModelCardProps) {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showTickerStatsDialog, setShowTickerStatsDialog] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Fetch aggregated ticker stats when dialog is open
+  const { data: tickerStatsData, isLoading: tickerStatsLoading } = useQuery<{
+    modelId: number;
+    modelName: string;
+    tickerStats: Record<string, {
+      totalBacktests: number;
+      totalTrades: number;
+      winningTrades: number;
+      losingTrades: number;
+      winRate: number;
+      totalPnL: number;
+      totalPnLPct: number;
+      avgPnL: number;
+      bestTrade: number | null;
+      worstTrade: number | null;
+    }>;
+  }>({
+    queryKey: [`/api/models/${model.id}/ticker-stats`],
+    enabled: showTickerStatsDialog,
+  });
 
   const getLookbackDaysLabel = (days?: number) => {
     if (!days) return "Unknown";
@@ -212,9 +243,117 @@ export default function ModelCard({ model }: ModelCardProps) {
             onClick={handleView}
             variant="outline"
             size="sm"
+            title="View details"
           >
             <Eye className="w-4 h-4" />
           </Button>
+
+          <Dialog open={showTickerStatsDialog} onOpenChange={setShowTickerStatsDialog}>
+            <DialogTrigger asChild>
+              <Button 
+                variant="outline"
+                size="sm"
+                title="View ticker statistics"
+                data-testid={`button-ticker-stats-${model.id}`}
+              >
+                <BarChart3 className="w-4 h-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Ticker Performance Statistics</DialogTitle>
+                <DialogDescription>
+                  Aggregated performance across all backtests for {model.name}
+                </DialogDescription>
+              </DialogHeader>
+              {tickerStatsLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                </div>
+              ) : !tickerStatsData || Object.keys(tickerStatsData.tickerStats).length === 0 ? (
+                <div className="text-center py-12 text-gray-600 dark:text-gray-400">
+                  <BarChart3 className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+                  <p>No ticker statistics available yet.</p>
+                  <p className="text-sm">Run backtests with this model to see ticker performance.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-gray-200 dark:border-gray-700">
+                      <tr className="text-left">
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white">Ticker</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Backtests</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Trades</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Win Rate</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Total P&L</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Total P&L %</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Avg P&L</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Best Trade</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Worst Trade</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(tickerStatsData.tickerStats)
+                        .sort(([, a], [, b]) => (b.totalPnL || 0) - (a.totalPnL || 0))
+                        .map(([ticker, stats]) => (
+                          <tr key={ticker} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50" data-testid={`row-model-ticker-${ticker}`}>
+                            <td className="py-2 px-3 font-semibold text-gray-900 dark:text-white">{ticker}</td>
+                            <td className="py-2 px-3 text-right text-gray-700 dark:text-gray-300">{stats.totalBacktests}</td>
+                            <td className="py-2 px-3 text-right text-gray-700 dark:text-gray-300">{stats.totalTrades}</td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-medium ${
+                                stats.winRate >= 50
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {stats.winRate.toFixed(1)}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-semibold ${
+                                stats.totalPnL >= 0
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {stats.totalPnL >= 0 ? '+' : ''}${stats.totalPnL.toFixed(2)}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-semibold ${
+                                stats.totalPnLPct >= 0
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {stats.totalPnLPct >= 0 ? '+' : ''}{stats.totalPnLPct.toFixed(2)}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-medium ${
+                                stats.avgPnL >= 0
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {stats.avgPnL >= 0 ? '+' : ''}${stats.avgPnL.toFixed(2)}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className="font-medium text-green-600 dark:text-green-400">
+                                {stats.bestTrade !== null ? `+$${stats.bestTrade.toFixed(2)}` : '-'}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className="font-medium text-red-600 dark:text-red-400">
+                                {stats.worstTrade !== null ? `$${stats.worstTrade.toFixed(2)}` : '-'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
 
           <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
             <AlertDialogTrigger asChild>

@@ -521,6 +521,92 @@ export default function BacktestDetailPage() {
             </Card>
           )}
 
+          {/* Ticker Performance */}
+          {backtest.tickerStats && Object.keys(backtest.tickerStats as any).length > 0 && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Ticker Performance</CardTitle>
+                <CardDescription>Performance breakdown by ticker symbol</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-gray-200 dark:border-gray-700">
+                      <tr className="text-left">
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white">Ticker</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Trades</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Win Rate</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Total P&L</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Total P&L %</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Avg P&L</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Best Trade</th>
+                        <th className="pb-2 px-3 font-semibold text-gray-900 dark:text-white text-right">Worst Trade</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(backtest.tickerStats as any)
+                        .sort(([, a]: [string, any], [, b]: [string, any]) => {
+                          return (b.totalPnL || 0) - (a.totalPnL || 0);
+                        })
+                        .map(([ticker, stats]: [string, any]) => (
+                          <tr key={ticker} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50" data-testid={`row-ticker-${ticker}`}>
+                            <td className="py-2 px-3 font-semibold text-gray-900 dark:text-white">{ticker}</td>
+                            <td className="py-2 px-3 text-right text-gray-700 dark:text-gray-300">{stats.totalTrades || 0}</td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-medium ${
+                                (stats.winRate || 0) >= 50
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {(stats.winRate || 0).toFixed(1)}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-semibold ${
+                                (stats.totalPnL || 0) >= 0
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {(stats.totalPnL || 0) >= 0 ? '+' : ''}${(stats.totalPnL || 0).toFixed(2)}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-semibold ${
+                                (stats.totalPnLPct || 0) >= 0
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {(stats.totalPnLPct || 0) >= 0 ? '+' : ''}{(stats.totalPnLPct || 0).toFixed(2)}%
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className={`font-medium ${
+                                (stats.avgPnL || 0) >= 0
+                                  ? 'text-green-600 dark:text-green-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}>
+                                {(stats.avgPnL || 0) >= 0 ? '+' : ''}${(stats.avgPnL || 0).toFixed(2)}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className="font-medium text-green-600 dark:text-green-400">
+                                {stats.bestTrade !== null && stats.bestTrade !== undefined ? `+$${stats.bestTrade.toFixed(2)}` : '-'}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <span className="font-medium text-red-600 dark:text-red-400">
+                                {stats.worstTrade !== null && stats.worstTrade !== undefined ? `$${stats.worstTrade.toFixed(2)}` : '-'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Configuration Details */}
           <Card className="mb-6">
             <CardHeader>

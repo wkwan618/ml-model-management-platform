@@ -841,6 +841,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get cached chart with base64 conversion
+  app.get("/api/chart-cache/:ticker/:date/:lookback", async (req, res) => {
+    try {
+      const { ticker, date, lookback } = req.params;
+      const lookbackDays = parseInt(lookback);
+
+      if (isNaN(lookbackDays)) {
+        return res.status(400).json({ error: "Invalid lookback days" });
+      }
+
+      // Check chart cache
+      const cached = await storage.getChartCache(ticker, date, lookbackDays);
+
+      if (!cached) {
+        return res.status(404).json({ error: "Chart not found in cache" });
+      }
+
+      // Read image file and convert to base64
+      const fs = require('fs').promises;
+      const path = require('path');
+      
+      try {
+        const imagePath = path.join(process.cwd(), cached.imagePath);
+        const imageBuffer = await fs.readFile(imagePath);
+        const base64Image = imageBuffer.toString('base64');
+
+        res.json({
+          ticker: cached.ticker,
+          asOfDate: cached.asOfDate,
+          lookbackDays: cached.lookbackDays,
+          imagePath: cached.imagePath,
+          imageSize: cached.imageSize,
+          image: base64Image,
+          createdAt: cached.createdAt
+        });
+      } catch (fileError) {
+        console.error("Error reading chart file:", fileError);
+        res.status(500).json({ 
+          error: "Chart exists in cache but file could not be read",
+          path: cached.imagePath 
+        });
+      }
+    } catch (error) {
+      console.error("Error fetching chart from cache:", error);
+      res.status(500).json({ error: "Failed to fetch chart from cache" });
+    }
+  });
+
   // Run a new backtest
   app.post("/api/backtests", async (req, res) => {
     try {

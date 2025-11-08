@@ -120,24 +120,30 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': f'External API call failed: {str(e)}'}, 'cache_hit': False, 'job_id': job_id}
 
 
-def _predict_with_routing(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str, external_api_url: Optional[str] = None) -> Dict:
+def _predict_with_routing(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str, external_api_url: Optional[str] = None, chart_path: Optional[str] = None) -> Dict:
     """
     Route prediction to either external API or local model based on configuration
+    
+    Args:
+        chart_path: Optional pre-cached chart path (skips generation if provided)
     """
     if external_api_url:
-        # Use external API
+        # Use external API (chart_path not used for external API)
         return _call_external_api(ticker, as_of_date, lookback_days, external_api_url, model_id, db_url)
     else:
-        # Use local model (warm worker)
-        return _warm_worker_predict(ticker, as_of_date, lookback_days, model_path, model_id, db_url)
+        # Use local model (warm worker) with optional cached chart
+        return _warm_worker_predict(ticker, as_of_date, lookback_days, model_path, model_id, db_url, chart_path)
 
 
-def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str) -> Dict:
+def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str, chart_path: Optional[str] = None) -> Dict:
     """
     Prediction function for warm workers - reuses cached model from _WORKER_MODEL_CACHE
     
     NOTE: Cache checking happens in batch BEFORE workers start (see _generate_predictions_parallel_warm).
     This function only runs for cache misses, so it directly generates predictions.
+    
+    Args:
+        chart_path: Optional pre-cached chart path (skips generation if provided)
     """
     global _WORKER_MODEL_CACHE
     
@@ -146,7 +152,7 @@ def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model
     # Generate prediction using warm model (cache already checked in batch)
     try:
         # The model is already loaded in _WORKER_MODEL_CACHE by the initializer
-        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path, chart_path, db_url)
         
         # Save to cache (connection is short-lived, happens sequentially as results complete)
         if result.get('success') and model_id and db_url:
@@ -695,12 +701,18 @@ class BacktestEngine:
         
         print(f"DEBUG: Running workers for {len(cache_misses)} cache misses", file=sys.stderr)
         
+        # STEP 2.5: Batch check chart cache for cache misses (reuse charts across models)
+        cached_charts = _batch_check_chart_cache(cache_misses, self.config.lookback_days, db_url)
+        if cached_charts:
+            print(f"DEBUG: Chart cache: Found {len(cached_charts)}/{len(cache_misses)} cached charts", file=sys.stderr)
+        
         try:
-            # STEP 3: Submit prediction tasks ONLY for cache misses
+            # STEP 3: Submit prediction tasks ONLY for cache misses (with cached chart paths if available)
             future_to_ticker_date = {
                 self._worker_pool.submit(
                     _predict_with_routing,
-                    ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url, self.config.external_api_url
+                    ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url, 
+                    self.config.external_api_url, cached_charts.get((ticker, date))
                 ): (ticker, date)
                 for ticker, date in cache_misses
             }

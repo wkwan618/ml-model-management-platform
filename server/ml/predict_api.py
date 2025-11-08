@@ -30,10 +30,18 @@ def get_memory_usage():
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024  # Convert to MB
 
-def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None):
+def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None, chart_path: str = None, db_url: str = None):
     """
     Generate chart and make ML prediction using user's actual models
     Enhanced to handle non-trading days properly
+    
+    Args:
+        ticker: Stock ticker symbol
+        as_of_date: Date string (YYYY-MM-DD)
+        lookback_days: Number of days to look back
+        model_file_path: Path to model file
+        chart_path: Optional pre-cached chart path (skips generation if provided)
+        db_url: Database URL for saving charts to cache
     """
     try:
         # Fetch authentic market data
@@ -115,33 +123,43 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         volumes = stack['volume'].tolist()
         moving_averages = stack['movingAverage'].tolist()
         
-        # Generate chart using user's exact createOneChart function
-        folder_path = "temp_charts"
-        file_name = f"{ticker}_{as_of_date}_{lookback_days}day"
-        
-        # Ensure the temp_charts directory exists
-        if not os.path.exists(folder_path):
-            os.makedirs(folder_path)
-        
-        chart_result = createOneChart(
-            tradingDates=trading_dates,
-            closes=closes,
-            volumes=volumes,
-            opens=opens,
-            highs=highs,
-            lows=lows,
-            movingAverages=moving_averages,
-            lookbackDays=lookback_days,
-            folderPath=folder_path,
-            fileName=file_name,
-            forceClean=True
-        )
-        
-        chart_path = f"{folder_path}/{file_name}.png"
-        
-        # Verify chart was created
-        if not os.path.exists(chart_path):
-            raise Exception(f"Chart generation failed - file not found: {chart_path}")
+        # Check if chart is provided from cache
+        if chart_path and os.path.exists(chart_path):
+            # Use cached chart
+            print(f"Using cached chart: {chart_path}", file=sys.stderr)
+        else:
+            # Generate chart using user's exact createOneChart function
+            folder_path = "uploads/charts/cache"
+            file_name = f"{ticker}_{as_of_date}_{lookback_days}day"
+            
+            # Ensure the cache directory exists
+            if not os.path.exists(folder_path):
+                os.makedirs(folder_path, exist_ok=True)
+            
+            chart_result = createOneChart(
+                tradingDates=trading_dates,
+                closes=closes,
+                volumes=volumes,
+                opens=opens,
+                highs=highs,
+                lows=lows,
+                movingAverages=moving_averages,
+                lookbackDays=lookback_days,
+                folderPath=folder_path,
+                fileName=file_name,
+                forceClean=True
+            )
+            
+            chart_path = f"{folder_path}/{file_name}.png"
+            
+            # Verify chart was created
+            if not os.path.exists(chart_path):
+                raise Exception(f"Chart generation failed - file not found: {chart_path}")
+            
+            # Save to cache if db_url is provided
+            if db_url:
+                from backtest_engine import _save_chart_to_cache
+                _save_chart_to_cache(ticker, as_of_date, lookback_days, chart_path, db_url)
         
         # Convert chart to base64 for direct inclusion in response
         chart_image_base64 = None

@@ -1796,42 +1796,60 @@ class BacktestEngine:
     
     def _calculate_sharpe_ratio(self) -> Optional[float]:
         """
-        Calculate Sharpe Ratio from equity history
+        Calculate Sharpe Ratio from equity history based on actual date intervals
         Assumes risk-free rate of 0 for simplicity
         """
         if len(self.equity_history) < 2:
             return None
         
-        # Calculate period returns
-        returns = []
-        for i in range(1, len(self.equity_history)):
-            prev_equity = self.equity_history[i - 1]['equity']
-            curr_equity = self.equity_history[i]['equity']
-            
-            if prev_equity > 0:
-                period_return = (curr_equity - prev_equity) / prev_equity
-                returns.append(period_return)
+        # Calculate daily returns based on actual dates
+        import numpy as np
+        daily_returns = []
         
-        if not returns or len(returns) < 2:
+        for i in range(1, len(self.equity_history)):
+            prev_point = self.equity_history[i - 1]
+            curr_point = self.equity_history[i]
+            
+            prev_equity = prev_point['equity']
+            curr_equity = curr_point['equity']
+            
+            if prev_equity <= 0:
+                continue
+            
+            # Parse dates to calculate actual days elapsed
+            prev_date = pd.to_datetime(prev_point['date'])
+            curr_date = pd.to_datetime(curr_point['date'])
+            days_elapsed = (curr_date - prev_date).days
+            
+            if days_elapsed <= 0:
+                continue
+            
+            # Calculate total return for this period
+            period_return = (curr_equity - prev_equity) / prev_equity
+            
+            # Convert to daily return (geometric)
+            daily_return = (1 + period_return) ** (1 / days_elapsed) - 1
+            
+            # Add one daily return for each day in the period
+            daily_returns.extend([daily_return] * days_elapsed)
+        
+        if not daily_returns or len(daily_returns) < 2:
             return None
         
-        # Calculate mean and standard deviation of returns
-        import numpy as np
-        returns_array = np.array(returns)
-        mean_return = np.mean(returns_array)
-        std_return = np.std(returns_array, ddof=1)
+        # Calculate mean and standard deviation of daily returns
+        returns_array = np.array(daily_returns)
+        mean_daily_return = np.mean(returns_array)
+        std_daily_return = np.std(returns_array, ddof=1)
         
         # Avoid division by zero
-        if std_return == 0:
+        if std_daily_return == 0:
             return None
         
-        # Sharpe ratio (assuming risk-free rate = 0)
-        sharpe_ratio = mean_return / std_return
+        # Daily Sharpe ratio (assuming risk-free rate = 0)
+        daily_sharpe = mean_daily_return / std_daily_return
         
-        # Annualize the Sharpe ratio
-        # Approximate periods per year based on holding period
-        periods_per_year = 252 / self.config.holding_period_days  # 252 trading days per year
-        annualized_sharpe = sharpe_ratio * (periods_per_year ** 0.5)
+        # Annualize the Sharpe ratio (252 trading days per year)
+        annualized_sharpe = daily_sharpe * (252 ** 0.5)
         
         return annualized_sharpe
     

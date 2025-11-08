@@ -1792,6 +1792,9 @@ class BacktestEngine:
         # Calculate Max Drawdown
         max_drawdown = self._calculate_max_drawdown()
         
+        # Calculate per-ticker statistics
+        ticker_stats = self._calculate_ticker_stats()
+        
         return {
             'totalReturn': round(total_return, 2),
             'totalReturnPct': round(total_return_pct, 2),
@@ -1803,6 +1806,7 @@ class BacktestEngine:
             'avgLoss': round(avg_loss, 2),
             'sharpeRatio': round(sharpe_ratio, 2) if sharpe_ratio is not None else None,
             'maxDrawdown': round(max_drawdown, 2) if max_drawdown is not None else None,
+            'tickerStats': ticker_stats,
             'equityHistory': self.equity_history
         }
     

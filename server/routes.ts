@@ -213,6 +213,133 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get aggregated ticker statistics across all backtests for a model
+  app.get("/api/models/:id/ticker-stats", async (req, res) => {
+    try {
+      const modelId = parseInt(req.params.id);
+      if (isNaN(modelId)) {
+        return res.status(400).json({ error: "Invalid model ID" });
+      }
+
+      const model = await storage.getModel(modelId);
+      if (!model) {
+        return res.status(404).json({ error: "Model not found" });
+      }
+
+      // Get all completed backtests for this model
+      const allBacktests = await storage.getAllBacktests();
+      const modelBacktests = allBacktests.filter(
+        (bt: any) => bt.modelId === modelId && bt.status === "completed" && bt.tickerStats
+      );
+
+      if (modelBacktests.length === 0) {
+        return res.json({
+          modelId,
+          modelName: model.name,
+          totalBacktests: 0,
+          tickerStats: {},
+          message: "No completed backtests with ticker statistics found for this model"
+        });
+      }
+
+      // Aggregate ticker stats across all backtests
+      const aggregatedStats: Record<string, {
+        totalBacktests: number;
+        totalTrades: number;
+        winningTrades: number;
+        losingTrades: number;
+        winRate: number;
+        totalPnL: number;
+        totalPnLPct: number;
+        avgPnL: number;
+        bestTrade: number | null;
+        worstTrade: number | null;
+      }> = {};
+
+      for (const backtest of modelBacktests) {
+        const tickerStats = backtest.tickerStats as Record<string, any>;
+        
+        for (const [ticker, stats] of Object.entries(tickerStats)) {
+          if (!aggregatedStats[ticker]) {
+            aggregatedStats[ticker] = {
+              totalBacktests: 0,
+              totalTrades: 0,
+              winningTrades: 0,
+              losingTrades: 0,
+              winRate: 0,
+              totalPnL: 0,
+              totalPnLPct: 0,
+              avgPnL: 0,
+              bestTrade: null,
+              worstTrade: null
+            };
+          }
+
+          const agg = aggregatedStats[ticker];
+          agg.totalBacktests += 1;
+          agg.totalTrades += stats.totalTrades ?? 0;
+          agg.winningTrades += stats.winningTrades ?? 0;
+          agg.losingTrades += stats.losingTrades ?? 0;
+          agg.totalPnL += stats.totalPnL ?? 0;
+          agg.totalPnLPct += stats.totalPnLPct ?? 0;
+          
+          // Handle bestTrade - take max of current and new value
+          if (stats.bestTrade !== null && stats.bestTrade !== undefined) {
+            agg.bestTrade = agg.bestTrade === null ? stats.bestTrade : Math.max(agg.bestTrade, stats.bestTrade);
+          }
+          
+          // Handle worstTrade - take min of current and new value
+          if (stats.worstTrade !== null && stats.worstTrade !== undefined) {
+            agg.worstTrade = agg.worstTrade === null ? stats.worstTrade : Math.min(agg.worstTrade, stats.worstTrade);
+          }
+        }
+      }
+
+      // Calculate final averages and win rates
+      for (const ticker of Object.keys(aggregatedStats)) {
+        const stats = aggregatedStats[ticker];
+        stats.winRate = stats.totalTrades > 0 
+          ? (stats.winningTrades / stats.totalTrades) * 100 
+          : 0;
+        stats.avgPnL = stats.totalTrades > 0 
+          ? stats.totalPnL / stats.totalTrades 
+          : 0;
+        
+        // Round values for display
+        stats.winRate = Math.round(stats.winRate * 100) / 100;
+        stats.totalPnL = Math.round(stats.totalPnL * 100) / 100;
+        stats.totalPnLPct = Math.round(stats.totalPnLPct * 100) / 100;
+        stats.avgPnL = Math.round(stats.avgPnL * 100) / 100;
+        
+        // Handle nullable bestTrade/worstTrade with proper type narrowing
+        const bestTradeValue = stats.bestTrade;
+        if (bestTradeValue !== null && Number.isFinite(bestTradeValue)) {
+          stats.bestTrade = Math.round(bestTradeValue * 100) / 100;
+        } else {
+          stats.bestTrade = null;
+        }
+        
+        const worstTradeValue = stats.worstTrade;
+        if (worstTradeValue !== null && Number.isFinite(worstTradeValue)) {
+          stats.worstTrade = Math.round(worstTradeValue * 100) / 100;
+        } else {
+          stats.worstTrade = null;
+        }
+      }
+
+      res.json({
+        modelId,
+        modelName: model.name,
+        lookbackDays: model.lookbackDays,
+        totalBacktests: modelBacktests.length,
+        tickerStats: aggregatedStats
+      });
+    } catch (error) {
+      console.error("Error calculating model ticker stats:", error);
+      res.status(500).json({ error: "Failed to calculate ticker statistics" });
+    }
+  });
+
   // Predict endpoint - uses ticker and asOfDate to generate chart, then runs prediction
   app.post("/api/predict", async (req, res) => {
     try {
@@ -1151,7 +1278,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 sharpeRatio: performance.sharpeRatio || null,
                 maxDrawdown: performance.maxDrawdown || null,
                 equityChartPath: finalChartPath,
-                cacheStats: cache_stats || null
+                cacheStats: cache_stats || null,
+                tickerStats: performance.tickerStats || null
               });
 
               console.log(`Backtest ${backtest.id} completed successfully`);

@@ -14,11 +14,11 @@
       "description": "Development server"
     },
     {
-      "url": "https://wk-model.replit.app",
+      "url": "https://{project}.replit.app",
       "description": "Production server",
       "variables": {
         "project": {
-          "default": "wk-model"
+          "default": "your-replit-project"
         }
       }
     }
@@ -192,6 +192,142 @@
                     "success": {
                       "type": "boolean",
                       "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/api/models/{id}/ticker-stats": {
+      "get": {
+        "summary": "Get aggregated ticker statistics for a model",
+        "description": "Returns aggregated ticker performance statistics across all completed backtests for this model.\nCombines results from multiple backtests to show overall ticker performance.\n",
+        "operationId": "getModelTickerStats",
+        "tags": [
+          "Models",
+          "Analytics"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Model ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aggregated ticker statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "modelId": {
+                      "type": "integer",
+                      "description": "Model ID",
+                      "example": 1
+                    },
+                    "modelName": {
+                      "type": "string",
+                      "description": "Model name",
+                      "example": "cnn20250618_5_5_mix-prod"
+                    },
+                    "lookbackDays": {
+                      "type": "integer",
+                      "description": "Model lookback period",
+                      "example": 5
+                    },
+                    "totalBacktests": {
+                      "type": "integer",
+                      "description": "Number of backtests aggregated",
+                      "example": 10
+                    },
+                    "tickerStats": {
+                      "type": "object",
+                      "description": "Aggregated statistics per ticker",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "totalBacktests": {
+                            "type": "integer",
+                            "description": "Number of backtests this ticker appeared in"
+                          },
+                          "totalTrades": {
+                            "type": "integer",
+                            "description": "Total trades across all backtests"
+                          },
+                          "winningTrades": {
+                            "type": "integer",
+                            "description": "Total winning trades"
+                          },
+                          "losingTrades": {
+                            "type": "integer",
+                            "description": "Total losing trades"
+                          },
+                          "winRate": {
+                            "type": "number",
+                            "format": "float",
+                            "description": "Overall win rate percentage"
+                          },
+                          "totalPnL": {
+                            "type": "number",
+                            "format": "float",
+                            "description": "Total accumulated P&L"
+                          },
+                          "totalPnLPct": {
+                            "type": "number",
+                            "format": "float",
+                            "description": "Total accumulated P&L percentage"
+                          },
+                          "avgPnL": {
+                            "type": "number",
+                            "format": "float",
+                            "description": "Average P&L per trade"
+                          },
+                          "bestTrade": {
+                            "type": "number",
+                            "format": "float",
+                            "nullable": true,
+                            "description": "Best single trade across all backtests"
+                          },
+                          "worstTrade": {
+                            "type": "number",
+                            "format": "float",
+                            "nullable": true,
+                            "description": "Worst single trade across all backtests"
+                          }
+                        }
+                      },
+                      "example": {
+                        "AAPL": {
+                          "totalBacktests": 8,
+                          "totalTrades": 95,
+                          "winningTrades": 68,
+                          "losingTrades": 27,
+                          "winRate": 71.58,
+                          "totalPnL": 125000.5,
+                          "totalPnLPct": 340.25,
+                          "avgPnL": 1315.79,
+                          "bestTrade": 8500,
+                          "worstTrade": -2200
+                        }
+                      }
                     }
                   }
                 }
@@ -1476,6 +1612,71 @@
               "chartCacheMisses": {
                 "type": "integer",
                 "example": 13
+              }
+            }
+          },
+          "tickerStats": {
+            "type": "object",
+            "nullable": true,
+            "description": "Per-ticker performance statistics for this backtest",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "totalTrades": {
+                  "type": "integer",
+                  "description": "Number of trades for this ticker"
+                },
+                "winningTrades": {
+                  "type": "integer",
+                  "description": "Number of winning trades"
+                },
+                "losingTrades": {
+                  "type": "integer",
+                  "description": "Number of losing trades"
+                },
+                "winRate": {
+                  "type": "number",
+                  "format": "float",
+                  "description": "Win rate percentage"
+                },
+                "totalPnL": {
+                  "type": "number",
+                  "format": "float",
+                  "description": "Total P&L for this ticker"
+                },
+                "totalPnLPct": {
+                  "type": "number",
+                  "format": "float",
+                  "description": "Total P&L as percentage"
+                },
+                "avgPnL": {
+                  "type": "number",
+                  "format": "float",
+                  "description": "Average P&L per trade"
+                },
+                "bestTrade": {
+                  "type": "number",
+                  "format": "float",
+                  "description": "Best single trade P&L"
+                },
+                "worstTrade": {
+                  "type": "number",
+                  "format": "float",
+                  "description": "Worst single trade P&L"
+                }
+              }
+            },
+            "example": {
+              "AAPL": {
+                "totalTrades": 12,
+                "winningTrades": 8,
+                "losingTrades": 4,
+                "winRate": 66.67,
+                "totalPnL": 15000.5,
+                "totalPnLPct": 45.2,
+                "avgPnL": 1250.04,
+                "bestTrade": 5200,
+                "worstTrade": -1800
               }
             }
           }

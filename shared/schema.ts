@@ -124,6 +124,20 @@ export const chartCache = pgTable("chart_cache", {
   uniqueChartIdx: uniqueIndex("chart_cache_unique_idx").on(table.ticker, table.asOfDate, table.lookbackDays),
 }));
 
+// Admin jobs table for tracking background operations
+export const adminJobs = pgTable("admin_jobs", {
+  id: serial("id").primaryKey(),
+  jobType: text("job_type").notNull(),
+  status: text("status").notNull().default("pending"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  progress: integer("progress").default(0),
+  totalItems: integer("total_items"),
+  errorMessage: text("error_message"),
+  result: jsonb("result"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // Portfolios table for saved ticker lists
 export const portfolios = pgTable("portfolios", {
   id: serial("id").primaryKey(),
@@ -142,6 +156,14 @@ export const insertPortfolioSchema = createInsertSchema(portfolios).omit({
 
 export type InsertPortfolio = z.infer<typeof insertPortfolioSchema>;
 export type Portfolio = typeof portfolios.$inferSelect;
+
+export const insertAdminJobSchema = createInsertSchema(adminJobs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertAdminJob = z.infer<typeof insertAdminJobSchema>;
+export type AdminJob = typeof adminJobs.$inferSelect;
 
 export const insertChartCacheSchema = createInsertSchema(chartCache).omit({
   id: true,

@@ -5,6 +5,7 @@ import {
   backtestTrades,
   portfolios,
   chartCache,
+  adminJobs,
   type Model, 
   type InsertModel, 
   type Prediction, 
@@ -16,7 +17,9 @@ import {
   type Portfolio,
   type InsertPortfolio,
   type ChartCache,
-  type InsertChartCache
+  type InsertChartCache,
+  type AdminJob,
+  type InsertAdminJob
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq, and, desc } from "drizzle-orm";
@@ -58,6 +61,12 @@ export interface IStorage {
   getChartCache(ticker: string, asOfDate: string, lookbackDays: number): Promise<ChartCache | undefined>;
   createChartCache(chart: InsertChartCache): Promise<ChartCache>;
   batchGetChartCache(keys: Array<{ticker: string, asOfDate: string, lookbackDays: number}>): Promise<Map<string, ChartCache>>;
+  
+  // Admin job management
+  createAdminJob(job: InsertAdminJob): Promise<AdminJob>;
+  getAdminJob(id: number): Promise<AdminJob | undefined>;
+  getAllAdminJobs(): Promise<AdminJob[]>;
+  updateAdminJob(id: number, updates: Partial<AdminJob>): Promise<AdminJob | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -500,6 +509,30 @@ export class DatabaseStorage implements IStorage {
     }
 
     return cacheMap;
+  }
+
+  // Admin job management
+  async createAdminJob(job: InsertAdminJob): Promise<AdminJob> {
+    const [newJob] = await this.db.insert(adminJobs).values(job).returning();
+    return newJob;
+  }
+
+  async getAdminJob(id: number): Promise<AdminJob | undefined> {
+    const [job] = await this.db.select().from(adminJobs).where(eq(adminJobs.id, id));
+    return job;
+  }
+
+  async getAllAdminJobs(): Promise<AdminJob[]> {
+    return await this.db.select().from(adminJobs).orderBy(desc(adminJobs.createdAt));
+  }
+
+  async updateAdminJob(id: number, updates: Partial<AdminJob>): Promise<AdminJob | undefined> {
+    const [updated] = await this.db
+      .update(adminJobs)
+      .set(updates)
+      .where(eq(adminJobs.id, id))
+      .returning();
+    return updated;
   }
 }
 

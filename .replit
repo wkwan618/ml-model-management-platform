@@ -10,7 +10,6 @@ packages = ["cairo", "ffmpeg-full", "freetype", "ghostscript", "glibcLocales", "
 deploymentTarget = "gce"
 build = ["npm", "run", "build"]
 run = ["npm", "run", "start"]
-ignorePorts = true
 
 [[ports]]
 localPort = 5000

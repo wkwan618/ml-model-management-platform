@@ -108,6 +108,21 @@ export const priceCache = pgTable("price_cache", {
   tickerDateIdx: uniqueIndex("price_cache_ticker_date_idx").on(table.ticker, table.date),
 }));
 
+// Chart cache table for reusable chart images (model-agnostic)
+export const chartCache = pgTable("chart_cache", {
+  id: serial("id").primaryKey(),
+  ticker: text("ticker").notNull(),
+  asOfDate: text("as_of_date").notNull(),
+  lookbackDays: integer("lookback_days").notNull(),
+  imagePath: text("image_path").notNull(),
+  imageSize: integer("image_size"),
+  width: integer("width"),
+  height: integer("height"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  uniqueChartIdx: uniqueIndex("chart_cache_unique_idx").on(table.ticker, table.asOfDate, table.lookbackDays),
+}));
+
 // Portfolios table for saved ticker lists
 export const portfolios = pgTable("portfolios", {
   id: serial("id").primaryKey(),
@@ -126,6 +141,14 @@ export const insertPortfolioSchema = createInsertSchema(portfolios).omit({
 
 export type InsertPortfolio = z.infer<typeof insertPortfolioSchema>;
 export type Portfolio = typeof portfolios.$inferSelect;
+
+export const insertChartCacheSchema = createInsertSchema(chartCache).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertChartCache = z.infer<typeof insertChartCacheSchema>;
+export type ChartCache = typeof chartCache.$inferSelect;
 
 export const insertModelSchema = createInsertSchema(models).omit({
   id: true,

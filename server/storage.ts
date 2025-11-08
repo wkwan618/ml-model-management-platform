@@ -4,6 +4,7 @@ import {
   backtests, 
   backtestTrades,
   portfolios,
+  chartCache,
   type Model, 
   type InsertModel, 
   type Prediction, 
@@ -13,7 +14,9 @@ import {
   type BacktestTrade,
   type InsertBacktestTrade,
   type Portfolio,
-  type InsertPortfolio
+  type InsertPortfolio,
+  type ChartCache,
+  type InsertChartCache
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq, and, desc } from "drizzle-orm";
@@ -50,6 +53,11 @@ export interface IStorage {
   getAllPortfolios(): Promise<Portfolio[]>;
   updatePortfolio(id: number, updates: Partial<InsertPortfolio>): Promise<Portfolio | undefined>;
   deletePortfolio(id: number): Promise<boolean>;
+  
+  // Chart cache management
+  getChartCache(ticker: string, asOfDate: string, lookbackDays: number): Promise<ChartCache | undefined>;
+  createChartCache(chart: InsertChartCache): Promise<ChartCache>;
+  batchGetChartCache(keys: Array<{ticker: string, asOfDate: string, lookbackDays: number}>): Promise<Map<string, ChartCache>>;
 }
 
 export class MemStorage implements IStorage {
@@ -219,6 +227,18 @@ export class MemStorage implements IStorage {
 
   async deletePortfolio(id: number): Promise<boolean> {
     throw new Error("Portfolios not supported in memory storage");
+  }
+
+  async getChartCache(ticker: string, asOfDate: string, lookbackDays: number): Promise<ChartCache | undefined> {
+    throw new Error("Chart cache not supported in memory storage");
+  }
+
+  async createChartCache(chart: InsertChartCache): Promise<ChartCache> {
+    throw new Error("Chart cache not supported in memory storage");
+  }
+
+  async batchGetChartCache(keys: Array<{ticker: string, asOfDate: string, lookbackDays: number}>): Promise<Map<string, ChartCache>> {
+    throw new Error("Chart cache not supported in memory storage");
   }
 }
 
@@ -425,6 +445,61 @@ export class DatabaseStorage implements IStorage {
       console.error(`Error deleting portfolio ${id}:`, error);
       return false;
     }
+  }
+
+  async getChartCache(ticker: string, asOfDate: string, lookbackDays: number): Promise<ChartCache | undefined> {
+    const [cached] = await this.db
+      .select()
+      .from(chartCache)
+      .where(
+        and(
+          eq(chartCache.ticker, ticker),
+          eq(chartCache.asOfDate, asOfDate),
+          eq(chartCache.lookbackDays, lookbackDays)
+        )
+      );
+    return cached;
+  }
+
+  async createChartCache(chart: InsertChartCache): Promise<ChartCache> {
+    const [created] = await this.db.insert(chartCache).values(chart).returning();
+    return created;
+  }
+
+  async batchGetChartCache(keys: Array<{ticker: string, asOfDate: string, lookbackDays: number}>): Promise<Map<string, ChartCache>> {
+    if (keys.length === 0) {
+      return new Map();
+    }
+
+    // Build array of conditions for each key
+    const conditions = keys.map(key =>
+      and(
+        eq(chartCache.ticker, key.ticker),
+        eq(chartCache.asOfDate, key.asOfDate),
+        eq(chartCache.lookbackDays, key.lookbackDays)
+      )
+    );
+
+    // Query all matching cache entries
+    const results = await this.db
+      .select()
+      .from(chartCache)
+      .where(
+        // @ts-ignore - drizzle-orm type issue with array of conditions
+        sql`${chartCache.ticker} || '|' || ${chartCache.asOfDate} || '|' || ${chartCache.lookbackDays} IN (${sql.join(
+          keys.map(k => sql`${k.ticker} || '|' || ${k.asOfDate} || '|' || ${k.lookbackDays}`),
+          sql`, `
+        )})`
+      );
+
+    // Build map keyed by "ticker|asOfDate|lookbackDays"
+    const cacheMap = new Map<string, ChartCache>();
+    for (const result of results) {
+      const key = `${result.ticker}|${result.asOfDate}|${result.lookbackDays}`;
+      cacheMap.set(key, result);
+    }
+
+    return cacheMap;
   }
 }
 

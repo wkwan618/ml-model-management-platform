@@ -2034,6 +2034,119 @@ def _save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, predi
             conn.close()
 
 
+def _batch_check_chart_cache(ticker_date_pairs: List[Tuple[str, str]], lookback_days: int, db_url: str) -> Dict[Tuple[str, str], str]:
+    """
+    Batch check chart cache for multiple ticker/date pairs in a single query
+    
+    Args:
+        ticker_date_pairs: List of (ticker, date) tuples to check
+        lookback_days: Lookback period (5, 20, or 60)
+        db_url: Database connection string
+        
+    Returns:
+        Dictionary mapping (ticker, date) -> image_path for cached charts
+    """
+    if not db_url or not ticker_date_pairs:
+        return {}
+    
+    conn = None
+    cached_charts = {}
+    
+    try:
+        conn = psycopg2.connect(db_url)
+        cursor = conn.cursor()
+        
+        # Build values list for IN query
+        values = [(ticker, date, lookback_days) for ticker, date in ticker_date_pairs]
+        
+        # Single query to check all charts at once
+        query = """
+            SELECT ticker, as_of_date, image_path
+            FROM chart_cache
+            WHERE (ticker, as_of_date, lookback_days) IN %s
+        """
+        
+        cursor.execute(query, (tuple(values),))
+        results = cursor.fetchall()
+        cursor.close()
+        
+        # Build dictionary of cached results
+        for ticker, as_of_date, image_path in results:
+            cached_charts[(ticker, as_of_date)] = image_path
+        
+        if results:
+            print(f"Chart cache: Found {len(results)}/{len(ticker_date_pairs)} cached charts for {lookback_days}-day lookback", file=sys.stderr)
+        
+    except Exception as e:
+        print(f"Error checking chart cache: {str(e)}", file=sys.stderr)
+    finally:
+        if conn:
+            conn.close()
+    
+    return cached_charts
+
+
+def _save_chart_to_cache(ticker: str, as_of_date: str, lookback_days: int, image_path: str, db_url: str) -> None:
+    """
+    Save chart to cache
+    
+    Args:
+        ticker: Stock ticker symbol
+        as_of_date: Date string (YYYY-MM-DD)
+        lookback_days: Lookback period (5, 20, or 60)
+        image_path: Path to saved chart image
+        db_url: Database connection string
+    """
+    if not db_url:
+        return
+    
+    conn = None
+    try:
+        import os
+        
+        # Get image metadata
+        image_size = os.path.getsize(image_path) if os.path.exists(image_path) else None
+        
+        conn = psycopg2.connect(db_url)
+        cursor = conn.cursor()
+        
+        # Check if chart already exists
+        cursor.execute("""
+            SELECT id FROM chart_cache 
+            WHERE ticker = %s AND as_of_date = %s AND lookback_days = %s
+            LIMIT 1
+        """, (ticker, as_of_date, lookback_days))
+        
+        if cursor.fetchone():
+            # Already cached, skip insert
+            cursor.close()
+            return
+        
+        # Insert new chart cache entry
+        cursor.execute("""
+            INSERT INTO chart_cache 
+            (ticker, as_of_date, lookback_days, image_path, image_size)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (
+            ticker,
+            as_of_date,
+            lookback_days,
+            image_path,
+            image_size
+        ))
+        
+        conn.commit()
+        cursor.close()
+        
+        print(f"Chart cache: Saved {ticker} @ {as_of_date} ({lookback_days}-day) to cache", file=sys.stderr)
+        
+    except Exception as e:
+        print(f"Failed to save chart to cache: {str(e)}", file=sys.stderr)
+    finally:
+        if conn:
+            conn.close()
+
+
 def main():
     """Command line interface"""
     try:

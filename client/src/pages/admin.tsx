@@ -28,9 +28,7 @@ export default function AdminPage() {
   // Trigger backfill mutation
   const backfillMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest<{message: string; jobId: number}>("/api/admin/backtests/backfill-ticker-stats", {
-        method: "POST",
-      });
+      return await apiRequest("POST", "/api/admin/backtests/backfill-ticker-stats");
     },
     onSuccess: (data) => {
       setActiveJobId(data.jobId);

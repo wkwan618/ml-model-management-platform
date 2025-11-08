@@ -549,6 +549,34 @@ export default function BacktestingPage() {
                         </Select>
                       </div>
                     )}
+                    {backtests.length > 0 && (
+                      <div className="space-y-2">
+                        <Label htmlFor="previous-backtest">Or load universe from previous backtest:</Label>
+                        <Select
+                          value=""
+                          onValueChange={(value) => {
+                            const selectedBacktest = backtests.find(b => b.id.toString() === value);
+                            if (selectedBacktest) {
+                              setFormData({ ...formData, tickers: selectedBacktest.tickers.join(', ') });
+                            }
+                          }}
+                        >
+                          <SelectTrigger id="previous-backtest" data-testid="select-previous-backtest">
+                            <SelectValue placeholder="Load from previous backtest..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {backtests
+                              .slice()
+                              .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                              .map((backtest) => (
+                              <SelectItem key={backtest.id} value={backtest.id.toString()}>
+                                {backtest.name} ({backtest.tickers.length} tickers) - {new Date(backtest.createdAt).toLocaleDateString()}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <span className="text-sm text-gray-600 dark:text-gray-400 self-center">Quick Select:</span>
                       <Button

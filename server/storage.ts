@@ -253,7 +253,7 @@ export class MemStorage implements IStorage {
 
 // Database implementation using PostgreSQL
 export class DatabaseStorage implements IStorage {
-  private db;
+  public db;
 
   constructor() {
     const connectionString = process.env.DATABASE_URL!;
@@ -541,4 +541,4 @@ export const storage = new DatabaseStorage();
 
 // Export database client for internal use by maintenance services
 // Note: This is for internal use only (e.g., backfill scripts). Use storage interface for normal operations.
-export const db = (storage as DatabaseStorage)['db'];
+export const db = storage.db;

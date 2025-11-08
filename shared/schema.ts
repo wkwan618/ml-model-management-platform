@@ -74,6 +74,7 @@ export const backtests = pgTable("backtests", {
   errorMessage: text("error_message"),
   cacheStats: jsonb("cache_stats"),
   liveData: jsonb("live_data"),
+  tickerStats: jsonb("ticker_stats"),
 });
 
 export const backtestTrades = pgTable("backtest_trades", {

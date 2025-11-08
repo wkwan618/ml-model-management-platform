@@ -1889,6 +1889,58 @@ class BacktestEngine:
                 max_drawdown = min(max_drawdown, drawdown)
         
         return max_drawdown if max_drawdown < 0 else None
+    
+    def _calculate_ticker_stats(self) -> Dict[str, Dict]:
+        """
+        Calculate per-ticker performance statistics
+        
+        Returns:
+            Dict mapping ticker -> stats dict with:
+            - totalTrades: number of trades
+            - winningTrades: number of winning trades
+            - losingTrades: number of losing trades
+            - winRate: win rate percentage
+            - totalPnL: total profit/loss
+            - totalPnLPct: total P&L as percentage
+            - avgPnL: average profit/loss per trade
+            - bestTrade: best single trade P&L
+            - worstTrade: worst single trade P&L
+        """
+        ticker_stats = {}
+        
+        # Group trades by ticker
+        from collections import defaultdict
+        trades_by_ticker = defaultdict(list)
+        for trade in self.trades:
+            trades_by_ticker[trade.ticker].append(trade)
+        
+        # Calculate stats for each ticker
+        for ticker, trades in trades_by_ticker.items():
+            total_trades = len(trades)
+            winning_trades = sum(1 for t in trades if t.pnl > 0)
+            losing_trades = sum(1 for t in trades if t.pnl <= 0)
+            win_rate = (winning_trades / total_trades * 100) if total_trades > 0 else 0
+            
+            total_pnl = sum(t.pnl for t in trades)
+            total_pnl_pct = sum(t.pnlPct for t in trades)
+            avg_pnl = total_pnl / total_trades if total_trades > 0 else 0
+            
+            best_trade = max((t.pnl for t in trades), default=0)
+            worst_trade = min((t.pnl for t in trades), default=0)
+            
+            ticker_stats[ticker] = {
+                'totalTrades': total_trades,
+                'winningTrades': winning_trades,
+                'losingTrades': losing_trades,
+                'winRate': round(win_rate, 2),
+                'totalPnL': round(total_pnl, 2),
+                'totalPnLPct': round(total_pnl_pct, 2),
+                'avgPnL': round(avg_pnl, 2),
+                'bestTrade': round(best_trade, 2),
+                'worstTrade': round(worst_trade, 2)
+            }
+        
+        return ticker_stats
 
 
 # Note: _batch_predict function removed - no longer needed

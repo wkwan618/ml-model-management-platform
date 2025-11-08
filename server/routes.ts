@@ -214,6 +214,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get aggregated ticker statistics across all backtests for a model
+  // Deduplicates trades by (ticker, entryDate) to avoid counting the same signal multiple times
   app.get("/api/models/:id/ticker-stats", async (req, res) => {
     try {
       const modelId = parseInt(req.params.id);
@@ -229,7 +230,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get all completed backtests for this model
       const allBacktests = await storage.getAllBacktests();
       const modelBacktests = allBacktests.filter(
-        (bt: any) => bt.modelId === modelId && bt.status === "completed" && bt.tickerStats
+        (bt: any) => bt.modelId === modelId && bt.status === "completed"
       );
 
       if (modelBacktests.length === 0) {
@@ -238,11 +239,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
           modelName: model.name,
           totalBacktests: 0,
           tickerStats: {},
-          message: "No completed backtests with ticker statistics found for this model"
+          message: "No completed backtests found for this model"
         });
       }
 
-      // Aggregate ticker stats across all backtests
+      // Get all trades from all backtests for this model
+      const allTrades: any[] = [];
+      for (const backtest of modelBacktests) {
+        const trades = await storage.getBacktestTrades(backtest.id);
+        allTrades.push(...trades);
+      }
+
+      if (allTrades.length === 0) {
+        return res.json({
+          modelId,
+          modelName: model.name,
+          totalBacktests: modelBacktests.length,
+          tickerStats: {},
+          message: "No trades found for this model"
+        });
+      }
+
+      // Deduplicate trades by (ticker, entryDate)
+      // If the same ticker generates a trade on the same date across multiple backtests,
+      // it's the same signal - only count it once
+      const uniqueTradesMap = new Map<string, any>();
+      for (const trade of allTrades) {
+        const key = `${trade.ticker}|${trade.entryDate}`;
+        if (!uniqueTradesMap.has(key)) {
+          uniqueTradesMap.set(key, trade);
+        }
+      }
+
+      const uniqueTrades = Array.from(uniqueTradesMap.values());
+
+      // Aggregate stats by ticker from deduplicated trades
       const aggregatedStats: Record<string, {
         totalBacktests: number;
         totalTrades: number;
@@ -256,42 +287,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
         worstTrade: number | null;
       }> = {};
 
-      for (const backtest of modelBacktests) {
-        const tickerStats = backtest.tickerStats as Record<string, any>;
+      for (const trade of uniqueTrades) {
+        const ticker = trade.ticker;
         
-        for (const [ticker, stats] of Object.entries(tickerStats)) {
-          if (!aggregatedStats[ticker]) {
-            aggregatedStats[ticker] = {
-              totalBacktests: 0,
-              totalTrades: 0,
-              winningTrades: 0,
-              losingTrades: 0,
-              winRate: 0,
-              totalPnL: 0,
-              totalPnLPct: 0,
-              avgPnL: 0,
-              bestTrade: null,
-              worstTrade: null
-            };
-          }
+        if (!aggregatedStats[ticker]) {
+          aggregatedStats[ticker] = {
+            totalBacktests: modelBacktests.length,
+            totalTrades: 0,
+            winningTrades: 0,
+            losingTrades: 0,
+            winRate: 0,
+            totalPnL: 0,
+            totalPnLPct: 0,
+            avgPnL: 0,
+            bestTrade: null,
+            worstTrade: null
+          };
+        }
 
-          const agg = aggregatedStats[ticker];
-          agg.totalBacktests += 1;
-          agg.totalTrades += stats.totalTrades ?? 0;
-          agg.winningTrades += stats.winningTrades ?? 0;
-          agg.losingTrades += stats.losingTrades ?? 0;
-          agg.totalPnL += stats.totalPnL ?? 0;
-          agg.totalPnLPct += stats.totalPnLPct ?? 0;
-          
-          // Handle bestTrade - take max of current and new value
-          if (stats.bestTrade !== null && stats.bestTrade !== undefined) {
-            agg.bestTrade = agg.bestTrade === null ? stats.bestTrade : Math.max(agg.bestTrade, stats.bestTrade);
-          }
-          
-          // Handle worstTrade - take min of current and new value
-          if (stats.worstTrade !== null && stats.worstTrade !== undefined) {
-            agg.worstTrade = agg.worstTrade === null ? stats.worstTrade : Math.min(agg.worstTrade, stats.worstTrade);
-          }
+        const stats = aggregatedStats[ticker];
+        const tradePnL = parseFloat(trade.pnl.toString());
+        const tradePnLPct = parseFloat(trade.pnlPct.toString());
+
+        stats.totalTrades++;
+        if (tradePnL > 0) {
+          stats.winningTrades++;
+        } else if (tradePnL < 0) {
+          stats.losingTrades++;
+        }
+
+        stats.totalPnL += tradePnL;
+        stats.totalPnLPct += tradePnLPct;
+
+        // Track best and worst trades
+        if (stats.bestTrade === null || tradePnL > stats.bestTrade) {
+          stats.bestTrade = tradePnL;
+        }
+        if (stats.worstTrade === null || tradePnL < stats.worstTrade) {
+          stats.worstTrade = tradePnL;
         }
       }
 
@@ -332,6 +365,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         modelName: model.name,
         lookbackDays: model.lookbackDays,
         totalBacktests: modelBacktests.length,
+        uniqueTrades: uniqueTrades.length,
         tickerStats: aggregatedStats
       });
     } catch (error) {

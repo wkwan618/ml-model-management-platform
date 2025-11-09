@@ -438,7 +438,7 @@ export default function BacktestDetailPage() {
               </CardHeader>
               <CardContent>
                 <img 
-                  src={`/uploads/${backtest.equityChartPath}`}
+                  src={backtest.equityChartPath}
                   alt="Equity Curve"
                   className="w-full rounded-lg"
                   data-testid="img-equity-chart"

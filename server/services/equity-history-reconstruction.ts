@@ -27,16 +27,11 @@ export async function reconstructEquityHistory(jobId: number) {
       })
       .where(eq(adminJobs.id, jobId));
 
-    // Find all completed backtests WITHOUT equity history
+    // Find all completed backtests (rebuild all to include AUM deployment %)
     const backtestsToUpdate = await db
       .select()
       .from(backtests)
-      .where(
-        and(
-          eq(backtests.status, "completed"),
-          isNull(backtests.equityHistory)
-        )
-      );
+      .where(eq(backtests.status, "completed"));
 
     const totalBacktests = backtestsToUpdate.length;
 

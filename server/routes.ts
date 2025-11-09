@@ -1520,6 +1520,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/admin/backtests/regenerate-charts", async (req, res) => {
+    try {
+      const { regenerateEquityCharts } = await import("./services/chart-regeneration");
+      
+      // Create admin job
+      const job = await storage.createAdminJob({
+        jobType: "regenerate_equity_charts",
+        status: "pending",
+        progress: 0,
+      });
+
+      // Start regeneration in background
+      regenerateEquityCharts(job.id).catch((error) => {
+        console.error("Error in chart regeneration:", error);
+      });
+
+      res.status(202).json({ 
+        message: "Chart regeneration job started",
+        jobId: job.id,
+      });
+    } catch (error) {
+      console.error("Error starting chart regeneration job:", error);
+      res.status(500).json({ error: "Failed to start chart regeneration job" });
+    }
+  });
+
   app.get("/api/admin/jobs/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);

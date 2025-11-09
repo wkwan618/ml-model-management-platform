@@ -47,6 +47,28 @@ export default function AdminPage() {
     },
   });
 
+  // Trigger chart regeneration mutation
+  const regenerateChartsMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/admin/backtests/regenerate-charts");
+    },
+    onSuccess: (data) => {
+      setActiveJobId(data.jobId);
+      toast({
+        title: "Chart Regeneration Started",
+        description: "Equity curve chart regeneration job has been started.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/jobs"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to start chart regeneration job",
+        variant: "destructive",
+      });
+    },
+  });
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "completed":
@@ -152,6 +174,84 @@ export default function AdminPage() {
               <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
                 <p className="text-sm font-medium text-red-900 dark:text-red-100">
                   ✗ Backfill failed
+                </p>
+                {activeJob.errorMessage && (
+                  <p className="text-xs text-red-700 dark:text-red-300 mt-1">
+                    {activeJob.errorMessage}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Chart Regeneration Section */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <RefreshCw className="w-5 h-5" />
+            Equity Chart Regeneration
+          </CardTitle>
+          <CardDescription>
+            Regenerate equity curve charts from stored equity history data
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex items-center gap-4">
+              <Button
+                onClick={() => regenerateChartsMutation.mutate()}
+                disabled={regenerateChartsMutation.isPending || (activeJob?.status === "running")}
+                data-testid="button-regenerate-charts"
+              >
+                {regenerateChartsMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Starting...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Regenerate Charts
+                  </>
+                )}
+              </Button>
+
+              {activeJob && activeJob.status === "running" && activeJob.jobType === "regenerate_equity_charts" && (
+                <div className="flex items-center gap-3">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />
+                  <div>
+                    <p className="text-sm font-medium text-gray-900 dark:text-white">
+                      Processing... {activeJob.progress}%
+                    </p>
+                    {activeJob.totalItems && (
+                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                        {Math.round((activeJob.progress || 0) * (activeJob.totalItems || 0) / 100)} / {activeJob.totalItems} charts
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {activeJob && activeJob.status === "completed" && activeJob.jobType === "regenerate_equity_charts" && activeJob.result && (
+              <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                <p className="text-sm font-medium text-green-900 dark:text-green-100">
+                  ✓ {(activeJob.result as {message?: string}).message || "Chart regeneration completed successfully"}
+                </p>
+                {(activeJob.result as {updatedCount?: number}).updatedCount !== undefined && (
+                  <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                    Regenerated {(activeJob.result as {updatedCount: number}).updatedCount} charts
+                  </p>
+                )}
+              </div>
+            )}
+
+            {activeJob && activeJob.status === "failed" && activeJob.jobType === "regenerate_equity_charts" && (
+              <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                <p className="text-sm font-medium text-red-900 dark:text-red-100">
+                  ✗ Chart regeneration failed
                 </p>
                 {activeJob.errorMessage && (
                   <p className="text-xs text-red-700 dark:text-red-300 mt-1">

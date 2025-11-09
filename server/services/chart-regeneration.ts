@@ -1,0 +1,189 @@
+import { db } from "../storage";
+import { backtests, adminJobs } from "@shared/schema";
+import { eq, and, isNotNull } from "drizzle-orm";
+import { spawn } from "child_process";
+import path from "path";
+import fs from "fs";
+
+interface EquityHistoryPoint {
+  date: string;
+  equity: number;
+}
+
+export async function regenerateEquityCharts(jobId: number) {
+  try {
+    // Update job status to running
+    await db
+      .update(adminJobs)
+      .set({
+        status: "running",
+        startedAt: new Date(),
+      })
+      .where(eq(adminJobs.id, jobId));
+
+    // Find all backtests with equity history
+    const backtestsToUpdate = await db
+      .select()
+      .from(backtests)
+      .where(isNotNull(backtests.equityHistory));
+
+    const totalBacktests = backtestsToUpdate.length;
+
+    // Update total items
+    await db
+      .update(adminJobs)
+      .set({ totalItems: totalBacktests })
+      .where(eq(adminJobs.id, jobId));
+
+    if (totalBacktests === 0) {
+      await db
+        .update(adminJobs)
+        .set({
+          status: "completed",
+          completedAt: new Date(),
+          progress: 100,
+          result: { message: "No backtests with equity history found", updatedCount: 0 },
+        })
+        .where(eq(adminJobs.id, jobId));
+
+      return { success: true, updatedCount: 0 };
+    }
+
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    // Process each backtest
+    for (let i = 0; i < backtestsToUpdate.length; i++) {
+      const backtest = backtestsToUpdate[i];
+
+      try {
+        // Parse equity history
+        const equityHistory = backtest.equityHistory as EquityHistoryPoint[];
+        
+        if (!equityHistory || equityHistory.length === 0) {
+          console.log(`Backtest ${backtest.id} has no equity history data, skipping`);
+          skippedCount++;
+          continue;
+        }
+
+        // Generate chart using Python
+        const chartPath = await generateChartFromEquityHistory(
+          backtest.id,
+          equityHistory,
+          backtest.startingCapital?.toString() || "10000"
+        );
+
+        if (chartPath) {
+          // Update backtest with new chart path
+          await db
+            .update(backtests)
+            .set({ equityChartPath: chartPath })
+            .where(eq(backtests.id, backtest.id));
+
+          updatedCount++;
+          console.log(`Regenerated chart for backtest ${backtest.id}: ${chartPath}`);
+        } else {
+          console.error(`Failed to generate chart for backtest ${backtest.id}`);
+          skippedCount++;
+        }
+
+        // Update progress
+        const progress = Math.round(((i + 1) / totalBacktests) * 100);
+        await db
+          .update(adminJobs)
+          .set({ progress })
+          .where(eq(adminJobs.id, jobId));
+      } catch (error) {
+        console.error(`Error processing backtest ${backtest.id}:`, error);
+        skippedCount++;
+        // Continue with next backtest
+      }
+    }
+
+    // Mark job as completed
+    await db
+      .update(adminJobs)
+      .set({
+        status: "completed",
+        completedAt: new Date(),
+        progress: 100,
+        result: { 
+          message: `Successfully regenerated ${updatedCount} charts, skipped ${skippedCount}`, 
+          updatedCount,
+          skippedCount,
+          totalBacktests,
+        },
+      })
+      .where(eq(adminJobs.id, jobId));
+
+    return { success: true, updatedCount, skippedCount, totalBacktests };
+  } catch (error) {
+    // Mark job as failed
+    await db
+      .update(adminJobs)
+      .set({
+        status: "failed",
+        completedAt: new Date(),
+        errorMessage: error instanceof Error ? error.message : "Unknown error",
+      })
+      .where(eq(adminJobs.id, jobId));
+
+    throw error;
+  }
+}
+
+async function generateChartFromEquityHistory(
+  backtestId: number,
+  equityHistory: EquityHistoryPoint[],
+  startingCapital: string
+): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const scriptPath = path.join(process.cwd(), "server/ml/regenerate_chart.py");
+    
+    // Ensure charts directory exists
+    const chartsDir = path.join(process.cwd(), "uploads/charts");
+    if (!fs.existsSync(chartsDir)) {
+      fs.mkdirSync(chartsDir, { recursive: true });
+    }
+
+    const pythonProcess = spawn("python3", [
+      scriptPath,
+      backtestId.toString(),
+      JSON.stringify(equityHistory),
+      startingCapital
+    ]);
+
+    let output = "";
+    let errorOutput = "";
+
+    pythonProcess.stdout.on("data", (data) => {
+      output += data.toString();
+    });
+
+    pythonProcess.stderr.on("data", (data) => {
+      errorOutput += data.toString();
+      console.error(`Chart regeneration stderr: ${data}`);
+    });
+
+    pythonProcess.on("close", (code) => {
+      if (code === 0) {
+        // Parse output to get chart path
+        const trimmedOutput = output.trim();
+        if (trimmedOutput && trimmedOutput.startsWith("/uploads/")) {
+          resolve(trimmedOutput);
+        } else {
+          console.error(`Invalid chart path returned: ${trimmedOutput}`);
+          resolve(null);
+        }
+      } else {
+        console.error(`Chart regeneration failed with code ${code}: ${errorOutput}`);
+        resolve(null);
+      }
+    });
+
+    pythonProcess.on("error", (error) => {
+      console.error(`Failed to start chart regeneration process:`, error);
+      reject(error);
+    });
+  });
+}

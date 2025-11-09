@@ -5,6 +5,7 @@ import { eq, and, isNull } from "drizzle-orm";
 interface EquityHistoryPoint {
   date: string;
   equity: number;
+  aumDeployedPct?: number;
 }
 
 // Helper function to normalize dates to ISO YYYY-MM-DD format
@@ -162,63 +163,105 @@ function reconstructEquityFromTrades(
 ): EquityHistoryPoint[] {
   if (trades.length === 0) return [];
 
-  // Filter out trades with missing exit dates and normalize to ISO format
-  const validTrades: Array<any & { exitDateISO: string }> = [];
+  // Normalize and validate all trades with entry and exit dates
+  const validTrades: Array<any & { entryDateISO: string; exitDateISO: string; tradeId: string }> = [];
   
-  trades.forEach(trade => {
+  trades.forEach((trade, index) => {
+    const entryDateISO = formatDateToISO(trade.entryDate);
     const exitDateISO = formatDateToISO(trade.exitDate);
-    if (!exitDateISO) {
-      console.warn(`Trade for ${trade.ticker} has invalid exit date, skipping in reconstruction`);
+    if (!entryDateISO || !exitDateISO) {
+      console.warn(`Trade for ${trade.ticker} has invalid dates, skipping in reconstruction`);
       return;
     }
-    validTrades.push({ ...trade, exitDateISO });
+    // Use trade ID if available, otherwise create unique key
+    const tradeId = trade.id?.toString() || `${trade.ticker}_${entryDateISO}_${index}`;
+    validTrades.push({ ...trade, entryDateISO, exitDateISO, tradeId });
   });
 
   if (validTrades.length === 0) {
-    console.warn('No valid trades with exit dates found');
+    console.warn('No valid trades found');
     return [];
   }
 
-  // Sort trades by exit date
-  const sortedTrades = [...validTrades].sort((a, b) => {
-    return a.exitDateISO.localeCompare(b.exitDateISO);
+  // Build event map for efficient lookup
+  interface DayEvents {
+    entries: Array<any>;
+    exits: Array<any>;
+  }
+  
+  const eventsByDate = new Map<string, DayEvents>();
+  validTrades.forEach(trade => {
+    // Entry events
+    if (!eventsByDate.has(trade.entryDateISO)) {
+      eventsByDate.set(trade.entryDateISO, { entries: [], exits: [] });
+    }
+    eventsByDate.get(trade.entryDateISO)!.entries.push(trade);
+    
+    // Exit events
+    if (!eventsByDate.has(trade.exitDateISO)) {
+      eventsByDate.set(trade.exitDateISO, { entries: [], exits: [] });
+    }
+    eventsByDate.get(trade.exitDateISO)!.exits.push(trade);
   });
 
-  const equityHistory: EquityHistoryPoint[] = [];
-  let currentEquity = startingCapital;
-
-  // Add starting point with normalized date
+  // Determine date range
   const startDateISO = formatDateToISO(startDate);
-  if (startDateISO) {
-    equityHistory.push({
-      date: startDateISO,
-      equity: startingCapital
-    });
+  const endDateISO = formatDateToISO(endDate);
+  if (!startDateISO || !endDateISO) {
+    console.warn('Invalid start or end date');
+    return [];
   }
 
-  // Build equity curve from trades
-  // Group trades by exit date (ISO format) to handle multiple trades closing on same day
-  const tradesByDate: { [date: string]: any[] } = {};
-  sortedTrades.forEach(trade => {
-    const date = trade.exitDateISO;
-    if (!tradesByDate[date]) {
-      tradesByDate[date] = [];
+  // Iterate day-by-day from start to end
+  const equityHistory: EquityHistoryPoint[] = [];
+  let currentEquity = startingCapital;
+  const activePositions = new Map<string, any>();
+  
+  let currentDate = new Date(startDateISO);
+  const lastDate = new Date(endDateISO);
+  
+  while (currentDate <= lastDate) {
+    const dateStr = formatDateToISO(currentDate)!;
+    const dayEvents = eventsByDate.get(dateStr);
+    
+    let dayPnL = 0;
+    
+    // Process day's events if any
+    if (dayEvents) {
+      // Process entries first
+      dayEvents.entries.forEach(trade => {
+        activePositions.set(trade.tradeId, trade);
+      });
+      
+      // Process exits
+      dayEvents.exits.forEach(trade => {
+        activePositions.delete(trade.tradeId);
+        dayPnL += parseFloat(trade.pnl?.toString() || "0");
+      });
     }
-    tradesByDate[date].push(trade);
-  });
-
-  // Process each date
-  const dates = Object.keys(tradesByDate).sort();
-  dates.forEach(date => {
-    const dayTrades = tradesByDate[date];
-    const dayPnL = dayTrades.reduce((sum, trade) => sum + parseFloat(trade.pnl?.toString() || "0"), 0);
+    
+    // Update equity
     currentEquity += dayPnL;
-
+    
+    // Calculate AUM deployed
+    const aumDeployed = Array.from(activePositions.values()).reduce((sum, trade) => {
+      const entryPrice = parseFloat(trade.entryPrice?.toString() || "0");
+      const shares = Math.abs(parseFloat(trade.shares?.toString() || "0"));
+      return sum + (entryPrice * shares);
+    }, 0);
+    
+    const aumDeployedPct = startingCapital > 0 ? (aumDeployed / startingCapital) * 100 : 0;
+    
+    // Add snapshot for this day
     equityHistory.push({
-      date: date,
-      equity: currentEquity
+      date: dateStr,
+      equity: currentEquity,
+      aumDeployedPct
     });
-  });
+    
+    // Move to next day
+    currentDate.setDate(currentDate.getDate() + 1);
+  }
 
   return equityHistory;
 }

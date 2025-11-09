@@ -80,8 +80,8 @@ export async function reconstructEquityHistory(jobId: number) {
         const equityHistory = reconstructEquityFromTrades(
           trades,
           startingCapital,
-          backtest.startDate?.toString() || null,
-          backtest.endDate?.toString() || null
+          backtest.fromDate || null,
+          backtest.toDate || null
         );
 
         if (!equityHistory || equityHistory.length === 0) {

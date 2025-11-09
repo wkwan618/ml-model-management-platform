@@ -652,6 +652,12 @@ export default function BacktestDetailPage() {
                     {backtest.maxDrawdown ? Number(backtest.maxDrawdown).toFixed(2) : "N/A"}%
                   </p>
                 </div>
+                <div>
+                  <p className="text-gray-600 dark:text-gray-400">Max AUM Deployed</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">
+                    {backtest.aumDeployedPct ? Number(backtest.aumDeployedPct).toFixed(2) : "N/A"}%
+                  </p>
+                </div>
               </div>
             </CardContent>
           </Card>

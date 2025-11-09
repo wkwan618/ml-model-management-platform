@@ -1520,6 +1520,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/admin/backtests/reconstruct-equity-history", async (req, res) => {
+    try {
+      const { reconstructEquityHistory } = await import("./services/equity-history-reconstruction");
+      
+      // Create admin job
+      const job = await storage.createAdminJob({
+        jobType: "reconstruct_equity_history",
+        status: "pending",
+        progress: 0,
+      });
+
+      // Start reconstruction in background
+      reconstructEquityHistory(job.id).catch((error) => {
+        console.error("Error in equity history reconstruction:", error);
+      });
+
+      res.status(202).json({ 
+        message: "Equity history reconstruction job started",
+        jobId: job.id,
+      });
+    } catch (error) {
+      console.error("Error starting equity history reconstruction job:", error);
+      res.status(500).json({ error: "Failed to start equity history reconstruction job" });
+    }
+  });
+
   app.post("/api/admin/backtests/regenerate-charts", async (req, res) => {
     try {
       const { regenerateEquityCharts } = await import("./services/chart-regeneration");

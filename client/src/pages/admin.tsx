@@ -47,6 +47,28 @@ export default function AdminPage() {
     },
   });
 
+  // Trigger equity history reconstruction mutation
+  const reconstructEquityMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/admin/backtests/reconstruct-equity-history");
+    },
+    onSuccess: (data) => {
+      setActiveJobId(data.jobId);
+      toast({
+        title: "Equity History Reconstruction Started",
+        description: "Reconstructing equity history from trades.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/jobs"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to start equity history reconstruction",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Trigger chart regeneration mutation
   const regenerateChartsMutation = useMutation({
     mutationFn: async () => {
@@ -174,6 +196,84 @@ export default function AdminPage() {
               <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
                 <p className="text-sm font-medium text-red-900 dark:text-red-100">
                   ✗ Backfill failed
+                </p>
+                {activeJob.errorMessage && (
+                  <p className="text-xs text-red-700 dark:text-red-300 mt-1">
+                    {activeJob.errorMessage}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Equity History Reconstruction Section */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Database className="w-5 h-5" />
+            Equity History Reconstruction
+          </CardTitle>
+          <CardDescription>
+            Reconstruct equity history from trades for backtests created before equity tracking was added
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex items-center gap-4">
+              <Button
+                onClick={() => reconstructEquityMutation.mutate()}
+                disabled={reconstructEquityMutation.isPending || (activeJob?.status === "running")}
+                data-testid="button-reconstruct-equity-history"
+              >
+                {reconstructEquityMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Starting...
+                  </>
+                ) : (
+                  <>
+                    <Database className="w-4 h-4 mr-2" />
+                    Reconstruct History
+                  </>
+                )}
+              </Button>
+
+              {activeJob && activeJob.status === "running" && activeJob.jobType === "reconstruct_equity_history" && (
+                <div className="flex items-center gap-3">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />
+                  <div>
+                    <p className="text-sm font-medium text-gray-900 dark:text-white">
+                      Processing... {activeJob.progress}%
+                    </p>
+                    {activeJob.totalItems && (
+                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                        {Math.round((activeJob.progress || 0) * (activeJob.totalItems || 0) / 100)} / {activeJob.totalItems} backtests
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {activeJob && activeJob.status === "completed" && activeJob.jobType === "reconstruct_equity_history" && activeJob.result && (
+              <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                <p className="text-sm font-medium text-green-900 dark:text-green-100">
+                  ✓ {(activeJob.result as {message?: string}).message || "Equity history reconstruction completed successfully"}
+                </p>
+                {(activeJob.result as {updatedCount?: number}).updatedCount !== undefined && (
+                  <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                    Reconstructed {(activeJob.result as {updatedCount: number}).updatedCount} backtests
+                  </p>
+                )}
+              </div>
+            )}
+
+            {activeJob && activeJob.status === "failed" && activeJob.jobType === "reconstruct_equity_history" && (
+              <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                <p className="text-sm font-medium text-red-900 dark:text-red-100">
+                  ✗ Equity history reconstruction failed
                 </p>
                 {activeJob.errorMessage && (
                   <p className="text-xs text-red-700 dark:text-red-300 mt-1">

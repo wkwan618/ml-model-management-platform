@@ -8,6 +8,7 @@ import path from "path";
 import fs from "fs/promises";
 import { z } from "zod";
 import { spawn } from "child_process";
+import { ModelStorageService } from "./objectStorage";
 
 // Configure multer for file uploads
 const upload = multer({
@@ -46,6 +47,32 @@ const imageUpload = multer({
 
 // Process tracking for running backtests
 const runningBacktestProcesses = new Map<number, ReturnType<typeof spawn>>();
+
+// Helper function to ensure model is available locally for Python scripts
+// Downloads from object storage if not present locally
+// Uses atomic rename to prevent partial files under concurrent downloads
+async function ensureModelAvailable(filename: string): Promise<string> {
+  const localPath = path.join("uploads", filename);
+  
+  // Check if file exists locally
+  try {
+    await fs.access(localPath);
+    // File exists locally, return path
+    return localPath;
+  } catch {
+    // File doesn't exist locally, download from object storage
+    console.log(`Model ${filename} not found locally, downloading from object storage...`);
+    const modelStorage = new ModelStorageService();
+    
+    // Download to temp file and rename atomically to avoid partial writes
+    const tempPath = `${localPath}.tmp.${Date.now()}`;
+    await modelStorage.downloadModelFile(filename, tempPath);
+    await fs.rename(tempPath, localPath);
+    
+    console.log(`Downloaded ${filename} from object storage to ${localPath}`);
+    return localPath;
+  }
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Static file serving
@@ -119,6 +146,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get file stats
       const stats = await fs.stat(req.file.path);
       
+      // Upload to object storage for production persistence
+      const modelStorage = new ModelStorageService();
+      await modelStorage.uploadModelFile(req.file.path, req.file.filename);
+      console.log(`Model ${req.file.filename} uploaded to object storage`);
+      
       // Create model record with original filename
       const model = await storage.createModel({
         name,
@@ -190,13 +222,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`Found model: ${model.name}, status: ${model.status}`);
       
-      // Delete the physical file if it exists
+      // Delete the physical file if it exists (local cache)
       try {
         const filePath = path.join("uploads", model.filename);
         await fs.unlink(filePath);
-        console.log(`Deleted file: ${filePath}`);
+        console.log(`Deleted local file: ${filePath}`);
       } catch (fileError) {
-        console.log(`File deletion failed (may not exist): ${fileError.message}`);
+        console.log(`Local file deletion failed (may not exist): ${fileError.message}`);
+      }
+
+      // Delete from object storage
+      try {
+        const modelStorage = new ModelStorageService();
+        await modelStorage.deleteModelFile(model.filename);
+        console.log(`Deleted model from object storage: ${model.filename}`);
+      } catch (storageError) {
+        console.log(`Object storage deletion failed: ${storageError.message}`);
       }
 
       const deleted = await storage.deleteModel(id);
@@ -450,8 +491,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let processingTime = 0;
       
       try {
-        // Call integrated chart generation + ML prediction script
-        const modelPath = `uploads/${selectedModel.filename}`;
+        // Ensure model is available locally (downloads from object storage if needed)
+        const modelPath = await ensureModelAvailable(selectedModel.filename);
         console.log(`5. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
         
         const result = await new Promise<any>((resolve, reject) => {
@@ -613,7 +654,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const startTime = Date.now();
       
       try {
-        const modelPath = `uploads/${mainModel.filename}`;
+        // Ensure model is available locally (downloads from object storage if needed)
+        const modelPath = await ensureModelAvailable(mainModel.filename);
         console.log(`4. CALLING PYTHON SCRIPT: test_chart.py with model ${modelPath}`);
         
         const result = await new Promise<any>((resolve, reject) => {
@@ -1164,8 +1206,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: "running"
       });
 
-      // Run backtest asynchronously - use original numeric values for Python
-      const modelPath = `uploads/${model.filename}`;
+      // Ensure model is available locally before running backtest
+      const modelPath = await ensureModelAvailable(model.filename);
       
       // Use external API-specific worker limits if external API is enabled
       const usingExternalApi = !!externalApiUrl;

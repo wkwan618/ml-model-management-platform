@@ -47,6 +47,18 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     plt.grid(True, alpha=0.3)
     plt.legend()
     
+    # Set y-axis limits to show variation clearly
+    # Use the min/max of equity values and starting capital for better scaling
+    all_values = equity_values + [starting_capital]
+    min_equity = min(all_values)
+    max_equity = max(all_values)
+    range_equity = max_equity - min_equity
+    
+    # Add 5% padding above and below for better visualization
+    y_min = min_equity - (range_equity * 0.05)
+    y_max = max_equity + (range_equity * 0.05)
+    plt.ylim(y_min, y_max)
+    
     # Format x-axis dates
     ax = plt.gca()
     ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d'))

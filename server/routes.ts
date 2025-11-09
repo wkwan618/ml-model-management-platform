@@ -1271,8 +1271,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
               });
             }
 
-            // Generate equity curve chart
-            const chartPath = `temp_charts/backtest_${backtest.id}_equity.png`;
+            // Generate equity curve chart in uploads/charts for persistence
+            const chartPath = `uploads/charts/backtest_${backtest.id}_equity.png`;
             const chartArgs = JSON.stringify({
               equity_history: performance.equityHistory,
               output_path: chartPath,
@@ -1297,7 +1297,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 try {
                   const chartResult = JSON.parse(chartOutput.trim());
                   if (chartResult.success) {
-                    finalChartPath = chartResult.chart_path.replace('temp_charts/', '');
+                    finalChartPath = chartResult.chart_path.replace('uploads/', '');
                   }
                 } catch (e) {
                   console.error("Error parsing chart result:", e);

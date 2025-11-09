@@ -320,6 +320,7 @@ class BacktestEngine:
         self.equity_history: List[Dict] = []
         self.current_equity = config.starting_capital
         self.active_positions: List[Dict] = []  # Track active positions with their exit dates
+        self.max_aum_deployed_pct = 0.0  # Track maximum % of AUM deployed during backtest
         self.cache_hits = 0  # Track cache performance
         self.cache_misses = 0
         self.external_api_calls = 0  # Track external API job count
@@ -1342,6 +1343,9 @@ class BacktestEngine:
                 # Remove from active positions
                 self.active_positions.remove(position)
             
+            # Update max AUM deployed after closing positions
+            self._update_max_aum_deployed()
+            
             # Step 2: Calculate available budget
             available_budget = self._get_available_budget()
             
@@ -1562,6 +1566,9 @@ class BacktestEngine:
                         
                         actual_position_value = shares * trade_info['entry_price']
                         print(f"Opened position: {ticker} {trade_info['trade_direction']} {shares} shares @ ${trade_info['entry_price']:.2f} (${actual_position_value:,.2f}), exit planned for {trade_info['exit_date_str']}", file=sys.stderr)
+                
+                # Update max AUM deployed after opening positions
+                self._update_max_aum_deployed()
             
             # Step 4: Track equity history daily
             self.equity_history.append({
@@ -1703,6 +1710,22 @@ class BacktestEngine:
         
         return max(0.0, available_cash)
     
+    def _update_max_aum_deployed(self):
+        """
+        Calculate current AUM deployed percentage and update maximum if higher.
+        AUM deployed = (capital in active positions / current equity) * 100
+        """
+        if self.current_equity <= 0:
+            return
+        
+        deployed_capital = sum(
+            position['shares'] * position['entry_price'] 
+            for position in self.active_positions
+        )
+        
+        aum_deployed_pct = (deployed_capital / self.current_equity) * 100
+        self.max_aum_deployed_pct = max(self.max_aum_deployed_pct, aum_deployed_pct)
+    
     def _should_trade(self, prediction: str) -> tuple[bool, str]:
         """
         Determine if we should trade based on prediction and strategy type
@@ -1806,6 +1829,7 @@ class BacktestEngine:
             'avgLoss': round(avg_loss, 2),
             'sharpeRatio': round(sharpe_ratio, 2) if sharpe_ratio is not None else None,
             'maxDrawdown': round(max_drawdown, 2) if max_drawdown is not None else None,
+            'maxAumDeployedPct': round(self.max_aum_deployed_pct, 2),
             'tickerStats': ticker_stats,
             'equityHistory': self.equity_history
         }

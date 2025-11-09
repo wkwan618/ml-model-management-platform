@@ -1322,6 +1322,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 sharpeRatio: performance.sharpeRatio || null,
                 maxDrawdown: performance.maxDrawdown || null,
                 equityChartPath: finalChartPath,
+                equityHistory: performance.equityHistory || null,
+                aumDeployedPct: performance.maxAumDeployedPct || null,
                 cacheStats: cache_stats || null,
                 tickerStats: performance.tickerStats || null
               });

@@ -98,7 +98,7 @@ export async function reconstructEquityHistory(jobId: number) {
           .update(backtests)
           .set({ 
             equityHistory: equityHistory,
-            aumDeployedPct: maxAumDeployed
+            aumDeployedPct: maxAumDeployed.toString()
           })
           .where(eq(backtests.id, backtest.id));
 

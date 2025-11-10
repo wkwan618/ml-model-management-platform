@@ -77,16 +77,37 @@ export default function BacktestDetailPage() {
     }
   }, [progressData?.status, backtestId]);
 
-  // Sort trades by entry date (ascending - earliest first)
+  // Sort trades by entry date (ascending - earliest first) and separate executed from blocked
   // Must be called before conditional returns (Rules of Hooks)
-  const sortedTrades = useMemo(() => {
-    if (!data?.trades) return [];
-    return [...data.trades].sort((a, b) => {
+  const { executedTrades, blockedTrades } = useMemo(() => {
+    if (!data?.trades) return { executedTrades: [], blockedTrades: [] };
+    
+    const executed: any[] = [];
+    const blocked: any[] = [];
+    
+    data.trades.forEach(trade => {
+      if (trade.isBlocked) {
+        blocked.push(trade);
+      } else {
+        executed.push(trade);
+      }
+    });
+    
+    // Sort both arrays by entry date
+    const sortByDate = (a: any, b: any) => {
       const dateA = new Date(a.entryDate);
       const dateB = new Date(b.entryDate);
       return dateA.getTime() - dateB.getTime();
-    });
+    };
+    
+    return {
+      executedTrades: executed.sort(sortByDate),
+      blockedTrades: blocked.sort(sortByDate)
+    };
   }, [data?.trades]);
+  
+  // Keep sortedTrades for backward compatibility with existing code
+  const sortedTrades = executedTrades;
 
   // Calculate monthly performance for tear sheet
   const monthlyPerformance = useMemo(() => {
@@ -666,7 +687,11 @@ export default function BacktestDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle>Trade History</CardTitle>
-              <CardDescription>{sortedTrades.length} trades executed (sorted by entry date)</CardDescription>
+              <CardDescription>
+                {executedTrades.length} trades executed
+                {blockedTrades.length > 0 && ` • ${blockedTrades.length} trades blocked by filters`}
+                {" (sorted by entry date)"}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -770,6 +795,74 @@ export default function BacktestDetailPage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Blocked Trades (Earnings Filter) */}
+          {blockedTrades.length > 0 && (
+            <Card className="border-orange-200 dark:border-orange-800">
+              <CardHeader>
+                <CardTitle className="text-orange-700 dark:text-orange-400">Blocked Trades</CardTitle>
+                <CardDescription>
+                  {blockedTrades.length} trades blocked by earnings filter (not executed)
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-gray-200 dark:border-gray-700">
+                      <tr className="text-left">
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Ticker</th>
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Direction</th>
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Confidence</th>
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Date</th>
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Exit Date</th>
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Price</th>
+                        <th className="pb-2 font-semibold text-gray-900 dark:text-white">Reason Blocked</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {blockedTrades.map((trade, idx) => (
+                        <tr 
+                          key={trade.id}
+                          className="border-b border-gray-100 dark:border-gray-800"
+                          data-testid={`row-blocked-trade-${idx}`}
+                        >
+                          <td className="py-2 font-medium text-gray-900 dark:text-white">
+                            {trade.ticker}
+                          </td>
+                          <td className="py-2">
+                            <span className={`px-2 py-1 rounded text-xs font-semibold ${
+                              trade.direction === "long" 
+                                ? "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300"
+                                : "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300"
+                            }`}>
+                              {trade.direction?.toUpperCase()}
+                            </span>
+                          </td>
+                          <td className="py-2 text-gray-700 dark:text-gray-300">
+                            <span className="font-medium">
+                              {trade.confidence ? (Number(trade.confidence) * 100).toFixed(1) : "N/A"}%
+                            </span>
+                          </td>
+                          <td className="py-2 text-gray-700 dark:text-gray-300">
+                            {trade.entryDate}
+                          </td>
+                          <td className="py-2 text-gray-700 dark:text-gray-300">
+                            {trade.exitDate}
+                          </td>
+                          <td className="py-2 text-gray-700 dark:text-gray-300">
+                            ${trade.entryPrice ? Number(trade.entryPrice).toFixed(2) : "N/A"}
+                          </td>
+                          <td className="py-2 text-orange-700 dark:text-orange-400 font-medium">
+                            {trade.blockReason || "Filtered by strategy rules"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
 

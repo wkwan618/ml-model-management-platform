@@ -1,0 +1,160 @@
+2025-11-10 10:40:19.89
+b1850c60
+User
+initializer(*initargs)
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/server/ml/backtest_engine.py", line 36, in _initialize_worker
+2025-11-10 10:40:19.89
+b1850c60
+User
+from predictor import load_model
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/server/ml/predictor.py", line 11, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+from models import Model, Model20d
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/server/ml/models.py", line 1, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/torch/__init__.py", line 2808, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+_import_device_backends()
+2025-11-10 10:40:19.89
+b1850c60
+User
+backend_extensions = entry_points(group=group_name)
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1041, in entry_points
+2025-11-10 10:40:19.89
+b1850c60
+User
+return SelectableGroups.load(eps).select(**params)
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 476, in load
+2025-11-10 10:40:19.89
+b1850c60
+User
+ordered = sorted(eps, key=by_group)
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1039, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+dist.entry_points for dist in _unique(distributions())
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 636, in entry_points
+2025-11-10 10:40:19.89
+b1850c60
+User
+return EntryPoints._from_text_for(self.read_text('entry_points.txt'), self)
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 939, in read_text
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+Exception in initializer:
+2025-11-10 10:40:19.89
+b1850c60
+User
+Traceback (most recent call last):
+2025-11-10 10:40:19.89
+b1850c60
+User
+initializer(*initargs)
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/server/ml/predictor.py", line 11, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/server/ml/models.py", line 1, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/torch/__init__.py", line 2808, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/torch/__init__.py", line 2758, in _import_device_backends
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1041, in entry_points
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1039, in
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 636, in entry_points
+2025-11-10 10:40:19.89
+b1850c60
+User
+return EntryPoints._from_text_for(self.read_text('entry_points.txt'), self)
+2025-11-10 10:40:19.89
+b1850c60
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:40:19.89
+b1850c60
+User
+return self._path.joinpath(filename).read_text(encoding='utf-8')

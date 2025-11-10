@@ -171,19 +171,37 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             print(f"Error encoding chart to base64: {e}", file=sys.stderr)
         
         # Check if ML models are available and model file exists
-        if not model_file_path or not os.path.exists(model_file_path):
-            raise Exception(f"Model file not found: {model_file_path}")
+        # Add retry logic for filesystem operations that can fail under heavy load
+        import time
+        max_retries = 3
+        retry_delay = 0.2
         
-        # Import ML prediction functionality
-        from predictor import predict_with_model, predict_with_loaded_model
-        
-        # Check if we have a preloaded model in the warm worker cache
-        # This is set by the backtest engine's warm worker pool
-        global _PRELOADED_MODEL
-        if '_PRELOADED_MODEL' in globals() and _PRELOADED_MODEL is not None:
-            prediction_result = predict_with_loaded_model(chart_path, lookback_days, _PRELOADED_MODEL)
-        else:
-            prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
+        for attempt in range(max_retries):
+            try:
+                if not model_file_path or not os.path.exists(model_file_path):
+                    raise Exception(f"Model file not found: {model_file_path}")
+                
+                # Import ML prediction functionality
+                from predictor import predict_with_model, predict_with_loaded_model
+                
+                # Check if we have a preloaded model in the warm worker cache
+                # This is set by the backtest engine's warm worker pool
+                global _PRELOADED_MODEL
+                if '_PRELOADED_MODEL' in globals() and _PRELOADED_MODEL is not None:
+                    prediction_result = predict_with_loaded_model(chart_path, lookback_days, _PRELOADED_MODEL)
+                else:
+                    prediction_result = predict_with_model(chart_path, lookback_days, model_file_path)
+                
+                break  # Success, exit retry loop
+                
+            except OSError as e:
+                # IO errors (including Errno 5) can happen under heavy load
+                if attempt < max_retries - 1:
+                    print(f"Filesystem operation attempt {attempt + 1} failed with {e}, retrying in {retry_delay}s", file=sys.stderr)
+                    time.sleep(retry_delay)
+                    retry_delay *= 2
+                else:
+                    raise  # Final attempt failed, re-raise the exception
         
         # Get the actual trading dates used (convert datetime objects to strings)
         actual_trading_dates = [date.strftime('%Y-%m-%d') if hasattr(date, 'strftime') else str(date).split()[0] for date in trading_dates]

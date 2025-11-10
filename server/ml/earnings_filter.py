@@ -7,7 +7,7 @@ Uses Financial Modeling Prep (FMP) API to check if earnings dates overlap with t
 import os
 import sys
 import requests
-from datetime import datetime
+from datetime import datetime, date
 from typing import Dict, List, Tuple, Optional
 
 
@@ -39,12 +39,12 @@ class EarningsFilter:
             error_msg = f"FMP_API_KEY appears invalid (length: {len(self.api_key)}). Expected a longer key."
             print(f"[Earnings Filter] WARNING: {error_msg}", file=sys.stderr)
         
-        self.earnings_cache: Dict[str, List[datetime.date]] = {}
+        self.earnings_cache: Dict[str, List[date]] = {}
         self.api_failure_count = 0  # Track how many API calls failed
         self.api_success_count = 0  # Track successful API calls
         print(f"[Earnings Filter] API key loaded: {self.api_key[:8]}... (length: {len(self.api_key)})", file=sys.stderr)
     
-    def _fetch_earnings_dates(self, ticker: str) -> List[datetime.date]:
+    def _fetch_earnings_dates(self, ticker: str) -> List[date]:
         """
         Fetch earnings dates for a ticker from FMP API.
         Caches the results to avoid redundant API calls.
@@ -59,7 +59,7 @@ class EarningsFilter:
             return self.earnings_cache[ticker]
         
         try:
-            url = f"https://financialmodelingprep.com/api/v3/earning_calendar/{ticker}?apikey={self.api_key}"
+            url = f"https://financialmodelingprep.com/api/v3/historical/earning_calendar/{ticker}?apikey={self.api_key}"
             response = requests.get(url, timeout=10)
             response.raise_for_status()
             earnings_data = response.json()

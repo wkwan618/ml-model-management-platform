@@ -364,16 +364,14 @@ export default function BacktestDetailPage() {
         </Card>
       )}
 
-      {backtest.status === "completed" && (
-        <>
-          {/* Configuration Summary */}
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>Configuration</CardTitle>
-              <CardDescription>Backtest settings and parameters</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+      {/* Configuration Summary - Always visible */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle>Configuration</CardTitle>
+          <CardDescription>Backtest settings and parameters</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
                 {/* Batch Mode */}
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Batch Mode</span>
@@ -471,9 +469,17 @@ export default function BacktestDetailPage() {
                   <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Custom Allocations</h4>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
                     {Object.entries(backtest.customAllocations as Record<string, number>).map(([ticker, amount]) => (
-                      <div key={ticker} className="flex justify-between px-2 py-1 bg-gray-50 dark:bg-gray-800 rounded">
-                        <span className="font-medium text-gray-700 dark:text-gray-300">{ticker}</span>
-                        <span className="text-gray-900 dark:text-white">${amount.toLocaleString()}</span>
+                      <div 
+                        key={ticker} 
+                        className="flex justify-between px-2 py-1 bg-gray-50 dark:bg-gray-800 rounded"
+                        data-testid={`allocation-${ticker.toLowerCase()}`}
+                      >
+                        <span className="font-medium text-gray-700 dark:text-gray-300" data-testid={`ticker-${ticker.toLowerCase()}`}>
+                          {ticker}
+                        </span>
+                        <span className="text-gray-900 dark:text-white" data-testid={`amount-${ticker.toLowerCase()}`}>
+                          ${amount.toLocaleString()}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -482,6 +488,8 @@ export default function BacktestDetailPage() {
             </CardContent>
           </Card>
 
+      {backtest.status === "completed" && (
+        <>
           {/* Performance Summary */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
             <Card>

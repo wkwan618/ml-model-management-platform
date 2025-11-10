@@ -1170,7 +1170,7 @@ class BacktestEngine:
                         shares = int(position_value / trade_info['entry_price'])
                         
                         if shares <= 0:
-                            print(f"Skipping {ticker} - insufficient budget after equal allocation", file=sys.stderr)
+                            print(f"Skipping {ticker} - cannot buy shares: calculated position ${position_value:,.2f}, entry price: ${trade_info['entry_price']:.2f}", file=sys.stderr)
                             continue
                         
                         # Execute trade
@@ -1565,7 +1565,7 @@ class BacktestEngine:
                         shares = int(max_position_value / trade_info['entry_price'])
                         
                         if shares <= 0:
-                            print(f"Skipping {ticker} - insufficient budget after equal allocation", file=sys.stderr)
+                            print(f"Skipping {ticker} - cannot buy shares: remaining allocation ${remaining_allocation:,.2f} (current: ${current_allocation:,.2f} / max: ${max_allocation_for_ticker:,.2f}), entry price: ${trade_info['entry_price']:.2f}", file=sys.stderr)
                             continue
                         
                         # Create and add position
@@ -1607,7 +1607,7 @@ class BacktestEngine:
                         shares = int(position_value / trade_info['entry_price'])
                         
                         if shares <= 0:
-                            print(f"Skipping {ticker} - insufficient budget after equal allocation (current: ${current_allocation:,.2f}, max: ${max_allocation_per_ticker:,.2f})", file=sys.stderr)
+                            print(f"Skipping {ticker} - cannot buy shares: remaining allocation ${remaining_allocation:,.2f} (current: ${current_allocation:,.2f} / max: ${max_allocation_per_ticker:,.2f}), entry price: ${trade_info['entry_price']:.2f}", file=sys.stderr)
                             continue
                         
                         # Create and add position

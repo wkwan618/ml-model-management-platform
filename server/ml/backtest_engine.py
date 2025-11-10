@@ -2417,6 +2417,7 @@ def main():
             allocation_type=args.get('allocation_type', 'fixed'),
             allocation_mode=args.get('allocation_mode', 'relative'),
             monthly_alignment=bool(args.get('monthly_alignment', False)),
+            filter_earnings_events=bool(args.get('filter_earnings_events', False)),
             custom_allocations=args.get('custom_allocations', {}),
             external_api_url=args.get('external_api_url', None),
             # Parallel processing configuration (validated and clamped)

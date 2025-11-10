@@ -40,6 +40,8 @@ class EarningsFilter:
             print(f"[Earnings Filter] WARNING: {error_msg}", file=sys.stderr)
         
         self.earnings_cache: Dict[str, List[datetime.date]] = {}
+        self.api_failure_count = 0  # Track how many API calls failed
+        self.api_success_count = 0  # Track successful API calls
         print(f"[Earnings Filter] API key loaded: {self.api_key[:8]}... (length: {len(self.api_key)})", file=sys.stderr)
     
     def _fetch_earnings_dates(self, ticker: str) -> List[datetime.date]:
@@ -75,11 +77,28 @@ class EarningsFilter:
             
             # Cache the results
             self.earnings_cache[ticker] = earnings_dates
+            self.api_success_count += 1
             print(f"[Earnings Filter] Fetched {len(earnings_dates)} earnings dates for {ticker}", file=sys.stderr)
             return earnings_dates
             
+        except requests.exceptions.HTTPError as e:
+            self.api_failure_count += 1
+            status_code = e.response.status_code if e.response else 'unknown'
+            print(f"\n{'='*60}", file=sys.stderr)
+            print(f"[Earnings Filter] ⚠️  API CALL FAILED for {ticker}", file=sys.stderr)
+            print(f"HTTP Error {status_code}: {str(e)}", file=sys.stderr)
+            print(f"⚠️  WARNING: Trades for {ticker} will be ALLOWED despite filter being enabled", file=sys.stderr)
+            print(f"{'='*60}\n", file=sys.stderr)
+            # Cache empty list to avoid repeated failed requests
+            self.earnings_cache[ticker] = []
+            return []
         except Exception as e:
-            print(f"[Earnings Filter] Warning: Could not fetch earnings data for {ticker}: {e}", file=sys.stderr)
+            self.api_failure_count += 1
+            print(f"\n{'='*60}", file=sys.stderr)
+            print(f"[Earnings Filter] ⚠️  API CALL FAILED for {ticker}", file=sys.stderr)
+            print(f"Error: {str(e)}", file=sys.stderr)
+            print(f"⚠️  WARNING: Trades for {ticker} will be ALLOWED despite filter being enabled", file=sys.stderr)
+            print(f"{'='*60}\n", file=sys.stderr)
             # Cache empty list to avoid repeated failed requests
             self.earnings_cache[ticker] = []
             return []

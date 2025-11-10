@@ -346,6 +346,8 @@ class BacktestEngine:
         self._calculate_fixed_allocations()
         # Earnings filter (initialize if enabled)
         self.earnings_filter: Optional[EarningsFilter] = None
+        self.earnings_blocked_count = 0  # Track how many trades were blocked by earnings
+        self.earnings_filter_requested = self.config.filter_earnings_events  # Track original intent
         if self.config.filter_earnings_events:
             try:
                 print(f"[Earnings Filter] Initializing...", file=sys.stderr)
@@ -1142,6 +1144,7 @@ class BacktestEngine:
                         )
                         if not allow_trade:
                             # Create blocked trade record
+                            self.earnings_blocked_count += 1
                             blocked_trade = Trade(
                                 ticker=ticker,
                                 entryDate=entry_date_str,
@@ -1159,7 +1162,7 @@ class BacktestEngine:
                                 blockReason=block_reason
                             )
                             self.trades.append(blocked_trade)
-                            print(f"Skipping {ticker} - {block_reason}", file=sys.stderr)
+                            print(f"🛡️  BLOCKED by earnings filter: {ticker} - {block_reason}", file=sys.stderr)
                             continue
                     
                     # Add to qualifying trades list
@@ -1274,6 +1277,30 @@ class BacktestEngine:
         
         # Calculate performance metrics
         performance = self._calculate_performance()
+        
+        # Print earnings filter summary if it was requested (regardless of initialization success)
+        if self.earnings_filter_requested:
+            print(f"\n{'='*60}", file=sys.stderr)
+            print(f"🛡️  EARNINGS FILTER SUMMARY", file=sys.stderr)
+            print(f"{'='*60}", file=sys.stderr)
+            if self.earnings_filter:
+                print(f"Trades blocked: {self.earnings_blocked_count}", file=sys.stderr)
+                if self.earnings_filter.api_success_count > 0 or self.earnings_filter.api_failure_count > 0:
+                    total_api_calls = self.earnings_filter.api_success_count + self.earnings_filter.api_failure_count
+                    success_rate = (self.earnings_filter.api_success_count / total_api_calls * 100) if total_api_calls > 0 else 0
+                    print(f"API calls: {total_api_calls} total ({self.earnings_filter.api_success_count} success, {self.earnings_filter.api_failure_count} failures)", file=sys.stderr)
+                    print(f"API success rate: {success_rate:.1f}%", file=sys.stderr)
+                else:
+                    print(f"API calls: No earnings data fetched (cache used or no qualifying trades)", file=sys.stderr)
+                cache_stats = self.earnings_filter.get_cache_stats()
+                print(f"Earnings cache: {cache_stats['cached_tickers']} tickers, {cache_stats['total_earnings_dates']} total earnings dates", file=sys.stderr)
+                if self.earnings_filter.api_failure_count > 0:
+                    print(f"\n⚠️  WARNING: {self.earnings_filter.api_failure_count} API failures occurred", file=sys.stderr)
+                    print(f"   Trades for affected tickers were ALLOWED despite filter being enabled", file=sys.stderr)
+            else:
+                print(f"❌ Filter was NOT active (initialization failed)", file=sys.stderr)
+                print(f"   All trades were allowed regardless of earnings dates", file=sys.stderr)
+            print(f"{'='*60}\n", file=sys.stderr)
         
         # Format results with cache statistics
         total_predictions = self.cache_hits + self.cache_misses
@@ -1609,6 +1636,7 @@ class BacktestEngine:
                         )
                         if not allow_trade:
                             # Create blocked trade record
+                            self.earnings_blocked_count += 1
                             blocked_trade = Trade(
                                 ticker=ticker,
                                 entryDate=current_date_str,
@@ -1626,7 +1654,7 @@ class BacktestEngine:
                                 blockReason=block_reason
                             )
                             self.trades.append(blocked_trade)
-                            print(f"Skipping {ticker} - {block_reason}", file=sys.stderr)
+                            print(f"🛡️  BLOCKED by earnings filter: {ticker} - {block_reason}", file=sys.stderr)
                             continue
                     
                     # Add to qualifying trades list
@@ -1787,6 +1815,30 @@ class BacktestEngine:
         
         # Calculate performance metrics
         performance = self._calculate_performance()
+        
+        # Print earnings filter summary if it was requested (regardless of initialization success)
+        if self.earnings_filter_requested:
+            print(f"\n{'='*60}", file=sys.stderr)
+            print(f"🛡️  EARNINGS FILTER SUMMARY", file=sys.stderr)
+            print(f"{'='*60}", file=sys.stderr)
+            if self.earnings_filter:
+                print(f"Trades blocked: {self.earnings_blocked_count}", file=sys.stderr)
+                if self.earnings_filter.api_success_count > 0 or self.earnings_filter.api_failure_count > 0:
+                    total_api_calls = self.earnings_filter.api_success_count + self.earnings_filter.api_failure_count
+                    success_rate = (self.earnings_filter.api_success_count / total_api_calls * 100) if total_api_calls > 0 else 0
+                    print(f"API calls: {total_api_calls} total ({self.earnings_filter.api_success_count} success, {self.earnings_filter.api_failure_count} failures)", file=sys.stderr)
+                    print(f"API success rate: {success_rate:.1f}%", file=sys.stderr)
+                else:
+                    print(f"API calls: No earnings data fetched (cache used or no qualifying trades)", file=sys.stderr)
+                cache_stats = self.earnings_filter.get_cache_stats()
+                print(f"Earnings cache: {cache_stats['cached_tickers']} tickers, {cache_stats['total_earnings_dates']} total earnings dates", file=sys.stderr)
+                if self.earnings_filter.api_failure_count > 0:
+                    print(f"\n⚠️  WARNING: {self.earnings_filter.api_failure_count} API failures occurred", file=sys.stderr)
+                    print(f"   Trades for affected tickers were ALLOWED despite filter being enabled", file=sys.stderr)
+            else:
+                print(f"❌ Filter was NOT active (initialization failed)", file=sys.stderr)
+                print(f"   All trades were allowed regardless of earnings dates", file=sys.stderr)
+            print(f"{'='*60}\n", file=sys.stderr)
         
         # Format results with cache statistics
         total_predictions = self.cache_hits + self.cache_misses

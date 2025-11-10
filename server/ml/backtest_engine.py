@@ -1159,6 +1159,9 @@ class BacktestEngine:
                     continue
             
             # Phase 2: Execute trades with proper budget allocation
+            # Track total deployed capital for AUM% calculation
+            total_deployed_in_period = 0.0
+            
             if qualifying_trades:
                 print(f"\nFound {len(qualifying_trades)} qualifying trades on {entry_date_str}", file=sys.stderr)
                 print(f"Tickers: {[t['ticker'] for t in qualifying_trades]}", file=sys.stderr)
@@ -1190,9 +1193,10 @@ class BacktestEngine:
                             trade_info['confidence'], trade_info['pred_direction']
                         )
                         
-                        # Update available budget
+                        # Update available budget and track deployed capital
                         position_value = shares * trade_info['entry_price']
                         available_budget -= position_value
+                        total_deployed_in_period += position_value
                 else:
                     # Relative mode: divide budget equally among all qualifying trades
                     print(f"Using RELATIVE allocation mode", file=sys.stderr)
@@ -1222,15 +1226,22 @@ class BacktestEngine:
                             trade_info['confidence'], trade_info['pred_direction']
                         )
                         
-                        # Update available budget
+                        # Update available budget and track deployed capital
                         actual_position_value = shares * trade_info['entry_price']
                         available_budget -= actual_position_value
+                        total_deployed_in_period += actual_position_value
+            
+            # Calculate period AUM% and update max
+            # In single-batch mode, we track deployed capital manually since positions
+            # are not held in active_positions
+            period_aum_pct = (total_deployed_in_period / self.config.starting_capital * 100) if self.config.starting_capital > 0 else 0.0
+            self.max_aum_deployed_pct = max(self.max_aum_deployed_pct, period_aum_pct)
             
             # Record equity after this trading period
             self.equity_history.append({
                 'date': exit_date_str,
                 'equity': self.current_equity,
-                'aumDeployedPct': self._calculate_current_aum_deployed_pct()
+                'aumDeployedPct': round(period_aum_pct, 2)
             })
             
             # Cleanup worker pool after this period

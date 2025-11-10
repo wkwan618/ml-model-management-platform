@@ -1334,8 +1334,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
             });
 
             let chartOutput = '';
+            let chartError = '';
             chartPython.stdout.on('data', (data) => {
               chartOutput += data.toString();
+            });
+            chartPython.stderr.on('data', (data) => {
+              chartError += data.toString();
             });
 
             chartPython.on('close', async (chartCode) => {
@@ -1345,10 +1349,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   const chartResult = JSON.parse(chartOutput.trim());
                   if (chartResult.success) {
                     finalChartPath = chartResult.chart_path.replace('uploads/', '');
+                    console.log(`Chart generated for backtest ${backtest.id}: ${finalChartPath}`);
+                  } else {
+                    console.error(`Chart generation failed for backtest ${backtest.id}:`, chartResult.error);
                   }
                 } catch (e) {
-                  console.error("Error parsing chart result:", e);
+                  console.error(`Error parsing chart result for backtest ${backtest.id}:`, e);
+                  console.error(`Chart stdout:`, chartOutput);
+                  console.error(`Chart stderr:`, chartError);
                 }
+              } else {
+                console.error(`Chart generation process exited with code ${chartCode} for backtest ${backtest.id}`);
+                console.error(`Chart stdout:`, chartOutput);
+                console.error(`Chart stderr:`, chartError);
               }
 
               // Calculate win rate and other metrics

@@ -348,11 +348,17 @@ class BacktestEngine:
         self.earnings_filter: Optional[EarningsFilter] = None
         if self.config.filter_earnings_events:
             try:
+                print(f"[Earnings Filter] Initializing...", file=sys.stderr)
                 self.earnings_filter = EarningsFilter()
-                print(f"[Earnings Filter] Enabled - trades will be blocked if they overlap with earnings events", file=sys.stderr)
+                print(f"[Earnings Filter] ✅ Initialized successfully", file=sys.stderr)
             except Exception as e:
-                print(f"[Earnings Filter] WARNING: Failed to initialize: {e}. Continuing without earnings filter.", file=sys.stderr)
+                print(f"\n{'='*60}", file=sys.stderr)
+                print(f"[Earnings Filter] ❌ INITIALIZATION FAILED", file=sys.stderr)
+                print(f"Error: {e}", file=sys.stderr)
+                print(f"Earnings filtering will be DISABLED for this backtest", file=sys.stderr)
+                print(f"{'='*60}\n", file=sys.stderr)
                 self.config.filter_earnings_events = False
+                self.earnings_filter = None
     
     def _calculate_fixed_allocations(self):
         """
@@ -841,6 +847,18 @@ class BacktestEngine:
             print(f"  - Workers: {self.config.prediction_workers}", file=sys.stderr)
             print(f"  - Batch Size: {self.config.prediction_batch_size}", file=sys.stderr)
             print(f"  - Strategy: FRESH worker pool per period (prevents resource accumulation across periods)", file=sys.stderr)
+        
+        print(f"\n🛡️  EARNINGS FILTER: {'ENABLED' if self.config.filter_earnings_events else 'DISABLED'}", file=sys.stderr)
+        if self.config.filter_earnings_events:
+            if self.earnings_filter:
+                print(f"   ✅ Filter initialized successfully", file=sys.stderr)
+                print(f"   ⚠️  Trades overlapping with earnings will be BLOCKED", file=sys.stderr)
+            else:
+                print(f"   ❌ Filter initialization FAILED", file=sys.stderr)
+                print(f"   ⚠️  Earnings filtering is NOT active despite being enabled", file=sys.stderr)
+        else:
+            print(f"   ℹ️  All trades will be executed regardless of earnings dates", file=sys.stderr)
+        
         print(f"{'='*60}\n", file=sys.stderr)
         
         try:

@@ -963,24 +963,45 @@ class BacktestEngine:
             
             # Create fresh worker pool for this period
             if self.config.enable_parallel_predictions:
-                print(f"DEBUG: Creating fresh worker pool for period {date_idx + 1} with {self.config.prediction_workers} workers", file=sys.stderr)
-                try:
-                    if self.config.external_api_url:
-                        print(f"DEBUG: Using external API - no model loading needed", file=sys.stderr)
-                        self._worker_pool = ProcessPoolExecutor(
-                            max_workers=self.config.prediction_workers
-                        )
-                    else:
-                        print(f"DEBUG: Using local model - initializing warm workers", file=sys.stderr)
-                        self._worker_pool = ProcessPoolExecutor(
-                            max_workers=self.config.prediction_workers,
-                            initializer=_initialize_worker,
-                            initargs=(self.config.model_path, self.config.lookback_days)
-                        )
-                except Exception as e:
-                    print(f"ERROR: Failed to create worker pool: {e}", file=sys.stderr)
-                    self.config.enable_parallel_predictions = False
-                    self._worker_pool = None
+                # Reduce workers in production to avoid IO errors
+                is_production = os.environ.get('REPL_DEPLOYMENT') == '1'
+                actual_workers = 1 if is_production else self.config.prediction_workers
+                
+                print(f"DEBUG: Creating fresh worker pool for period {date_idx + 1} with {actual_workers} workers (production: {is_production})", file=sys.stderr)
+                
+                # Retry logic for production environments
+                max_retries = 3 if is_production else 1
+                for attempt in range(max_retries):
+                    try:
+                        if self.config.external_api_url:
+                            print(f"DEBUG: Using external API - no model loading needed", file=sys.stderr)
+                            self._worker_pool = ProcessPoolExecutor(
+                                max_workers=actual_workers
+                            )
+                        else:
+                            print(f"DEBUG: Using local model - initializing warm workers (attempt {attempt + 1}/{max_retries})", file=sys.stderr)
+                            self._worker_pool = ProcessPoolExecutor(
+                                max_workers=actual_workers,
+                                initializer=_initialize_worker,
+                                initargs=(self.config.model_path, self.config.lookback_days)
+                            )
+                        break  # Success, exit retry loop
+                    except OSError as e:
+                        if attempt < max_retries - 1:
+                            wait_time = 2 ** attempt  # Exponential backoff: 1s, 2s, 4s
+                            print(f"WARNING: Worker pool creation failed (attempt {attempt + 1}): {e}", file=sys.stderr)
+                            print(f"Retrying in {wait_time} seconds...", file=sys.stderr)
+                            time.sleep(wait_time)
+                        else:
+                            print(f"ERROR: Failed to create worker pool after {max_retries} attempts: {e}", file=sys.stderr)
+                            print(f"Falling back to SEQUENTIAL processing (slower but more reliable)", file=sys.stderr)
+                            self.config.enable_parallel_predictions = False
+                            self._worker_pool = None
+                    except Exception as e:
+                        print(f"ERROR: Failed to create worker pool: {e}", file=sys.stderr)
+                        self.config.enable_parallel_predictions = False
+                        self._worker_pool = None
+                        break
             
             # Generate predictions in parallel (if enabled), otherwise sequential
             predictions_dict = {}
@@ -1296,24 +1317,45 @@ class BacktestEngine:
             
             # Create fresh worker pool for this day
             if self.config.enable_parallel_predictions:
-                print(f"DEBUG: Creating fresh worker pool for day {day_idx + 1} with {self.config.prediction_workers} workers", file=sys.stderr)
-                try:
-                    if self.config.external_api_url:
-                        print(f"DEBUG: Using external API - no model loading needed", file=sys.stderr)
-                        self._worker_pool = ProcessPoolExecutor(
-                            max_workers=self.config.prediction_workers
-                        )
-                    else:
-                        print(f"DEBUG: Using local model - initializing warm workers", file=sys.stderr)
-                        self._worker_pool = ProcessPoolExecutor(
-                            max_workers=self.config.prediction_workers,
-                            initializer=_initialize_worker,
-                            initargs=(self.config.model_path, self.config.lookback_days)
-                        )
-                except Exception as e:
-                    print(f"ERROR: Failed to create worker pool: {e}", file=sys.stderr)
-                    self.config.enable_parallel_predictions = False
-                    self._worker_pool = None
+                # Reduce workers in production to avoid IO errors
+                is_production = os.environ.get('REPL_DEPLOYMENT') == '1'
+                actual_workers = 1 if is_production else self.config.prediction_workers
+                
+                print(f"DEBUG: Creating fresh worker pool for day {day_idx + 1} with {actual_workers} workers (production: {is_production})", file=sys.stderr)
+                
+                # Retry logic for production environments
+                max_retries = 3 if is_production else 1
+                for attempt in range(max_retries):
+                    try:
+                        if self.config.external_api_url:
+                            print(f"DEBUG: Using external API - no model loading needed", file=sys.stderr)
+                            self._worker_pool = ProcessPoolExecutor(
+                                max_workers=actual_workers
+                            )
+                        else:
+                            print(f"DEBUG: Using local model - initializing warm workers (attempt {attempt + 1}/{max_retries})", file=sys.stderr)
+                            self._worker_pool = ProcessPoolExecutor(
+                                max_workers=actual_workers,
+                                initializer=_initialize_worker,
+                                initargs=(self.config.model_path, self.config.lookback_days)
+                            )
+                        break  # Success, exit retry loop
+                    except OSError as e:
+                        if attempt < max_retries - 1:
+                            wait_time = 2 ** attempt  # Exponential backoff: 1s, 2s, 4s
+                            print(f"WARNING: Worker pool creation failed (attempt {attempt + 1}): {e}", file=sys.stderr)
+                            print(f"Retrying in {wait_time} seconds...", file=sys.stderr)
+                            time.sleep(wait_time)
+                        else:
+                            print(f"ERROR: Failed to create worker pool after {max_retries} attempts: {e}", file=sys.stderr)
+                            print(f"Falling back to SEQUENTIAL processing (slower but more reliable)", file=sys.stderr)
+                            self.config.enable_parallel_predictions = False
+                            self._worker_pool = None
+                    except Exception as e:
+                        print(f"ERROR: Failed to create worker pool: {e}", file=sys.stderr)
+                        self.config.enable_parallel_predictions = False
+                        self._worker_pool = None
+                        break
             
             # Step 1: Close positions that have reached their exit date
             positions_to_close = []

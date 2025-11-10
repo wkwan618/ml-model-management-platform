@@ -1,0 +1,132 @@
+2025-11-10 10:14:53.86
+ad39aafb
+User
+return EntryPoints._from_text_for(self.read_text('entry_points.txt'), self)
+2025-11-10 10:14:53.86
+ad39aafb
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:14:53.86
+ad39aafb
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 939, in read_text
+2025-11-10 10:14:53.86
+ad39aafb
+User
+return self._path.joinpath(filename).read_text(encoding='utf-8')
+2025-11-10 10:14:53.86
+ad39aafb
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:14:53.86
+ad39aafb
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/pathlib.py", line 1059, in read_text
+2025-11-10 10:14:53.86
+ad39aafb
+User
+return f.read()
+2025-11-10 10:14:53.86
+ad39aafb
+User
+^^^^^^^^
+2025-11-10 10:14:53.86
+ad39aafb
+User
+OSError: [Errno 5] Input/output error
+2025-11-10 10:14:53.87
+ad39aafb
+User
+Backtest 53 stderr: Exception in initializer:
+2025-11-10 10:14:53.87
+ad39aafb
+User
+Traceback (most recent call last):
+2025-11-10 10:14:53.87
+ad39aafb
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/concurrent/futures/process.py", line 240, in _process_worker
+2025-11-10 10:14:53.87
+ad39aafb
+User
+initializer(*initargs)
+2025-11-10 10:14:53.87
+ad39aafb
+User
+File "/home/runner/workspace/server/ml/backtest_engine.py", line 36, in _initialize_worker
+2025-11-10 10:14:53.87
+ad39aafb
+User
+from predictor import load_model
+2025-11-10 10:14:53.87
+ad39aafb
+User
+File "/home/runner/workspace/server/ml/predictor.py", line 11, in
+2025-11-10 10:14:53.87
+ad39aafb
+User
+from models import Model, Model20d
+2025-11-10 10:14:53.87
+ad39aafb
+User
+File "/home/runner/workspace/server/ml/models.py", line 1, in
+2025-11-10 10:14:53.87
+ad39aafb
+User
+backend_extensions = entry_points(group=group_name)
+2025-11-10 10:14:53.87
+ad39aafb
+User
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2025-11-10 10:14:53.87
+ad39aafb
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1041, in entry_points
+2025-11-10 10:14:53.87
+ad39aafb
+User
+return SelectableGroups.load(eps).select(**params)
+2025-11-10 10:14:53.87
+ad39aafb
+User
+ordered = sorted(eps, key=by_group)
+2025-11-10 10:14:53.87
+ad39aafb
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 1039, in
+2025-11-10 10:14:53.87
+ad39aafb
+User
+dist.entry_points for dist in _unique(distributions())
+2025-11-10 10:14:53.87
+ad39aafb
+User
+^^^^^^^^^^^^^^^^^
+2025-11-10 10:14:53.87
+ad39aafb
+User
+File "/nix/store/7d088dip86hlzri9sk0h78b63yfmx0a0-python3-3.11.13/lib/python3.11/importlib/metadata/__init__.py", line 636, in entry_points
+2025-11-10 10:14:53.87
+ad39aafb
+User
+OSError: [Errno 5] Input/output error
+2025-11-10 10:14:53.91
+ad39aafb
+User
+Backtest 53 stderr: Exception in initializer:
+2025-11-10 10:14:53.91
+ad39aafb
+User
+Traceback (most recent call last):
+2025-11-10 10:14:53.91
+ad39aafb
+User
+File "/home/runner/workspace/server/ml/models.py", line 1, in
+2025-11-10 10:14:53.91
+ad39aafb
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/torch/__init__.py", line 2808, in
+2025-11-10 10:14:53.91
+ad39aafb
+User
+_import_device_backends()

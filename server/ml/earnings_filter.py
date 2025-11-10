@@ -26,9 +26,21 @@ class EarningsFilter:
         """
         self.api_key = api_key or os.getenv('FMP_API_KEY')
         if not self.api_key:
-            raise ValueError("FMP_API_KEY not found. Please set the FMP_API_KEY environment variable.")
+            error_msg = (
+                "FMP_API_KEY not found in environment variables. "
+                "Earnings filter requires a valid Financial Modeling Prep API key. "
+                "Please set the FMP_API_KEY environment variable."
+            )
+            print(f"[Earnings Filter] ERROR: {error_msg}", file=sys.stderr)
+            raise ValueError(error_msg)
+        
+        # Verify API key format (basic validation)
+        if len(self.api_key) < 10:
+            error_msg = f"FMP_API_KEY appears invalid (length: {len(self.api_key)}). Expected a longer key."
+            print(f"[Earnings Filter] WARNING: {error_msg}", file=sys.stderr)
         
         self.earnings_cache: Dict[str, List[datetime.date]] = {}
+        print(f"[Earnings Filter] API key loaded: {self.api_key[:8]}... (length: {len(self.api_key)})", file=sys.stderr)
     
     def _fetch_earnings_dates(self, ticker: str) -> List[datetime.date]:
         """

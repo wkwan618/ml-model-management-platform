@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -365,6 +366,122 @@ export default function BacktestDetailPage() {
 
       {backtest.status === "completed" && (
         <>
+          {/* Configuration Summary */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>Configuration</CardTitle>
+              <CardDescription>Backtest settings and parameters</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+                {/* Batch Mode */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Batch Mode</span>
+                  <Badge variant={backtest.multipleBatch ? "default" : "secondary"} data-testid="badge-batch-mode">
+                    {backtest.multipleBatch ? "Multi-Batch" : "Single Batch"}
+                  </Badge>
+                </div>
+
+                {/* Strategy Type */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Strategy</span>
+                  <Badge variant="outline" data-testid="badge-strategy">
+                    {backtest.strategyType?.replace('_', ' / ').toUpperCase()}
+                  </Badge>
+                </div>
+
+                {/* Earnings Filter */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Earnings Filter</span>
+                  <Badge 
+                    variant={backtest.filterEarningsEvents ? "default" : "secondary"} 
+                    data-testid="badge-earnings-filter"
+                  >
+                    {backtest.filterEarningsEvents ? "Enabled" : "Disabled"}
+                  </Badge>
+                </div>
+
+                {/* Allocation Mode */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Allocation Mode</span>
+                  <Badge variant="outline" data-testid="badge-allocation-mode">
+                    {backtest.allocationMode === "absolute" ? "Absolute" : "Relative"}
+                    {backtest.allocationType && ` (${backtest.allocationType})`}
+                  </Badge>
+                </div>
+
+                {/* Monthly Alignment */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Monthly Alignment</span>
+                  <Badge 
+                    variant={backtest.monthlyAlignment ? "default" : "secondary"} 
+                    data-testid="badge-monthly-alignment"
+                  >
+                    {backtest.monthlyAlignment ? "Enabled" : "Disabled"}
+                  </Badge>
+                </div>
+
+                {/* Prevent Overlapping Positions */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Overlapping Positions</span>
+                  <Badge 
+                    variant={backtest.preventOverlappingPositions ? "default" : "secondary"} 
+                    data-testid="badge-prevent-overlap"
+                  >
+                    {backtest.preventOverlappingPositions ? "Prevented" : "Allowed"}
+                  </Badge>
+                </div>
+
+                {/* Holding Period */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Holding Period</span>
+                  <span className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="text-holding-period">
+                    {backtest.holdingPeriodDays} days
+                  </span>
+                </div>
+
+                {/* Confidence Threshold */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Confidence Threshold</span>
+                  <span className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="text-confidence-threshold">
+                    {backtest.confidenceThreshold ? (Number(backtest.confidenceThreshold) * 100).toFixed(0) : 0}%
+                  </span>
+                </div>
+
+                {/* Max Allocation */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Max Allocation per Ticker</span>
+                  <span className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="text-max-allocation">
+                    {backtest.maxAllocationPct}%
+                  </span>
+                </div>
+
+                {/* Universe Size */}
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Universe Size</span>
+                  <span className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="text-universe-size">
+                    {Array.isArray(backtest.tickers) ? backtest.tickers.length : 0} tickers
+                  </span>
+                </div>
+              </div>
+
+              {/* Custom Allocations (if applicable) */}
+              {backtest.allocationMode === "absolute" && backtest.allocationType === "custom" && backtest.customAllocations && (
+                <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+                  <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-2">Custom Allocations</h4>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                    {Object.entries(backtest.customAllocations as Record<string, number>).map(([ticker, amount]) => (
+                      <div key={ticker} className="flex justify-between px-2 py-1 bg-gray-50 dark:bg-gray-800 rounded">
+                        <span className="font-medium text-gray-700 dark:text-gray-300">{ticker}</span>
+                        <span className="text-gray-900 dark:text-white">${amount.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Performance Summary */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
             <Card>

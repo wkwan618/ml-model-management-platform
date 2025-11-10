@@ -5,6 +5,7 @@ Uses Financial Modeling Prep (FMP) API to check if earnings dates overlap with t
 """
 
 import os
+import sys
 import requests
 from datetime import datetime
 from typing import Dict, List, Tuple, Optional
@@ -62,11 +63,11 @@ class EarningsFilter:
             
             # Cache the results
             self.earnings_cache[ticker] = earnings_dates
-            print(f"[Earnings Filter] Fetched {len(earnings_dates)} earnings dates for {ticker}")
+            print(f"[Earnings Filter] Fetched {len(earnings_dates)} earnings dates for {ticker}", file=sys.stderr)
             return earnings_dates
             
         except Exception as e:
-            print(f"[Earnings Filter] Warning: Could not fetch earnings data for {ticker}: {e}")
+            print(f"[Earnings Filter] Warning: Could not fetch earnings data for {ticker}: {e}", file=sys.stderr)
             # Cache empty list to avoid repeated failed requests
             self.earnings_cache[ticker] = []
             return []
@@ -102,7 +103,7 @@ class EarningsFilter:
             for earn_date in earnings_dates:
                 if entry <= earn_date <= exit:
                     reason = f"Blocked: Earnings on {earn_date.strftime('%Y-%m-%d')}"
-                    print(f"[Earnings Filter] {ticker} trade blocked - {reason}")
+                    print(f"[Earnings Filter] {ticker} trade blocked - {reason}", file=sys.stderr)
                     return False, reason
             
             # No earnings overlap found
@@ -110,13 +111,13 @@ class EarningsFilter:
             
         except Exception as e:
             # If there's an error parsing dates or checking, allow the trade by default
-            print(f"[Earnings Filter] Error checking {ticker}: {e}. Allowing trade by default.")
+            print(f"[Earnings Filter] Error checking {ticker}: {e}. Allowing trade by default.", file=sys.stderr)
             return True, None
     
     def clear_cache(self):
         """Clear the earnings date cache."""
         self.earnings_cache.clear()
-        print("[Earnings Filter] Cache cleared")
+        print("[Earnings Filter] Cache cleared", file=sys.stderr)
     
     def get_cache_stats(self) -> Dict[str, int]:
         """

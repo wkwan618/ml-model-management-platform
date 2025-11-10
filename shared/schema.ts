@@ -57,6 +57,7 @@ export const backtests = pgTable("backtests", {
   allocationMode: text("allocation_mode").notNull().default("relative"),
   customAllocations: jsonb("custom_allocations"),
   monthlyAlignment: boolean("monthly_alignment").notNull().default(false),
+  filterEarningsEvents: boolean("filter_earnings_events").notNull().default(false),
   externalApiUrl: text("external_api_url"),
   status: text("status").notNull().default("pending"),
   progress: integer("progress").notNull().default(0),
@@ -94,6 +95,8 @@ export const backtestTrades = pgTable("backtest_trades", {
   confidence: numeric("confidence", { precision: 5, scale: 4 }).notNull(),
   prediction: text("prediction").notNull(),
   batchNumber: integer("batch_number").notNull().default(1),
+  isBlocked: boolean("is_blocked").notNull().default(false),
+  blockReason: text("block_reason"),
 });
 
 // Price cache table for FMP API responses
@@ -255,6 +258,7 @@ export const createBacktestSchema = z.object({
   allocationType: z.enum(["fixed", "custom"]).default("fixed"),
   allocationMode: z.enum(["relative", "absolute"]).default("relative"),
   monthlyAlignment: z.boolean().default(false),
+  filterEarningsEvents: z.boolean().default(false),
   customAllocations: z.record(z.string(), z.number().min(0.1).max(100)).optional(),
   externalApiUrl: z.string().url("Must be a valid URL").optional(),
   // Parallel processing configuration (optional, defaults to disabled)

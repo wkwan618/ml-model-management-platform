@@ -21,6 +21,7 @@ import signal
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from fmp_client import FMPClient
 from predict_api import predict_with_chart
+from earnings_filter import EarningsFilter
 
 # Global model cache for warm workers (module-level, persists across function calls in same process)
 _WORKER_MODEL_CACHE = {}
@@ -178,6 +179,8 @@ class Trade:
     confidence: float
     prediction: str
     batchNumber: int = 1
+    isBlocked: bool = False  # True if trade was blocked (e.g., by earnings filter)
+    blockReason: Optional[str] = None  # Reason why trade was blocked
 
 
 @dataclass
@@ -206,6 +209,8 @@ class BacktestConfig:
     price_workers: int = 4  # Number of workers for price fetching
     prediction_workers: int = 4  # Number of workers for predictions
     prediction_batch_size: int = 5  # Number of tickers per prediction batch
+    # Earnings filter configuration
+    filter_earnings_events: bool = False  # Block trades that overlap with earnings events
 
 
 def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str, model_id: Optional[int] = None) -> tuple[Dict, bool]:
@@ -339,6 +344,15 @@ class BacktestEngine:
         # Fixed allocation amounts for absolute mode (calculated once from initial capital)
         self.fixed_allocations: Dict[str, float] = {}
         self._calculate_fixed_allocations()
+        # Earnings filter (initialize if enabled)
+        self.earnings_filter: Optional[EarningsFilter] = None
+        if self.config.filter_earnings_events:
+            try:
+                self.earnings_filter = EarningsFilter()
+                print(f"[Earnings Filter] Enabled - trades will be blocked if they overlap with earnings events", file=sys.stderr)
+            except Exception as e:
+                print(f"[Earnings Filter] WARNING: Failed to initialize: {e}. Continuing without earnings filter.", file=sys.stderr)
+                self.config.filter_earnings_events = False
     
     def _calculate_fixed_allocations(self):
         """
@@ -1103,6 +1117,33 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - missing price data", file=sys.stderr)
                         continue
                     
+                    # Check for earnings overlap if filter is enabled
+                    if self.config.filter_earnings_events and self.earnings_filter:
+                        allow_trade, block_reason = self.earnings_filter.check_earnings_overlap(
+                            ticker, entry_date_str, exit_date_str
+                        )
+                        if not allow_trade:
+                            # Create blocked trade record
+                            blocked_trade = Trade(
+                                ticker=ticker,
+                                entryDate=entry_date_str,
+                                exitDate=exit_date_str,
+                                entryPrice=entry_price,
+                                exitPrice=exit_price,
+                                shares=0,
+                                direction=trade_direction,
+                                pnl=0.0,
+                                pnlPct=0.0,
+                                confidence=confidence,
+                                prediction=pred_direction,
+                                batchNumber=1,
+                                isBlocked=True,
+                                blockReason=block_reason
+                            )
+                            self.trades.append(blocked_trade)
+                            print(f"Skipping {ticker} - {block_reason}", file=sys.stderr)
+                            continue
+                    
                     # Add to qualifying trades list
                     qualifying_trades.append({
                         'ticker': ticker,
@@ -1531,6 +1572,33 @@ class BacktestEngine:
                     if exit_date > end_date:
                         print(f"Skipping {ticker} - exit date {exit_date_str} beyond backtest range", file=sys.stderr)
                         continue
+                    
+                    # Check for earnings overlap if filter is enabled
+                    if self.config.filter_earnings_events and self.earnings_filter:
+                        allow_trade, block_reason = self.earnings_filter.check_earnings_overlap(
+                            ticker, current_date_str, exit_date_str
+                        )
+                        if not allow_trade:
+                            # Create blocked trade record
+                            blocked_trade = Trade(
+                                ticker=ticker,
+                                entryDate=current_date_str,
+                                exitDate=exit_date_str,
+                                entryPrice=entry_price,
+                                exitPrice=0.0,
+                                shares=0,
+                                direction=trade_direction,
+                                pnl=0.0,
+                                pnlPct=0.0,
+                                confidence=confidence,
+                                prediction=pred_direction,
+                                batchNumber=batch_number,
+                                isBlocked=True,
+                                blockReason=block_reason
+                            )
+                            self.trades.append(blocked_trade)
+                            print(f"Skipping {ticker} - {block_reason}", file=sys.stderr)
+                            continue
                     
                     # Add to qualifying trades list
                     qualifying_trades.append({

@@ -1,0 +1,53 @@
+import requests
+import pandas as pd
+from datetime import datetime
+
+def filter_trades_no_earnings(trades_df):
+    """Filter out trades that overlap with earnings events for each stock ticker."""
+    api_key = "aCr5aAz9OQAiMwYkGK3mK7ZJdR5AyZgY"
+    earnings_cache = {}  # Cache for earnings dates per ticker
+    
+    # Ensure the date columns are in datetime format for comparison
+    trades_df = trades_df.copy()
+    trades_df['entry_date'] = pd.to_datetime(trades_df['entry_date'])
+    trades_df['exit_date'] = pd.to_datetime(trades_df['exit_date'])
+    
+    filtered_trades = []  # List to collect trades that pass the filter
+    
+    for _, trade in trades_df.iterrows():
+        ticker = trade['ticker']
+        entry_date = trade['entry_date'].date()  # Convert to datetime.date for easy comparison
+        exit_date = trade['exit_date'].date()
+        
+        # Fetch earnings dates from API if not already cached for this ticker
+        if ticker not in earnings_cache:
+            try:
+                url = f"https://financialmodelingprep.com/api/v3/earning_calendar/{ticker}?apikey={api_key}"
+                response = requests.get(url, timeout=5)
+                response.raise_for_status()  # Raise an HTTPError if the response was not 200 OK
+                earnings_data = response.json()
+                
+                # Extract the dates of earnings events and convert them to datetime.date objects
+                earnings_dates = [
+                    datetime.strptime(item['date'], "%Y-%m-%d").date() 
+                    for item in earnings_data
+                ]
+                earnings_cache[ticker] = earnings_dates
+            except Exception as e:
+                # Log a warning and assume no earnings data for this ticker (to avoid filtering it out)
+                print(f"Warning: Could not fetch earnings data for {ticker} (error: {e}). Skipping earnings check for this ticker.")
+                earnings_cache[ticker] = []  # Treat as no earnings dates available
+        
+        # Check if any earnings date falls within the trade's holding period (inclusive)
+        has_earnings_during = False
+        for earn_date in earnings_cache[ticker]:
+            if entry_date <= earn_date <= exit_date:
+                has_earnings_during = True
+                break  # No need to check further if one earnings overlaps
+        
+        if not has_earnings_during:
+            # Only add the trade to filtered list if no earnings event during holding period
+            filtered_trades.append(trade)
+    
+    # Return the filtered trades as a DataFrame
+    return pd.DataFrame(filtered_trades)

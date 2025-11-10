@@ -98,6 +98,7 @@ export default function BacktestingPage() {
     allocationType: "fixed" as "fixed" | "custom",
     allocationMode: "relative" as "relative" | "absolute",
     monthlyAlignment: false,
+    filterEarningsEvents: false,
     customAllocations: {} as Record<string, string>,
     useExternalApi: false,
     externalApiUrl: "https://model-api.replit.app",
@@ -251,6 +252,7 @@ export default function BacktestingPage() {
           allocationType: formData.allocationType,
           allocationMode: formData.allocationMode,
           monthlyAlignment: formData.monthlyAlignment,
+          filterEarningsEvents: formData.filterEarningsEvents,
           customAllocations,
           externalApiUrl: formData.useExternalApi && formData.externalApiUrl ? formData.externalApiUrl : undefined,
           // Parallel processing configuration
@@ -288,6 +290,7 @@ export default function BacktestingPage() {
         allocationType: "fixed",
         allocationMode: "relative",
         monthlyAlignment: false,
+        filterEarningsEvents: false,
         customAllocations: {},
         useExternalApi: false,
         externalApiUrl: "https://model-api.replit.app",
@@ -676,6 +679,23 @@ export default function BacktestingPage() {
                     </Label>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
                       Align trades to calendar months (first to last trading day)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-2 pt-2 pb-2">
+                  <Switch
+                    id="filterEarningsEvents"
+                    checked={formData.filterEarningsEvents}
+                    onCheckedChange={(checked) => setFormData({ ...formData, filterEarningsEvents: checked })}
+                    data-testid="switch-filter-earnings"
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="filterEarningsEvents" className="cursor-pointer">
+                      Filter Earnings Events
+                    </Label>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Block trades that overlap with earnings announcement dates
                     </p>
                   </div>
                 </div>

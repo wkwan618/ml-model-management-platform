@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""
+Earnings filter for preventing trade execution during earnings events.
+Uses Financial Modeling Prep (FMP) API to check if earnings dates overlap with trade periods.
+"""
+
+import os
+import requests
+from datetime import datetime
+from typing import Dict, List, Tuple, Optional
+
+
+class EarningsFilter:
+    """
+    Filter trades based on earnings calendar events.
+    Caches earnings dates per ticker to minimize API calls.
+    """
+    
+    def __init__(self, api_key: Optional[str] = None):
+        """
+        Initialize the earnings filter with FMP API key.
+        
+        Args:
+            api_key: FMP API key (if None, reads from FMP_API_KEY env var)
+        """
+        self.api_key = api_key or os.getenv('FMP_API_KEY')
+        if not self.api_key:
+            raise ValueError("FMP_API_KEY not found. Please set the FMP_API_KEY environment variable.")
+        
+        self.earnings_cache: Dict[str, List[datetime.date]] = {}
+    
+    def _fetch_earnings_dates(self, ticker: str) -> List[datetime.date]:
+        """
+        Fetch earnings dates for a ticker from FMP API.
+        Caches the results to avoid redundant API calls.
+        
+        Args:
+            ticker: Stock ticker symbol
+            
+        Returns:
+            List of earnings dates as datetime.date objects
+        """
+        if ticker in self.earnings_cache:
+            return self.earnings_cache[ticker]
+        
+        try:
+            url = f"https://financialmodelingprep.com/api/v3/earning_calendar/{ticker}?apikey={self.api_key}"
+            response = requests.get(url, timeout=10)
+            response.raise_for_status()
+            earnings_data = response.json()
+            
+            # Extract dates from earnings events
+            earnings_dates = []
+            if isinstance(earnings_data, list):
+                for item in earnings_data:
+                    if 'date' in item:
+                        try:
+                            date_obj = datetime.strptime(item['date'], "%Y-%m-%d").date()
+                            earnings_dates.append(date_obj)
+                        except (ValueError, TypeError):
+                            continue
+            
+            # Cache the results
+            self.earnings_cache[ticker] = earnings_dates
+            print(f"[Earnings Filter] Fetched {len(earnings_dates)} earnings dates for {ticker}")
+            return earnings_dates
+            
+        except Exception as e:
+            print(f"[Earnings Filter] Warning: Could not fetch earnings data for {ticker}: {e}")
+            # Cache empty list to avoid repeated failed requests
+            self.earnings_cache[ticker] = []
+            return []
+    
+    def check_earnings_overlap(
+        self, 
+        ticker: str, 
+        entry_date: str, 
+        exit_date: str
+    ) -> Tuple[bool, Optional[str]]:
+        """
+        Check if a trade period overlaps with any earnings events.
+        
+        Args:
+            ticker: Stock ticker symbol
+            entry_date: Trade entry date (YYYY-MM-DD format)
+            exit_date: Trade exit date (YYYY-MM-DD format)
+            
+        Returns:
+            Tuple of (allow_trade, block_reason):
+                - allow_trade: True if trade is allowed (no earnings), False if blocked
+                - block_reason: String explaining why trade was blocked, or None if allowed
+        """
+        try:
+            # Parse entry and exit dates
+            entry = datetime.strptime(entry_date, "%Y-%m-%d").date()
+            exit = datetime.strptime(exit_date, "%Y-%m-%d").date()
+            
+            # Fetch earnings dates for this ticker
+            earnings_dates = self._fetch_earnings_dates(ticker)
+            
+            # Check if any earnings date falls within the trade period (inclusive)
+            for earn_date in earnings_dates:
+                if entry <= earn_date <= exit:
+                    reason = f"Blocked: Earnings on {earn_date.strftime('%Y-%m-%d')}"
+                    print(f"[Earnings Filter] {ticker} trade blocked - {reason}")
+                    return False, reason
+            
+            # No earnings overlap found
+            return True, None
+            
+        except Exception as e:
+            # If there's an error parsing dates or checking, allow the trade by default
+            print(f"[Earnings Filter] Error checking {ticker}: {e}. Allowing trade by default.")
+            return True, None
+    
+    def clear_cache(self):
+        """Clear the earnings date cache."""
+        self.earnings_cache.clear()
+        print("[Earnings Filter] Cache cleared")
+    
+    def get_cache_stats(self) -> Dict[str, int]:
+        """
+        Get statistics about the earnings cache.
+        
+        Returns:
+            Dict with cache statistics
+        """
+        return {
+            'cached_tickers': len(self.earnings_cache),
+            'total_earnings_dates': sum(len(dates) for dates in self.earnings_cache.values())
+        }
+
+
+def check_trade_earnings(
+    ticker: str,
+    entry_date: str,
+    exit_date: str,
+    earnings_filter: Optional[EarningsFilter] = None
+) -> Tuple[bool, Optional[str]]:
+    """
+    Convenience function to check if a trade should be blocked due to earnings.
+    
+    Args:
+        ticker: Stock ticker symbol
+        entry_date: Trade entry date (YYYY-MM-DD)
+        exit_date: Trade exit date (YYYY-MM-DD)
+        earnings_filter: Optional EarningsFilter instance (creates new one if None)
+        
+    Returns:
+        Tuple of (allow_trade, block_reason)
+    """
+    if earnings_filter is None:
+        earnings_filter = EarningsFilter()
+    
+    return earnings_filter.check_earnings_overlap(ticker, entry_date, exit_date)

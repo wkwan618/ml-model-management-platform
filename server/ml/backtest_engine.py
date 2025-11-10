@@ -1995,18 +1995,21 @@ class BacktestEngine:
                 'equityHistory': self.equity_history
             }
         
+        # Filter out blocked trades from performance calculations
+        executed_trades = [trade for trade in self.trades if not getattr(trade, 'isBlocked', False)]
+        
         total_return = self.current_equity - self.config.starting_capital
         total_return_pct = (total_return / self.config.starting_capital) * 100
         
-        winning_trades = sum(1 for trade in self.trades if trade.pnl > 0)
-        losing_trades = sum(1 for trade in self.trades if trade.pnl <= 0)
-        total_trades = len(self.trades)
+        winning_trades = sum(1 for trade in executed_trades if trade.pnl > 0)
+        losing_trades = sum(1 for trade in executed_trades if trade.pnl < 0)
+        total_trades = len(executed_trades)
         
         win_rate = (winning_trades / total_trades * 100) if total_trades > 0 else 0
         
         # Calculate additional metrics
-        winning_pnl = sum(trade.pnl for trade in self.trades if trade.pnl > 0)
-        losing_pnl = sum(trade.pnl for trade in self.trades if trade.pnl <= 0)
+        winning_pnl = sum(trade.pnl for trade in executed_trades if trade.pnl > 0)
+        losing_pnl = sum(trade.pnl for trade in executed_trades if trade.pnl < 0)
         
         avg_win = winning_pnl / winning_trades if winning_trades > 0 else 0
         avg_loss = losing_pnl / losing_trades if losing_trades > 0 else 0

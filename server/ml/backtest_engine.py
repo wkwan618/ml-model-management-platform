@@ -355,6 +355,22 @@ class BacktestEngine:
             self.fixed_allocations[ticker] = fixed_amount
             print(f"Fixed allocation for {ticker}: ${fixed_amount:,.2f} ({allocation_pct}% of ${self.config.starting_capital:,.2f})", file=sys.stderr)
     
+    def _calculate_current_aum_deployed_pct(self) -> float:
+        """
+        Calculate the current percentage of AUM deployed in active positions.
+        Uses absolute position notionals so both long and short positions are counted.
+        Returns 0 if no active positions.
+        """
+        if not self.active_positions or self.config.starting_capital == 0:
+            return 0.0
+        
+        total_deployed = sum(
+            abs(position['shares']) * position['entry_price']
+            for position in self.active_positions
+        )
+        
+        return (total_deployed / self.config.starting_capital) * 100.0
+    
     def _update_progress(self, progress_pct: int):
         """Update backtest progress and live data in database"""
         if not self.backtest_id:
@@ -842,7 +858,8 @@ class BacktestEngine:
         # Initialize equity tracking
         self.equity_history.append({
             'date': start_date.strftime('%Y-%m-%d'),
-            'equity': self.current_equity
+            'equity': self.current_equity,
+            'aumDeployedPct': self._calculate_current_aum_deployed_pct()
         })
         
         # Generate trading dates
@@ -1150,7 +1167,8 @@ class BacktestEngine:
             # Record equity after this trading period
             self.equity_history.append({
                 'date': exit_date_str,
-                'equity': self.current_equity
+                'equity': self.current_equity,
+                'aumDeployedPct': self._calculate_current_aum_deployed_pct()
             })
             
             # Cleanup worker pool after this period
@@ -1573,7 +1591,8 @@ class BacktestEngine:
             # Step 4: Track equity history daily
             self.equity_history.append({
                 'date': current_date_str,
-                'equity': self.current_equity
+                'equity': self.current_equity,
+                'aumDeployedPct': self._calculate_current_aum_deployed_pct()
             })
             
             # Cleanup worker pool after this day
@@ -1713,18 +1732,10 @@ class BacktestEngine:
     def _update_max_aum_deployed(self):
         """
         Calculate current AUM deployed percentage and update maximum if higher.
-        AUM deployed = (capital in active positions / current equity) * 100
+        Uses the same calculation as _calculate_current_aum_deployed_pct() for consistency.
         """
-        if self.current_equity <= 0:
-            return
-        
-        deployed_capital = sum(
-            position['shares'] * position['entry_price'] 
-            for position in self.active_positions
-        )
-        
-        aum_deployed_pct = (deployed_capital / self.current_equity) * 100
-        self.max_aum_deployed_pct = max(self.max_aum_deployed_pct, aum_deployed_pct)
+        current_aum_pct = self._calculate_current_aum_deployed_pct()
+        self.max_aum_deployed_pct = max(self.max_aum_deployed_pct, current_aum_pct)
     
     def _should_trade(self, prediction: str) -> tuple[bool, str]:
         """

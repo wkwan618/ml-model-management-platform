@@ -228,9 +228,8 @@ function reconstructEquityFromTrades(
         activePositions.set(trade.tradeId, trade);
       });
       
-      // Process exits
+      // Add exit P&L but don't remove positions yet (they're still deployed until end of day)
       dayEvents.exits.forEach(trade => {
-        activePositions.delete(trade.tradeId);
         dayPnL += parseFloat(trade.pnl?.toString() || "0");
       });
     }
@@ -238,7 +237,8 @@ function reconstructEquityFromTrades(
     // Update equity
     currentEquity += dayPnL;
     
-    // Calculate AUM deployed
+    // Calculate AUM deployed BEFORE removing exited positions
+    // (positions are still deployed until end of day when they exit)
     const aumDeployed = Array.from(activePositions.values()).reduce((sum, trade) => {
       const entryPrice = parseFloat(trade.entryPrice?.toString() || "0");
       const shares = Math.abs(parseFloat(trade.shares?.toString() || "0"));
@@ -246,6 +246,13 @@ function reconstructEquityFromTrades(
     }, 0);
     
     const aumDeployedPct = startingCapital > 0 ? (aumDeployed / startingCapital) * 100 : 0;
+    
+    // Now remove exited positions after AUM calculation
+    if (dayEvents && dayEvents.exits) {
+      dayEvents.exits.forEach(trade => {
+        activePositions.delete(trade.tradeId);
+      });
+    }
     
     // Add snapshot for this day
     equityHistory.push({

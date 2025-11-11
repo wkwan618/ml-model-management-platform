@@ -171,6 +171,9 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             print(f"Error encoding chart to base64: {e}", file=sys.stderr)
         
         # Check if ML models are available and model file exists
+        # Import ML prediction functionality (outside retry loop to avoid PyTorch re-registration)
+        from predictor import predict_with_model, predict_with_loaded_model
+        
         # Add retry logic for filesystem operations that can fail under heavy load
         import time
         max_retries = 3
@@ -180,9 +183,6 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             try:
                 if not model_file_path or not os.path.exists(model_file_path):
                     raise Exception(f"Model file not found: {model_file_path}")
-                
-                # Import ML prediction functionality
-                from predictor import predict_with_model, predict_with_loaded_model
                 
                 # Check if we have a preloaded model in the warm worker cache
                 # This is set by the backtest engine's warm worker pool

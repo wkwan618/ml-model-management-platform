@@ -36,6 +36,14 @@ The application employs a modern full-stack architecture, separating frontend, b
 - **Image Processing**: Financial chart preprocessing pipeline with binarization and user-defined transformations.
 - **Deployment**: Configured for Replit with autoscale, Node.js 20, PostgreSQL 16, Vite, ESBuild, and Drizzle migrations.
 
+## Recent Changes
+**November 11, 2025:**
+- Fixed production IO errors: Added 3-attempt retry logic with exponential backoff for filesystem operations in prediction API (handles Errno 5 under heavy load)
+- Fixed TORCH_LIBRARY registration error: Moved PyTorch import outside retry loop to prevent re-registration conflicts
+- Fixed performance calculation bug: Node.js now uses Python's pre-calculated metrics that correctly exclude blocked trades from win rate calculations
+- Enhanced chart generation logging: Added comprehensive stderr capture and diagnostic logging for troubleshooting chart path issues
+- Fixed AUM deployed calculation: Changed from dividing by starting_capital to current_equity, resolving the 400%+ display bug in profitable backtests
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **ML Framework**: PyTorch

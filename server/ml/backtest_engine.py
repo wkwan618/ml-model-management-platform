@@ -1255,7 +1255,8 @@ class BacktestEngine:
             # Calculate period AUM% and update max
             # In single-batch mode, we track deployed capital manually since positions
             # are not held in active_positions
-            period_aum_pct = (total_deployed_in_period / self.config.starting_capital * 100) if self.config.starting_capital > 0 else 0.0
+            # Use current_equity (not starting_capital) so 100% = fully invested at this point in time
+            period_aum_pct = (total_deployed_in_period / self.current_equity * 100) if self.current_equity > 0 else 0.0
             self.max_aum_deployed_pct = max(self.max_aum_deployed_pct, period_aum_pct)
             
             # Record equity after this trading period

@@ -1364,21 +1364,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 console.error(`Chart stderr:`, chartError);
               }
 
-              // Calculate win rate and other metrics
-              const winningTrades = trades.filter((t: any) => t.pnl > 0).length;
-              const losingTrades = trades.filter((t: any) => t.pnl < 0).length;
-              const winRate = trades.length > 0 ? (winningTrades / trades.length) * 100 : 0;
-
+              // Use performance metrics from Python (already excludes blocked trades)
+              // Python calculates: executed_trades = [trade for trade in self.trades if not getattr(trade, 'isBlocked', False)]
+              
               // Update backtest with results
               await storage.updateBacktest(backtest.id, {
                 status: "completed",
                 completedAt: new Date(),
                 totalReturn: performance.totalReturn,
                 totalReturnPct: performance.totalReturnPct,
-                winRate: winRate,
+                winRate: performance.winRate,
                 totalTrades: performance.totalTrades,
-                winningTrades: winningTrades,
-                losingTrades: losingTrades,
+                winningTrades: performance.winningTrades,
+                losingTrades: performance.losingTrades,
                 sharpeRatio: performance.sharpeRatio || null,
                 maxDrawdown: performance.maxDrawdown || null,
                 equityChartPath: finalChartPath,

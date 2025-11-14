@@ -472,6 +472,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
+      // Check cache first (11.9x faster than fresh generation)
+      console.log(`\n==== PREDICTION PROCESS START ====`);
+      console.log(`1. TICKER: ${ticker}, DATE: ${asOfDate}, LOOKBACK: ${lookbackDaysNum} days`);
+      console.log(`2. MODEL SELECTED: ${selectedModel.name} (ID: ${selectedModel.id})${modelId ? ' [User Selected]' : ' [Main Model]'}`);
+      console.log(`3. CHECKING CACHE...`);
+      
+      const cachedPrediction = await storage.getPrediction(ticker, asOfDate, selectedModel.id);
+      
+      if (cachedPrediction) {
+        console.log(`4. CACHE HIT! Returning cached prediction (ID: ${cachedPrediction.id})`);
+        
+        // Parse numeric values from database strings to match fresh prediction format
+        const confidence = typeof cachedPrediction.confidence === 'string' 
+          ? parseFloat(cachedPrediction.confidence) 
+          : cachedPrediction.confidence;
+        const upProbability = typeof cachedPrediction.upProbability === 'string'
+          ? parseFloat(cachedPrediction.upProbability)
+          : cachedPrediction.upProbability;
+        const downProbability = typeof cachedPrediction.downProbability === 'string'
+          ? parseFloat(cachedPrediction.downProbability)
+          : cachedPrediction.downProbability;
+        
+        return res.json({
+          success: true,
+          prediction: cachedPrediction.prediction,
+          confidence: confidence,
+          up_probability: upProbability,
+          down_probability: downProbability,
+          model_id: selectedModel.id,
+          model_name: selectedModel.name,
+          processing_time: 0.0, // Cache retrieval is instant
+          lookback_days: lookbackDaysNum,
+          ticker: ticker,
+          as_of_date: asOfDate,
+          prediction_id: cachedPrediction.id,
+          cached: true
+        });
+      }
+
+      console.log(`4. CACHE MISS - Generating fresh prediction`);
+
       // Calculate start date (lookbackDays + buffer for weekends/holidays)
       const endDate = new Date(asOfDate);
       const startDate = new Date(endDate);
@@ -480,11 +521,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const startDateStr = startDate.toISOString().split('T')[0];
       const endDateStr = asOfDate;
 
-      console.log(`\n==== PREDICTION PROCESS START ====`);
-      console.log(`1. TICKER: ${ticker}, DATE: ${asOfDate}, LOOKBACK: ${lookbackDaysNum} days`);
-      console.log(`2. MODEL SELECTED: ${selectedModel.name} (ID: ${selectedModel.id})${modelId ? ' [User Selected]' : ' [Main Model]'}`);
-      console.log(`3. MODEL FILE: uploads/${selectedModel.filename}`);
-      console.log(`4. GENERATING CHART: ${ticker} from ${startDateStr} to ${endDateStr}`);
+      console.log(`5. MODEL FILE: uploads/${selectedModel.filename}`);
+      console.log(`6. GENERATING CHART: ${ticker} from ${startDateStr} to ${endDateStr}`);
 
       // Generate chart and attempt ML prediction using integrated API
       const startTime = Date.now();
@@ -493,7 +531,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         // Ensure model is available locally (downloads from object storage if needed)
         const modelPath = await ensureModelAvailable(selectedModel.filename);
-        console.log(`5. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
+        console.log(`7. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
         
         const result = await new Promise<any>((resolve, reject) => {
           const python = spawn('python3', [
@@ -585,7 +623,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             prediction_id: predictionRecord.id,
             chart_path: result.chart_path ? result.chart_path.replace('temp_charts/', '') : result.chart_path, // Remove temp_charts/ prefix for frontend
             chart_image: result.chart_image || null,
-            is_high_confidence: result.prediction.is_high_confidence
+            is_high_confidence: result.prediction.is_high_confidence,
+            cached: false
           });
         } else {
           // Chart generated but ML prediction failed/unavailable

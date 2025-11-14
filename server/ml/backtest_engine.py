@@ -211,6 +211,9 @@ class BacktestConfig:
     prediction_batch_size: int = 5  # Number of tickers per prediction batch
     # Earnings filter configuration
     filter_earnings_events: bool = False  # Block trades that overlap with earnings events
+    # Cache bypass configuration
+    bypass_prediction_cache: bool = False  # Bypass prediction cache and force fresh predictions
+    bypass_chart_cache: bool = False  # Bypass chart cache and force fresh chart generation
 
 
 def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str, model_id: Optional[int] = None) -> tuple[Dict, bool]:

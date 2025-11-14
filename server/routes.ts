@@ -428,9 +428,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Predict endpoint - uses ticker and asOfDate to generate chart, then runs prediction
   app.post("/api/predict", async (req, res) => {
     try {
-      const { ticker, asOfDate, lookbackDays, modelId } = req.body;
+      const { ticker, asOfDate, lookbackDays, modelId, bypassCache } = req.body;
 
-      const validation = predictSchema.safeParse({ ticker, asOfDate, lookbackDays, modelId });
+      const validation = predictSchema.safeParse({ ticker, asOfDate, lookbackDays, modelId, bypassCache });
       if (!validation.success) {
         return res.status(400).json({ 
           error: "Invalid request", 
@@ -472,46 +472,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
+      // Determine if we should bypass cache
+      let shouldBypassCache = bypassCache || false;
+      
+      // Auto-bypass condition 1: Check if asOfDate is today
+      const today = new Date().toISOString().split('T')[0];
+      if (asOfDate === today) {
+        shouldBypassCache = true;
+        console.log(`Auto-bypass: asOfDate is today (${today})`);
+      }
+
       // Check cache first (11.9x faster than fresh generation)
       console.log(`\n==== PREDICTION PROCESS START ====`);
       console.log(`1. TICKER: ${ticker}, DATE: ${asOfDate}, LOOKBACK: ${lookbackDaysNum} days`);
       console.log(`2. MODEL SELECTED: ${selectedModel.name} (ID: ${selectedModel.id})${modelId ? ' [User Selected]' : ' [Main Model]'}`);
-      console.log(`3. CHECKING CACHE...`);
+      console.log(`3. BYPASS CACHE: ${shouldBypassCache ? 'YES' : 'NO'}`);
       
-      const cachedPrediction = await storage.getPrediction(ticker, asOfDate, selectedModel.id);
-      
-      if (cachedPrediction) {
-        console.log(`4. CACHE HIT! Returning cached prediction (ID: ${cachedPrediction.id})`);
+      if (!shouldBypassCache) {
+        console.log(`4. CHECKING CACHE...`);
+        const cachedPrediction = await storage.getPrediction(ticker, asOfDate, selectedModel.id);
         
-        // Parse numeric values from database strings to match fresh prediction format
-        const confidence = typeof cachedPrediction.confidence === 'string' 
-          ? parseFloat(cachedPrediction.confidence) 
-          : cachedPrediction.confidence;
-        const upProbability = typeof cachedPrediction.upProbability === 'string'
-          ? parseFloat(cachedPrediction.upProbability)
-          : cachedPrediction.upProbability;
-        const downProbability = typeof cachedPrediction.downProbability === 'string'
-          ? parseFloat(cachedPrediction.downProbability)
-          : cachedPrediction.downProbability;
-        
-        return res.json({
-          success: true,
-          prediction: cachedPrediction.prediction,
-          confidence: confidence,
-          up_probability: upProbability,
-          down_probability: downProbability,
-          model_id: selectedModel.id,
-          model_name: selectedModel.name,
-          processing_time: 0.0, // Cache retrieval is instant
-          lookback_days: lookbackDaysNum,
-          ticker: ticker,
-          as_of_date: asOfDate,
-          prediction_id: cachedPrediction.id,
-          cached: true
-        });
+        if (cachedPrediction) {
+          // Auto-bypass condition 2: Model ID is different from cached model ID
+          if (modelId && cachedPrediction.modelId !== selectedModel.id) {
+            console.log(`Auto-bypass: Requested model (${selectedModel.id}) differs from cached model (${cachedPrediction.modelId})`);
+            shouldBypassCache = true;
+          } else {
+            console.log(`5. CACHE HIT! Returning cached prediction (ID: ${cachedPrediction.id})`);
+            
+            // Parse numeric values from database strings to match fresh prediction format
+            const confidence = typeof cachedPrediction.confidence === 'string' 
+              ? parseFloat(cachedPrediction.confidence) 
+              : cachedPrediction.confidence;
+            const upProbability = typeof cachedPrediction.upProbability === 'string'
+              ? parseFloat(cachedPrediction.upProbability)
+              : cachedPrediction.upProbability;
+            const downProbability = typeof cachedPrediction.downProbability === 'string'
+              ? parseFloat(cachedPrediction.downProbability)
+              : cachedPrediction.downProbability;
+            
+            return res.json({
+              success: true,
+              prediction: cachedPrediction.prediction,
+              confidence: confidence,
+              up_probability: upProbability,
+              down_probability: downProbability,
+              model_id: selectedModel.id,
+              model_name: selectedModel.name,
+              processing_time: 0.0, // Cache retrieval is instant
+              lookback_days: lookbackDaysNum,
+              ticker: ticker,
+              as_of_date: asOfDate,
+              prediction_id: cachedPrediction.id,
+              cached: true
+            });
+          }
+        }
       }
 
-      console.log(`4. CACHE MISS - Generating fresh prediction`);
+      console.log(`${shouldBypassCache ? '4' : '5'}. ${shouldBypassCache ? 'CACHE BYPASSED' : 'CACHE MISS'} - Generating fresh prediction`);
 
       // Calculate start date (lookbackDays + buffer for weekends/holidays)
       const endDate = new Date(asOfDate);
@@ -1178,6 +1197,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         priceWorkers,
         predictionWorkers,
         predictionBatchSize,
+        bypassPredictionCache,
+        bypassChartCache,
         externalApiPriceWorkers,
         externalApiPredictionWorkers,
         externalApiBatchSize
@@ -1288,7 +1309,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         enable_parallel_predictions: enableParallelPredictions !== undefined ? enableParallelPredictions : true,
         price_workers: finalPriceWorkers,
         prediction_workers: finalPredictionWorkers,
-        prediction_batch_size: finalBatchSize
+        prediction_batch_size: finalBatchSize,
+        // Cache bypass flags
+        bypass_prediction_cache: bypassPredictionCache || false,
+        bypass_chart_cache: bypassChartCache || false
       });
 
       console.log(`Running backtest ${backtest.id} with args:`, backtestArgs);

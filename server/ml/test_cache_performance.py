@@ -17,14 +17,18 @@ def get_db_connection():
         raise Exception("DATABASE_URL not set")
     return psycopg2.connect(db_url)
 
-def get_cached_prediction(ticker, as_of_date, model_id):
+def get_cached_prediction(ticker, as_of_date, model_id, conn=None):
     """Retrieve prediction from database cache"""
-    start_time = time.time()
+    close_conn = False
+    if conn is None:
+        conn = get_db_connection()
+        close_conn = True
     
-    conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     
     try:
+        # Measure only query execution time (not connection time)
+        start_time = time.time()
         cursor.execute("""
             SELECT * FROM predictions 
             WHERE ticker = %s AND as_of_date = %s AND model_id = %s
@@ -43,7 +47,8 @@ def get_cached_prediction(ticker, as_of_date, model_id):
         }
     finally:
         cursor.close()
-        conn.close()
+        if close_conn:
+            conn.close()
 
 def generate_fresh_prediction(ticker, as_of_date, lookback_days, model_path):
     """Generate fresh prediction using ML model"""
@@ -86,21 +91,24 @@ def main():
     print(f"Model ID: {model_id}", file=sys.stderr)
     print(f"{'='*60}\n", file=sys.stderr)
     
-    # Test 1: Cache retrieval
+    # Establish persistent connection (simulates Node.js connection pool)
+    print("Establishing database connection...", file=sys.stderr)
+    conn = get_db_connection()
+    print("✓ Connected\n", file=sys.stderr)
+    
+    # Test 1: Cache retrieval (with persistent connection)
     print("TEST 1: Retrieving from database cache...", file=sys.stderr)
-    cache_result = get_cached_prediction(ticker, as_of_date, model_id)
+    cache_result = get_cached_prediction(ticker, as_of_date, model_id, conn)
     print(f"✓ Cache retrieval: {cache_result['elapsed_ms']}ms", file=sys.stderr)
     
     if not cache_result['found']:
         print("⚠ No cached prediction found. Will generate one first...", file=sys.stderr)
         
         # Get model path from database
-        conn = get_db_connection()
         cursor = conn.cursor(cursor_factory=RealDictCursor)
         cursor.execute("SELECT filename FROM models WHERE id = %s", (model_id,))
         model_row = cursor.fetchone()
         cursor.close()
-        conn.close()
         
         if not model_row:
             print(json.dumps({
@@ -116,20 +124,18 @@ def main():
         fresh_result = generate_fresh_prediction(ticker, as_of_date, lookback_days, model_path)
         print(f"✓ Fresh generation: {fresh_result['elapsed_ms']}ms\n", file=sys.stderr)
         
-        # Now retrieve from cache
+        # Now retrieve from cache (with persistent connection)
         print("TEST 1 (retry): Retrieving from database cache...", file=sys.stderr)
-        cache_result = get_cached_prediction(ticker, as_of_date, model_id)
+        cache_result = get_cached_prediction(ticker, as_of_date, model_id, conn)
         print(f"✓ Cache retrieval: {cache_result['elapsed_ms']}ms\n", file=sys.stderr)
     
     # Test 2: Fresh generation (with cached chart)
     print("TEST 2: Generating fresh prediction (cached chart expected)...", file=sys.stderr)
     
-    conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute("SELECT filename FROM models WHERE id = %s", (model_id,))
     model_row = cursor.fetchone()
     cursor.close()
-    conn.close()
     
     if not model_row:
         print(json.dumps({
@@ -153,6 +159,9 @@ def main():
     print(f"Speedup:             {speedup:>8.1f}x faster", file=sys.stderr)
     print(f"Time saved:          {fresh_result['elapsed_ms'] - cache_result['elapsed_ms']:>8.2f}ms", file=sys.stderr)
     print(f"{'='*60}\n", file=sys.stderr)
+    
+    # Close connection
+    conn.close()
     
     # Output JSON result
     print(json.dumps({

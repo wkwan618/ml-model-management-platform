@@ -27,7 +27,7 @@ def get_cached_prediction(ticker, as_of_date, model_id):
     try:
         cursor.execute("""
             SELECT * FROM predictions 
-            WHERE ticker = %s AND "asOfDate" = %s AND "modelId" = %s
+            WHERE ticker = %s AND as_of_date = %s AND model_id = %s
             LIMIT 1
         """, (ticker, as_of_date, model_id))
         

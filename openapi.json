@@ -14,7 +14,7 @@
       "description": "Development server"
     },
     {
-      "url": "https://{project}.replit.app",
+      "url": "https://wk-model.replit.app",
       "description": "Production server",
       "variables": {
         "project": {
@@ -1290,6 +1290,11 @@
             "default": false,
             "description": "Align entry dates to monthly schedule"
           },
+          "filterEarningsEvents": {
+            "type": "boolean",
+            "default": false,
+            "description": "Block trades that overlap with earnings announcements using FMP API"
+          },
           "externalApiUrl": {
             "type": "string",
             "nullable": true,
@@ -1467,6 +1472,11 @@
           "monthlyAlignment": {
             "type": "boolean",
             "description": "Monthly alignment enabled",
+            "example": false
+          },
+          "filterEarningsEvents": {
+            "type": "boolean",
+            "description": "Earnings filtering enabled",
             "example": false
           },
           "externalApiUrl": {

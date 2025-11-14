@@ -197,6 +197,7 @@ export const predictSchema = z.object({
   asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in YYYY-MM-DD format"),
   lookbackDays: z.string().regex(/^(5|20|60)$/, "Must be 5, 20, or 60"),
   modelId: z.number().int().positive().optional(),
+  bypassCache: z.boolean().default(false).optional(),
 });
 
 export type UploadModel = z.infer<typeof uploadModelSchema>;
@@ -267,6 +268,9 @@ export const createBacktestSchema = z.object({
   priceWorkers: z.number().int().min(1).max(50).default(4).optional(),
   predictionWorkers: z.number().int().min(1).max(50).default(4).optional(),
   predictionBatchSize: z.number().int().min(1).max(100).default(5).optional(),
+  // Cache bypass flags (optional, defaults to false)
+  bypassPredictionCache: z.boolean().default(false).optional(),
+  bypassChartCache: z.boolean().default(false).optional(),
   // External API-specific parallel processing limits (when using external API)
   externalApiPriceWorkers: z.number().int().min(1).max(50).default(10).optional(),
   externalApiPredictionWorkers: z.number().int().min(1).max(50).default(10).optional(),

@@ -1065,6 +1065,16 @@
             ],
             "description": "Lookback period as string",
             "example": "5"
+          },
+          "modelId": {
+            "type": "integer",
+            "description": "Optional specific model ID to use",
+            "example": 42
+          },
+          "bypassCache": {
+            "type": "boolean",
+            "default": false,
+            "description": "Force fresh prediction, skipping cache. Auto-bypasses when asOfDate=today or modelId differs from cache"
           }
         }
       },
@@ -1358,6 +1368,16 @@
             "maximum": 100,
             "description": "Batch size when using external API",
             "example": 16
+          },
+          "bypassPredictionCache": {
+            "type": "boolean",
+            "default": false,
+            "description": "Bypass prediction cache and force fresh predictions for all trades"
+          },
+          "bypassChartCache": {
+            "type": "boolean",
+            "default": false,
+            "description": "Bypass chart cache and force fresh chart generation"
           }
         }
       },

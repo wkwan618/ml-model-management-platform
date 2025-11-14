@@ -216,7 +216,7 @@ class BacktestConfig:
     bypass_chart_cache: bool = False  # Bypass chart cache and force fresh chart generation
 
 
-def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str, model_id: Optional[int] = None) -> tuple[Dict, bool]:
+def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str, model_id: Optional[int] = None, bypass_cache: bool = False) -> tuple[Dict, bool]:
     """
     Check cache for existing prediction, or generate new one if not found.
     
@@ -226,12 +226,18 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
         lookback_days: Lookback period for model
         model_file_path: Path to model file
         model_id: Optional model ID for cache lookup
+        bypass_cache: If True, skip cache and force fresh prediction
         
     Returns:
         tuple: (prediction_result, cache_hit)
             - prediction_result: Dict with prediction data
             - cache_hit: True if from cache, False if newly generated
     """
+    # If bypass requested, skip cache entirely
+    if bypass_cache:
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
+        return result, False
+    
     # If no model_id provided, we can't check cache - generate new prediction
     if not model_id:
         result = predict_with_chart(ticker, as_of_date, lookback_days, model_file_path)
@@ -723,15 +729,19 @@ class BacktestEngine:
             print(f"ERROR: Worker pool not initialized!", file=sys.stderr)
             return {}
         
-        # STEP 1: Batch check cache for ALL predictions (single DB query)
-        cached_results = _batch_check_prediction_cache(ticker_date_pairs, self.model_id, db_url)
-        
-        if cached_results:
-            print(f"DEBUG: Batch cache check found {len(cached_results)}/{len(ticker_date_pairs)} cached predictions", file=sys.stderr)
-            for (ticker, date), result in cached_results.items():
-                predictions[(ticker, date)] = result
-                predictions[(ticker, date)]['_from_cache'] = True
-                self.cache_hits += 1
+        # STEP 1: Batch check cache for ALL predictions (single DB query) - unless bypassed
+        cached_results = {}
+        if not self.config.bypass_prediction_cache:
+            cached_results = _batch_check_prediction_cache(ticker_date_pairs, self.model_id, db_url)
+            
+            if cached_results:
+                print(f"DEBUG: Batch cache check found {len(cached_results)}/{len(ticker_date_pairs)} cached predictions", file=sys.stderr)
+                for (ticker, date), result in cached_results.items():
+                    predictions[(ticker, date)] = result
+                    predictions[(ticker, date)]['_from_cache'] = True
+                    self.cache_hits += 1
+        else:
+            print(f"DEBUG: Prediction cache BYPASSED - forcing fresh predictions", file=sys.stderr)
         
         # STEP 2: Identify cache misses that need workers
         cache_misses = [(ticker, date) for ticker, date in ticker_date_pairs if (ticker, date) not in predictions]
@@ -743,10 +753,14 @@ class BacktestEngine:
         
         print(f"DEBUG: Running workers for {len(cache_misses)} cache misses", file=sys.stderr)
         
-        # STEP 2.5: Batch check chart cache for cache misses (reuse charts across models)
-        cached_charts = _batch_check_chart_cache(cache_misses, self.config.lookback_days, db_url)
-        if cached_charts:
-            print(f"DEBUG: Chart cache: Found {len(cached_charts)}/{len(cache_misses)} cached charts", file=sys.stderr)
+        # STEP 2.5: Batch check chart cache for cache misses (reuse charts across models) - unless bypassed
+        cached_charts = {}
+        if not self.config.bypass_chart_cache:
+            cached_charts = _batch_check_chart_cache(cache_misses, self.config.lookback_days, db_url)
+            if cached_charts:
+                print(f"DEBUG: Chart cache: Found {len(cached_charts)}/{len(cache_misses)} cached charts", file=sys.stderr)
+        else:
+            print(f"DEBUG: Chart cache BYPASSED - forcing fresh chart generation", file=sys.stderr)
         
         try:
             # STEP 3: Submit prediction tasks ONLY for cache misses (with cached chart paths if available)
@@ -1076,7 +1090,8 @@ class BacktestEngine:
                             as_of_date=entry_date_str,
                             lookback_days=self.config.lookback_days,
                             model_file_path=self.config.model_path,
-                            model_id=self.model_id
+                            model_id=self.model_id,
+                            bypass_cache=self.config.bypass_prediction_cache
                         )
                         
                         # Track cache performance
@@ -1093,7 +1108,8 @@ class BacktestEngine:
                             as_of_date=entry_date_str,
                             lookback_days=self.config.lookback_days,
                             model_file_path=self.config.model_path,
-                            model_id=self.model_id
+                            model_id=self.model_id,
+                            bypass_cache=self.config.bypass_prediction_cache
                         )
                         # Track cache performance for fallback
                         if cache_hit:
@@ -1549,7 +1565,8 @@ class BacktestEngine:
                             as_of_date=current_date_str,
                             lookback_days=self.config.lookback_days,
                             model_file_path=self.config.model_path,
-                            model_id=self.model_id
+                            model_id=self.model_id,
+                            bypass_cache=self.config.bypass_prediction_cache
                         )
                         
                         # Track cache performance
@@ -1566,7 +1583,8 @@ class BacktestEngine:
                             as_of_date=current_date_str,
                             lookback_days=self.config.lookback_days,
                             model_file_path=self.config.model_path,
-                            model_id=self.model_id
+                            model_id=self.model_id,
+                            bypass_cache=self.config.bypass_prediction_cache
                         )
                         # Track cache performance for fallback
                         if cache_hit:

@@ -21,31 +21,36 @@ A trade signal is generated when:
 
 ### Entry Execution
 - **Entry Date**: The signal date (prediction made on close of this day)
-- **Entry Price**: Opening price of the next trading day
+- **Entry Price**: Closing price on the entry date (or next available trading day if weekend/holiday)
 - **Position Size**: Determined by allocation strategy (see Capital Allocation)
 
 ### Exit Execution
 - **Exit Date**: Entry date + holding period (e.g., 7 days)
-- **Exit Price**: Opening price on the exit date
+- **Exit Price**: Closing price on the exit date (or next available trading day if weekend/holiday)
 - **No Intraday Management**: Positions are held for the full holding period regardless of interim price movement
 
 ### Overlapping Position Control
-- **Prevent Overlapping**: When enabled, blocks new signals for a ticker if an existing position is still open
-- **Multiple Batch Mode**: When enabled, allows multiple concurrent positions in the same ticker
+- **Prevent Overlapping**: When enabled, blocks new signals for a ticker if its allocated capital is already at or above the maximum allowed
+- **Multiple Batch Mode**: When enabled, allows multiple concurrent positions in the same ticker (positions tracked in active_positions array)
 
 ## Capital Allocation
 
-### Fixed Allocation (Default)
-- Each position receives an equal percentage of current equity
-- Example: With 20% max allocation, each trade uses 20% of available capital at entry time
+The system uses two configuration dimensions for capital allocation:
 
-### Dynamic Allocation
-- **Relative Mode**: Position size as percentage of current equity (adjusts with account growth/decline)
-- **Absolute Mode**: Position size as percentage of starting capital (fixed dollar amount)
+### Allocation Type (Per-Ticker Percentage)
+- **Fixed Allocation (Default)**: All tickers receive the same percentage (defined by `max_allocation_pct`)
+- **Custom Allocation**: Individual tickers receive different percentages via the `custom_allocations` mapping
+  - Example: AAPL gets 25%, MSFT gets 15%, others get default 10%
 
-### Custom Allocation
-- Assign different allocation percentages to individual tickers
-- Example: AAPL gets 25%, MSFT gets 15%, others get 10%
+### Allocation Mode (How Percentage is Applied)
+- **Relative Mode (Default)**: Percentage is applied to *current* available equity
+  - As equity grows/shrinks, the dollar amount per trade adjusts
+  - Example: 20% allocation with $50K equity = $10K per trade; with $60K equity = $12K per trade
+  
+- **Absolute Mode**: Percentage is applied to *initial* starting capital (fixed dollar amount)
+  - Dollar amount remains constant throughout the backtest, regardless of equity changes
+  - Capped by available budget to prevent over-leveraging
+  - Example: 20% allocation with $50K initial capital = $10K per trade throughout entire backtest
 
 ## Risk Management Features
 
@@ -61,8 +66,10 @@ A trade signal is generated when:
 - Prevents over-leveraging beyond specified allocation limits
 
 ### Position Overlap Prevention
-- Ensures no more than one position per ticker at any time (when enabled)
-- Prevents concentration risk and improves portfolio diversification
+- When enabled, prevents opening new positions if a ticker's allocated capital is at or above its maximum
+- Checks current deployed capital vs. maximum allocation (based on allocation_mode: relative or absolute)
+- Does not strictly limit to "one position per ticker" - multiple positions allowed if within allocation limits
+- Prevents over-concentration in single tickers and improves portfolio diversification
 
 ## Monthly Alignment (Optional)
 When enabled, entry dates align to a monthly schedule:
@@ -103,7 +110,9 @@ When enabled, entry dates align to a monthly schedule:
 
 ## Key Assumptions
 
-- **Execution**: All trades execute at next day's open price (no slippage modeling)
+- **Execution**: All trades execute at closing prices (entry date close and exit date close)
+  - If entry/exit date falls on weekend/holiday, uses next available trading day's close
+  - No slippage modeling applied
 - **Liquidity**: Assumes sufficient liquidity to enter/exit at market prices
 - **Costs**: No transaction costs or commissions modeled
 - **Data**: Uses authentic historical price data from Financial Modeling Prep API

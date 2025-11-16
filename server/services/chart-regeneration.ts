@@ -59,13 +59,38 @@ export async function regenerateEquityCharts(jobId: number) {
       try {
         // Parse equity history
         const equityHistory = backtest.equityHistory as EquityHistoryPoint[];
-        const spyBenchmark = backtest.spyBenchmark as EquityHistoryPoint[] | null;
-        const qqqBenchmark = backtest.qqqBenchmark as EquityHistoryPoint[] | null;
+        let spyBenchmark = backtest.spyBenchmark as EquityHistoryPoint[] | null;
+        let qqqBenchmark = backtest.qqqBenchmark as EquityHistoryPoint[] | null;
         
         if (!equityHistory || equityHistory.length === 0) {
           console.log(`Backtest ${backtest.id} has no equity history data, skipping`);
           skippedCount++;
           continue;
+        }
+
+        // If benchmarks are missing, calculate them
+        if (!spyBenchmark || !qqqBenchmark) {
+          console.log(`Backtest ${backtest.id} missing benchmarks, calculating...`);
+          const benchmarks = await calculateMissingBenchmarks(
+            equityHistory,
+            backtest.startingCapital?.toString() || "10000"
+          );
+          
+          if (benchmarks) {
+            spyBenchmark = benchmarks.spyBenchmark;
+            qqqBenchmark = benchmarks.qqqBenchmark;
+            
+            // Save calculated benchmarks to database
+            await db
+              .update(backtests)
+              .set({
+                spyBenchmark: spyBenchmark,
+                qqqBenchmark: qqqBenchmark
+              })
+              .where(eq(backtests.id, backtest.id));
+            
+            console.log(`Saved benchmark data for backtest ${backtest.id}`);
+          }
         }
 
         // Generate chart using Python
@@ -205,6 +230,61 @@ async function generateChartFromEquityHistory(
     pythonProcess.on("error", (error) => {
       console.error(`Failed to start chart regeneration process:`, error);
       reject(error);
+    });
+  });
+}
+
+async function calculateMissingBenchmarks(
+  equityHistory: EquityHistoryPoint[],
+  startingCapital: string
+): Promise<{ spyBenchmark: EquityHistoryPoint[] | null; qqqBenchmark: EquityHistoryPoint[] | null } | null> {
+  return new Promise((resolve) => {
+    const scriptPath = path.join(process.cwd(), "server/ml/calculate_benchmarks.py");
+    
+    // Extract start and end dates from equity history
+    const dates = equityHistory.map(point => point.date).sort();
+    const startDate = dates[0];
+    const endDate = dates[dates.length - 1];
+    
+    const args = [
+      scriptPath,
+      startDate,
+      endDate,
+      startingCapital
+    ];
+
+    const pythonProcess = spawn("python3", args);
+
+    let output = "";
+    let errorOutput = "";
+
+    pythonProcess.stdout.on("data", (data) => {
+      output += data.toString();
+    });
+
+    pythonProcess.stderr.on("data", (data) => {
+      errorOutput += data.toString();
+      console.error(`Benchmark calculation stderr: ${data}`);
+    });
+
+    pythonProcess.on("close", (code) => {
+      if (code === 0) {
+        try {
+          const result = JSON.parse(output.trim());
+          resolve(result);
+        } catch (error) {
+          console.error(`Failed to parse benchmark calculation output: ${error}`);
+          resolve(null);
+        }
+      } else {
+        console.error(`Benchmark calculation failed with code ${code}: ${errorOutput}`);
+        resolve(null);
+      }
+    });
+
+    pythonProcess.on("error", (error) => {
+      console.error(`Failed to start benchmark calculation process:`, error);
+      resolve(null);
     });
   });
 }

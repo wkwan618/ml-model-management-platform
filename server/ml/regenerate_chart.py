@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.ticker import FuncFormatter
 
-def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_capital: float, spy_history: list = None, qqq_history: list = None) -> str:
+def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_capital: float, spy_history: list | None = None, qqq_history: list | None = None) -> str:
     """
     Regenerate equity curve chart from stored equity history with dual y-axes and benchmark comparison.
     

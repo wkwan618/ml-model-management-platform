@@ -50,7 +50,7 @@ def fetch_price_data(ticker: str, start_date: str, end_date: str) -> dict:
     
     return price_map
 
-def calculate_benchmark_equity(ticker: str, start_date: str, end_date: str, starting_capital: float) -> list:
+def calculate_benchmark_equity(ticker: str, start_date: str, end_date: str, starting_capital: float) -> list | None:
     """
     Calculate buy-and-hold equity curve for a benchmark ticker.
     
@@ -61,7 +61,7 @@ def calculate_benchmark_equity(ticker: str, start_date: str, end_date: str, star
         starting_capital: Starting capital amount
         
     Returns:
-        List of {date, equity} points
+        List of {date, equity} points or None if calculation fails
     """
     try:
         price_data = fetch_price_data(ticker, start_date, end_date)

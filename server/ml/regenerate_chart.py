@@ -14,14 +14,16 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.ticker import FuncFormatter
 
-def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_capital: float) -> str:
+def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_capital: float, spy_history: list = None, qqq_history: list = None) -> str:
     """
-    Regenerate equity curve chart from stored equity history with dual y-axes.
+    Regenerate equity curve chart from stored equity history with dual y-axes and benchmark comparison.
     
     Args:
         backtest_id: The backtest ID
         equity_history: List of {date, equity, aumDeployedPct} objects
         starting_capital: Starting capital for the backtest
+        spy_history: Optional list of {date, equity} objects for SPY benchmark
+        qqq_history: Optional list of {date, equity} objects for QQQ benchmark
         
     Returns:
         Path to the generated chart (relative to project root)
@@ -40,13 +42,28 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     # Plot equity on left y-axis
     color_equity = '#2563eb'
     ax1.set_xlabel('Date', fontsize=12)
-    ax1.set_ylabel('Equity ($)', fontsize=12, color=color_equity)
-    ax1.plot(dates, equity_values, linewidth=2, color=color_equity, label='Equity')
-    ax1.tick_params(axis='y', labelcolor=color_equity)
+    ax1.set_ylabel('Equity ($)', fontsize=12, color='black')
+    ax1.plot(dates, equity_values, linewidth=2.5, color=color_equity, label='Strategy')
+    ax1.tick_params(axis='y', labelcolor='black')
     
-    # Set equity y-axis limits for better scaling
-    min_equity = min(equity_values)
-    max_equity = max(equity_values)
+    # Plot SPY benchmark if provided
+    all_values = equity_values.copy()
+    if spy_history:
+        spy_dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in spy_history]
+        spy_values = [point['equity'] for point in spy_history]
+        ax1.plot(spy_dates, spy_values, linewidth=2, color='#16a34a', label='SPY', linestyle='--', alpha=0.8)
+        all_values.extend(spy_values)
+    
+    # Plot QQQ benchmark if provided
+    if qqq_history:
+        qqq_dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in qqq_history]
+        qqq_values = [point['equity'] for point in qqq_history]
+        ax1.plot(qqq_dates, qqq_values, linewidth=2, color='#dc2626', label='QQQ', linestyle='--', alpha=0.8)
+        all_values.extend(qqq_values)
+    
+    # Set equity y-axis limits for better scaling (include all curves)
+    min_equity = min(all_values)
+    max_equity = max(all_values)
     range_equity = max_equity - min_equity
     y1_min = min_equity - (range_equity * 0.05)
     y1_max = max_equity + (range_equity * 0.05)
@@ -57,9 +74,9 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     
     # Create secondary y-axis for AUM deployment %
     ax2 = ax1.twinx()
-    color_aum = '#dc2626'
+    color_aum = '#9333ea'
     ax2.set_ylabel('AUM Deployed (%)', fontsize=12, color=color_aum)
-    ax2.plot(dates, aum_pct_values, linewidth=2, color=color_aum, label='AUM Deployed %', alpha=0.7)
+    ax2.plot(dates, aum_pct_values, linewidth=1.5, color=color_aum, label='AUM Deployed %', alpha=0.6, linestyle=':')
     ax2.tick_params(axis='y', labelcolor=color_aum)
     
     # Set AUM y-axis limits
@@ -70,7 +87,11 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     ax2.yaxis.set_major_formatter(FuncFormatter(lambda x, p: f'{x:.0f}%'))
     
     # Format the chart
-    plt.title(f'Equity Curve & AUM Deployment - Backtest #{backtest_id}', fontsize=14, fontweight='bold')
+    title = f'Equity Curve'
+    if spy_history or qqq_history:
+        title += ' vs Benchmarks'
+    title += f' - Backtest #{backtest_id}'
+    plt.title(title, fontsize=14, fontweight='bold')
     ax1.grid(True, alpha=0.3)
     
     # Format x-axis dates
@@ -99,8 +120,8 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     return f"/uploads/charts/{chart_filename}"
 
 def main():
-    if len(sys.argv) != 4:
-        print("Usage: python3 regenerate_chart.py <backtest_id> <equity_history_json> <starting_capital>", file=sys.stderr)
+    if len(sys.argv) < 4 or len(sys.argv) > 6:
+        print("Usage: python3 regenerate_chart.py <backtest_id> <equity_history_json> <starting_capital> [spy_history_json] [qqq_history_json]", file=sys.stderr)
         sys.exit(1)
     
     try:
@@ -108,7 +129,11 @@ def main():
         equity_history = json.loads(sys.argv[2])
         starting_capital = float(sys.argv[3])
         
-        chart_path = regenerate_equity_chart(backtest_id, equity_history, starting_capital)
+        # Optional benchmark data
+        spy_history = json.loads(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] != 'null' else None
+        qqq_history = json.loads(sys.argv[5]) if len(sys.argv) > 5 and sys.argv[5] != 'null' else None
+        
+        chart_path = regenerate_equity_chart(backtest_id, equity_history, starting_capital, spy_history, qqq_history)
         
         # Print the chart path to stdout for the Node.js process to capture
         print(chart_path)

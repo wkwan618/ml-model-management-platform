@@ -11,14 +11,16 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from datetime import datetime
 
-def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfolio"):
+def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfolio", spy_benchmark=None, qqq_benchmark=None):
     """
-    Generate an equity curve chart from backtest results
+    Generate an equity curve chart from backtest results with optional benchmark comparison
     
     Args:
         equity_history: List of {date: str, equity: float}
         output_path: Path to save the chart image
         ticker_list_str: String description of tickers for title
+        spy_benchmark: Optional list of {date: str, equity: float} for SPY benchmark
+        qqq_benchmark: Optional list of {date: str, equity: float} for QQQ benchmark
     """
     if not equity_history or len(equity_history) == 0:
         raise ValueError("No equity history data provided")
@@ -43,8 +45,20 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     fig, ax = plt.subplots(figsize=(14, 7))
     
     # Plot equity curve
-    ax.plot(dates, equity_values, linewidth=2.5, color='#2563eb', label='Portfolio Value')
+    ax.plot(dates, equity_values, linewidth=2.5, color='#2563eb', label='Strategy')
     ax.fill_between(dates, equity_values, starting_equity, alpha=0.15, color='#2563eb')
+    
+    # Plot SPY benchmark if provided
+    if spy_benchmark and len(spy_benchmark) > 0:
+        spy_dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in spy_benchmark]
+        spy_values = [point['equity'] for point in spy_benchmark]
+        ax.plot(spy_dates, spy_values, linewidth=2, color='#16a34a', label='SPY', linestyle='--', alpha=0.8)
+    
+    # Plot QQQ benchmark if provided
+    if qqq_benchmark and len(qqq_benchmark) > 0:
+        qqq_dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in qqq_benchmark]
+        qqq_values = [point['equity'] for point in qqq_benchmark]
+        ax.plot(qqq_dates, qqq_values, linewidth=2, color='#dc2626', label='QQQ', linestyle='--', alpha=0.8)
     
     # Add horizontal line at starting equity
     ax.axhline(y=starting_equity, color='gray', linestyle='--', alpha=0.5, linewidth=1.5, label='Starting Capital')
@@ -109,7 +123,7 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Usage: python3 generate_equity_chart.py '<json_args>'", file=sys.stderr)
-        print("JSON args: {equity_history: [{date, equity}], output_path: str, ticker_list_str: str}", file=sys.stderr)
+        print("JSON args: {equity_history: [{date, equity}], output_path: str, ticker_list_str: str, spy_benchmark: [{date, equity}], qqq_benchmark: [{date, equity}]}", file=sys.stderr)
         sys.exit(1)
     
     try:
@@ -117,12 +131,14 @@ if __name__ == "__main__":
         equity_history = args.get('equity_history', [])
         output_path = args.get('output_path')
         ticker_list_str = args.get('ticker_list_str', 'Portfolio')
+        spy_benchmark = args.get('spy_benchmark')
+        qqq_benchmark = args.get('qqq_benchmark')
         
         if not output_path:
             print(json.dumps({"success": False, "error": "output_path is required"}))
             sys.exit(1)
         
-        result_path = generate_equity_chart(equity_history, output_path, ticker_list_str)
+        result_path = generate_equity_chart(equity_history, output_path, ticker_list_str, spy_benchmark, qqq_benchmark)
         
         print(json.dumps({
             "success": True,

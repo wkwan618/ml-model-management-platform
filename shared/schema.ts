@@ -73,6 +73,8 @@ export const backtests = pgTable("backtests", {
   maxDrawdown: numeric("max_drawdown", { precision: 8, scale: 4 }),
   equityChartPath: text("equity_chart_path"),
   equityHistory: jsonb("equity_history"),
+  spyBenchmark: jsonb("spy_benchmark"),
+  qqqBenchmark: jsonb("qqq_benchmark"),
   aumDeployedPct: numeric("aum_deployed_pct", { precision: 5, scale: 2 }),
   errorMessage: text("error_message"),
   cacheStats: jsonb("cache_stats"),

@@ -1386,7 +1386,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const chartArgs = JSON.stringify({
               equity_history: performance.equityHistory,
               output_path: chartPath,
-              ticker_list_str: tickerArray.join(', ')
+              ticker_list_str: tickerArray.join(', '),
+              spy_benchmark: performance.spyBenchmark || null,
+              qqq_benchmark: performance.qqqBenchmark || null
             });
 
             const chartPython = spawn('python3', [
@@ -1444,6 +1446,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 maxDrawdown: performance.maxDrawdown || null,
                 equityChartPath: finalChartPath,
                 equityHistory: performance.equityHistory || null,
+                spyBenchmark: performance.spyBenchmark || null,
+                qqqBenchmark: performance.qqqBenchmark || null,
                 aumDeployedPct: performance.maxAumDeployedPct || null,
                 cacheStats: cache_stats || null,
                 tickerStats: performance.tickerStats || null

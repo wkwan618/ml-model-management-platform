@@ -59,6 +59,8 @@ export async function regenerateEquityCharts(jobId: number) {
       try {
         // Parse equity history
         const equityHistory = backtest.equityHistory as EquityHistoryPoint[];
+        const spyBenchmark = backtest.spyBenchmark as EquityHistoryPoint[] | null;
+        const qqqBenchmark = backtest.qqqBenchmark as EquityHistoryPoint[] | null;
         
         if (!equityHistory || equityHistory.length === 0) {
           console.log(`Backtest ${backtest.id} has no equity history data, skipping`);
@@ -70,7 +72,9 @@ export async function regenerateEquityCharts(jobId: number) {
         const chartPath = await generateChartFromEquityHistory(
           backtest.id,
           equityHistory,
-          backtest.startingCapital?.toString() || "10000"
+          backtest.startingCapital?.toString() || "10000",
+          spyBenchmark,
+          qqqBenchmark
         );
 
         if (chartPath) {
@@ -135,7 +139,9 @@ export async function regenerateEquityCharts(jobId: number) {
 async function generateChartFromEquityHistory(
   backtestId: number,
   equityHistory: EquityHistoryPoint[],
-  startingCapital: string
+  startingCapital: string,
+  spyBenchmark: EquityHistoryPoint[] | null = null,
+  qqqBenchmark: EquityHistoryPoint[] | null = null
 ): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const scriptPath = path.join(process.cwd(), "server/ml/regenerate_chart.py");
@@ -146,12 +152,27 @@ async function generateChartFromEquityHistory(
       fs.mkdirSync(chartsDir, { recursive: true });
     }
 
-    const pythonProcess = spawn("python3", [
+    const args = [
       scriptPath,
       backtestId.toString(),
       JSON.stringify(equityHistory),
       startingCapital
-    ]);
+    ];
+    
+    // Add benchmark data if available
+    if (spyBenchmark) {
+      args.push(JSON.stringify(spyBenchmark));
+    } else {
+      args.push('null');
+    }
+    
+    if (qqqBenchmark) {
+      args.push(JSON.stringify(qqqBenchmark));
+    } else {
+      args.push('null');
+    }
+
+    const pythonProcess = spawn("python3", args);
 
     let output = "";
     let errorOutput = "";

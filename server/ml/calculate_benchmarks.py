@@ -115,7 +115,12 @@ def main():
         # Calculate QQQ benchmark
         qqq_benchmark = calculate_benchmark_equity('QQQ', start_date, end_date, starting_capital)
         
-        # Output JSON
+        # If both benchmarks failed, exit with error
+        if spy_benchmark is None and qqq_benchmark is None:
+            print("Failed to calculate both SPY and QQQ benchmarks", file=sys.stderr)
+            sys.exit(1)
+        
+        # Output JSON (may contain null for failed benchmarks)
         result = {
             'spyBenchmark': spy_benchmark,
             'qqqBenchmark': qqq_benchmark

@@ -77,19 +77,33 @@ export async function regenerateEquityCharts(jobId: number) {
           );
           
           if (benchmarks) {
-            spyBenchmark = benchmarks.spyBenchmark;
-            qqqBenchmark = benchmarks.qqqBenchmark;
+            // Only update benchmarks that were successfully calculated (non-null)
+            // This preserves existing data if calculation fails for one benchmark
+            const updateData: any = {};
             
-            // Save calculated benchmarks to database
-            await db
-              .update(backtests)
-              .set({
-                spyBenchmark: spyBenchmark,
-                qqqBenchmark: qqqBenchmark
-              })
-              .where(eq(backtests.id, backtest.id));
+            if (!spyBenchmark && benchmarks.spyBenchmark) {
+              spyBenchmark = benchmarks.spyBenchmark;
+              updateData.spyBenchmark = benchmarks.spyBenchmark;
+            }
             
-            console.log(`Saved benchmark data for backtest ${backtest.id}`);
+            if (!qqqBenchmark && benchmarks.qqqBenchmark) {
+              qqqBenchmark = benchmarks.qqqBenchmark;
+              updateData.qqqBenchmark = benchmarks.qqqBenchmark;
+            }
+            
+            // Only update database if we have at least one new benchmark
+            if (Object.keys(updateData).length > 0) {
+              await db
+                .update(backtests)
+                .set(updateData)
+                .where(eq(backtests.id, backtest.id));
+              
+              console.log(`Saved benchmark data for backtest ${backtest.id}: ${Object.keys(updateData).join(', ')}`);
+            } else {
+              console.log(`Benchmark calculation returned no new data for backtest ${backtest.id}`);
+            }
+          } else {
+            console.log(`Benchmark calculation failed for backtest ${backtest.id}, preserving existing data`);
           }
         }
 

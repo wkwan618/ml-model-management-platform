@@ -2002,6 +2002,58 @@ class BacktestEngine:
             print(f"Error getting price for {ticker} on {date_str}: {e}", file=sys.stderr)
             return None
     
+    def _calculate_benchmark_equity(self, benchmark_ticker: str) -> List[Dict]:
+        """
+        Calculate buy-and-hold equity curve for a benchmark (SPY or QQQ)
+        
+        Args:
+            benchmark_ticker: Ticker symbol for the benchmark (e.g., 'SPY', 'QQQ')
+            
+        Returns:
+            List of {date, equity} dictionaries showing benchmark performance
+        """
+        if not self.equity_history or len(self.equity_history) < 2:
+            return []
+        
+        try:
+            # Get start and end dates from equity history
+            start_date = self.equity_history[0]['date']
+            end_date = self.equity_history[-1]['date']
+            starting_capital = self.config.starting_capital
+            
+            print(f"DEBUG: Calculating {benchmark_ticker} benchmark from {start_date} to {end_date}", file=sys.stderr)
+            
+            # Fetch benchmark prices
+            prices = self.fmp_client.getTickerHistoricalPrices(benchmark_ticker, start_date, end_date)
+            
+            if not prices or len(prices) < 2:
+                print(f"WARNING: Insufficient {benchmark_ticker} price data", file=sys.stderr)
+                return []
+            
+            # Get initial price (first trading day)
+            initial_price = prices[0].close
+            shares = starting_capital / initial_price
+            
+            # Build equity curve
+            benchmark_equity = []
+            for price_point in prices:
+                equity = shares * price_point.close
+                benchmark_equity.append({
+                    'date': price_point.date,
+                    'equity': round(equity, 2)
+                })
+            
+            print(f"DEBUG: {benchmark_ticker} benchmark calculated: {len(benchmark_equity)} points", file=sys.stderr)
+            print(f"DEBUG: {benchmark_ticker} return: ${benchmark_equity[0]['equity']:.2f} -> ${benchmark_equity[-1]['equity']:.2f} ({((benchmark_equity[-1]['equity'] / benchmark_equity[0]['equity'] - 1) * 100):.2f}%)", file=sys.stderr)
+            
+            return benchmark_equity
+            
+        except Exception as e:
+            print(f"ERROR: Failed to calculate {benchmark_ticker} benchmark: {e}", file=sys.stderr)
+            import traceback
+            traceback.print_exc(file=sys.stderr)
+            return []
+    
     def _calculate_performance(self) -> Dict:
         """Calculate performance metrics from completed trades"""
         if not self.trades:
@@ -2014,7 +2066,9 @@ class BacktestEngine:
                 'losingTrades': 0,
                 'sharpeRatio': None,
                 'maxDrawdown': None,
-                'equityHistory': self.equity_history
+                'equityHistory': self.equity_history,
+                'spyBenchmark': [],
+                'qqqBenchmark': []
             }
         
         # Filter out blocked trades from performance calculations
@@ -2045,6 +2099,10 @@ class BacktestEngine:
         # Calculate per-ticker statistics
         ticker_stats = self._calculate_ticker_stats()
         
+        # Calculate benchmark performance
+        spy_benchmark = self._calculate_benchmark_equity('SPY')
+        qqq_benchmark = self._calculate_benchmark_equity('QQQ')
+        
         return {
             'totalReturn': round(total_return, 2),
             'totalReturnPct': round(total_return_pct, 2),
@@ -2058,7 +2116,9 @@ class BacktestEngine:
             'maxDrawdown': round(max_drawdown, 2) if max_drawdown is not None else None,
             'maxAumDeployedPct': round(self.max_aum_deployed_pct, 2),
             'tickerStats': ticker_stats,
-            'equityHistory': self.equity_history
+            'equityHistory': self.equity_history,
+            'spyBenchmark': spy_benchmark,
+            'qqqBenchmark': qqq_benchmark
         }
     
     def _calculate_sharpe_ratio(self) -> Optional[float]:

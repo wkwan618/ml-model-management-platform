@@ -472,33 +472,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Determine if we should bypass cache
-      let shouldBypassCache = bypassCache || false;
+      // Determine if we should bypass cache (both prediction and chart)
+      let shouldBypassPredictionCache = bypassCache || false;
+      let shouldBypassChartCache = bypassCache || false;
       
-      // Auto-bypass condition 1: Check if asOfDate is today
+      // Auto-bypass conditions: Check if asOfDate is today, null, or empty
       const today = new Date().toISOString().split('T')[0];
-      if (asOfDate === today) {
-        shouldBypassCache = true;
-        console.log(`Auto-bypass: asOfDate is today (${today})`);
+      let effectiveAsOfDate = asOfDate;
+      
+      if (!asOfDate || asOfDate === '' || asOfDate === today) {
+        shouldBypassPredictionCache = true;
+        shouldBypassChartCache = true;
+        if (!asOfDate || asOfDate === '') {
+          console.log(`Auto-bypass: asOfDate is null or empty, using today (${today})`);
+          effectiveAsOfDate = today;  // Substitute today's date for null/empty
+        } else {
+          console.log(`Auto-bypass: asOfDate is today (${today})`);
+        }
       }
 
       // Check cache first (11.9x faster than fresh generation)
       console.log(`\n==== PREDICTION PROCESS START ====`);
-      console.log(`1. TICKER: ${ticker}, DATE: ${asOfDate}, LOOKBACK: ${lookbackDaysNum} days`);
+      console.log(`1. TICKER: ${ticker}, DATE: ${effectiveAsOfDate}${effectiveAsOfDate !== asOfDate ? ' (adjusted from ' + (asOfDate || 'null') + ')' : ''}, LOOKBACK: ${lookbackDaysNum} days`);
       console.log(`2. MODEL SELECTED: ${selectedModel.name} (ID: ${selectedModel.id})${modelId ? ' [User Selected]' : ' [Main Model]'}`);
-      console.log(`3. BYPASS CACHE: ${shouldBypassCache ? 'YES' : 'NO'}`);
+      console.log(`3. BYPASS PREDICTION CACHE: ${shouldBypassPredictionCache ? 'YES' : 'NO'}`);
+      console.log(`4. BYPASS CHART CACHE: ${shouldBypassChartCache ? 'YES' : 'NO'}`);
       
-      if (!shouldBypassCache) {
-        console.log(`4. CHECKING CACHE...`);
-        const cachedPrediction = await storage.getPrediction(ticker, asOfDate, selectedModel.id);
+      if (!shouldBypassPredictionCache) {
+        console.log(`5. CHECKING PREDICTION CACHE...`);
+        const cachedPrediction = await storage.getPrediction(ticker, effectiveAsOfDate, selectedModel.id);
         
         if (cachedPrediction) {
           // Auto-bypass condition 2: Model ID is different from cached model ID
           if (modelId && cachedPrediction.modelId !== selectedModel.id) {
             console.log(`Auto-bypass: Requested model (${selectedModel.id}) differs from cached model (${cachedPrediction.modelId})`);
-            shouldBypassCache = true;
+            shouldBypassPredictionCache = true;
           } else {
-            console.log(`5. CACHE HIT! Returning cached prediction (ID: ${cachedPrediction.id})`);
+            console.log(`6. CACHE HIT! Returning cached prediction (ID: ${cachedPrediction.id})`);
             
             // Parse numeric values from database strings to match fresh prediction format
             const confidence = typeof cachedPrediction.confidence === 'string' 
@@ -522,7 +532,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               processing_time: 0.0, // Cache retrieval is instant
               lookback_days: lookbackDaysNum,
               ticker: ticker,
-              as_of_date: asOfDate,
+              as_of_date: effectiveAsOfDate,
               prediction_id: cachedPrediction.id,
               cached: true
             });
@@ -530,18 +540,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      console.log(`${shouldBypassCache ? '4' : '5'}. ${shouldBypassCache ? 'CACHE BYPASSED' : 'CACHE MISS'} - Generating fresh prediction`);
+      console.log(`${shouldBypassPredictionCache ? '5' : '6'}. ${shouldBypassPredictionCache ? 'PREDICTION CACHE BYPASSED' : 'CACHE MISS'} - Generating fresh prediction`);
 
       // Calculate start date (lookbackDays + buffer for weekends/holidays)
-      const endDate = new Date(asOfDate);
+      const endDate = new Date(effectiveAsOfDate);
       const startDate = new Date(endDate);
       startDate.setDate(startDate.getDate() - (lookbackDaysNum + 30)); // Add buffer for weekends
       
       const startDateStr = startDate.toISOString().split('T')[0];
-      const endDateStr = asOfDate;
+      const endDateStr = effectiveAsOfDate;
 
-      console.log(`5. MODEL FILE: uploads/${selectedModel.filename}`);
-      console.log(`6. GENERATING CHART: ${ticker} from ${startDateStr} to ${endDateStr}`);
+      console.log(`${shouldBypassPredictionCache ? '6' : '7'}. MODEL FILE: uploads/${selectedModel.filename}`);
+      console.log(`${shouldBypassPredictionCache ? '7' : '8'}. GENERATING CHART: ${ticker} from ${startDateStr} to ${endDateStr}`);
 
       // Generate chart and attempt ML prediction using integrated API
       const startTime = Date.now();
@@ -550,15 +560,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         // Ensure model is available locally (downloads from object storage if needed)
         const modelPath = await ensureModelAvailable(selectedModel.filename);
-        console.log(`7. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
+        console.log(`${shouldBypassPredictionCache ? '8' : '9'}. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
         
         const result = await new Promise<any>((resolve, reject) => {
           const python = spawn('python3', [
             'server/ml/predict_api.py',
             ticker,
-            asOfDate,
+            effectiveAsOfDate,
             lookbackDaysNum.toString(),
-            modelPath
+            modelPath,
+            shouldBypassChartCache.toString()
           ], {
             cwd: process.cwd()
           });
@@ -616,7 +627,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const predictionRecord = await storage.createPrediction({
             modelId: selectedModel.id,
             ticker,
-            asOfDate,
+            asOfDate: effectiveAsOfDate,  // Use effective date (today if null/empty was provided)
             prediction: result.prediction.prediction,
             confidence: result.prediction.confidence,
             upProbability: result.prediction.up_probability,
@@ -634,7 +645,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             processing_time: processingTime,
             lookback_days: lookbackDaysNum,
             ticker: ticker,
-            as_of_date: asOfDate,
+            as_of_date: effectiveAsOfDate,
             effective_as_of_date: result.effective_as_of_date,
             trading_dates: result.trading_dates,
             closing_prices: result.closing_prices,
@@ -1275,11 +1286,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Model is not ready for backtesting" });
       }
 
-      // Validate dates
+      // Validate dates and determine cache bypass
       const fromDateObj = new Date(fromDate);
       const toDateObj = new Date(toDate);
       const today = new Date();
       today.setHours(0, 0, 0, 0); // Reset time to start of day for accurate comparison
+      const todayStr = today.toISOString().split('T')[0];
 
       if (toDateObj <= fromDateObj) {
         return res.status(400).json({ error: "End date must be after start date" });
@@ -1287,6 +1299,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (toDateObj > today) {
         return res.status(400).json({ error: "End date cannot be in the future" });
+      }
+
+      // Auto-bypass cache if toDate is today, null, or empty (for both prediction and chart)
+      let shouldBypassPredictionCache = bypassPredictionCache || false;
+      let shouldBypassChartCache = bypassChartCache || false;
+      
+      if (!toDate || toDate === '' || toDate === todayStr) {
+        shouldBypassPredictionCache = true;
+        shouldBypassChartCache = true;
+        console.log(`Auto-bypass cache: toDate is ${!toDate || toDate === '' ? 'null/empty' : 'today (' + todayStr + ')'}`);
       }
 
       // Create backtest record
@@ -1371,9 +1393,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         price_workers: finalPriceWorkers,
         prediction_workers: finalPredictionWorkers,
         prediction_batch_size: finalBatchSize,
-        // Cache bypass flags
-        bypass_prediction_cache: bypassPredictionCache || false,
-        bypass_chart_cache: bypassChartCache || false
+        // Cache bypass flags (auto-bypass if toDate is today/null/empty)
+        bypass_prediction_cache: shouldBypassPredictionCache,
+        bypass_chart_cache: shouldBypassChartCache
       });
 
       console.log(`Running backtest ${backtest.id} with args:`, backtestArgs);

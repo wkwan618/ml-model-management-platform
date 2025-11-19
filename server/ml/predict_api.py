@@ -30,7 +30,7 @@ def get_memory_usage():
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024  # Convert to MB
 
-def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None, chart_path: str = None, db_url: str = None):
+def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None, chart_path: str = None, db_url: str = None, bypass_chart_cache: bool = False):
     """
     Generate chart and make ML prediction using user's actual models
     Enhanced to handle non-trading days properly
@@ -42,6 +42,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         model_file_path: Path to model file
         chart_path: Optional pre-cached chart path (skips generation if provided)
         db_url: Database URL for saving charts to cache
+        bypass_chart_cache: If True, skip chart cache and force fresh generation
     """
     try:
         # Fetch authentic market data
@@ -128,11 +129,13 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         max_retries = 5
         retry_delay = 0.5
         
-        # Check if chart is provided from cache
-        if chart_path and os.path.exists(chart_path):
+        # Check if chart is provided from cache (unless bypassing cache)
+        if not bypass_chart_cache and chart_path and os.path.exists(chart_path):
             # Use cached chart
             print(f"Using cached chart: {chart_path}", file=sys.stderr)
         else:
+            if bypass_chart_cache:
+                print(f"Chart cache bypassed - generating fresh chart", file=sys.stderr)
             # Generate chart with retry logic for IO errors
             for attempt in range(max_retries):
                 try:
@@ -268,10 +271,10 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
 def main():
     """Command line interface"""
     try:
-        if len(sys.argv) != 5:
+        if len(sys.argv) < 5 or len(sys.argv) > 6:
             print(json.dumps({
                 "success": False,
-                "error": "Usage: python predict_api.py <ticker> <as_of_date> <lookback_days> <model_path>"
+                "error": "Usage: python predict_api.py <ticker> <as_of_date> <lookback_days> <model_path> [bypass_chart_cache]"
             }))
             sys.exit(1)
         
@@ -279,8 +282,9 @@ def main():
         as_of_date = sys.argv[2]
         lookback_days = int(sys.argv[3])
         model_path = sys.argv[4] if sys.argv[4] != "null" else None
+        bypass_chart_cache = sys.argv[5].lower() == "true" if len(sys.argv) > 5 else False
         
-        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path)
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path, bypass_chart_cache=bypass_chart_cache)
         print(json.dumps(result))
     except Exception as e:
         # Ensure we always output valid JSON even on unexpected errors

@@ -39,6 +39,9 @@ The application employs a modern full-stack architecture, separating frontend, b
 - **Deployment**: Configured for Replit with autoscale, Node.js 20, PostgreSQL 16, Vite, ESBuild, and Drizzle migrations.
 
 ## Recent Changes
+**November 19, 2025:**
+- Fixed MTD and YTD calculation bug: Monthly returns now correctly calculated using equity curve (end of month - start of month) / start of month instead of incorrectly summing P&L percentages. YTD now properly uses (year end equity - year start equity) / year start equity, accounting for compounding effects. Previous implementation incorrectly added percentages, ignoring compounding.
+
 **November 16, 2025:**
 - Implemented SPY and QQQ benchmark comparison: Backtests now automatically calculate buy-and-hold equity curves for S&P 500 (SPY) and Nasdaq-100 (QQQ) using same starting capital. Charts display strategy vs benchmarks with distinct styling (strategy: solid blue, SPY: dashed green, QQQ: dashed red).
 - Added automatic benchmark backfilling during chart regeneration: Old backtests without benchmark data automatically fetch SPY/QQQ prices and calculate benchmarks on-demand when charts are regenerated via admin panel. System preserves existing benchmarks if API fails, supports partial success scenarios, and prevents destructive overwrites.

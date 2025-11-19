@@ -41,6 +41,7 @@ The application employs a modern full-stack architecture, separating frontend, b
 ## Recent Changes
 **November 19, 2025:**
 - Fixed MTD and YTD calculation bug: Monthly returns now correctly calculated using equity curve (end of month - start of month) / start of month instead of incorrectly summing P&L percentages. YTD now properly uses (year end equity - year start equity) / year start equity, accounting for compounding effects. Previous implementation incorrectly added percentages, ignoring compounding.
+- Enhanced retry resilience: Increased retry attempts from 3 to 5 with longer exponential backoff (0.5s→8s) for all filesystem operations. Extended retry coverage to include chart generation, cache persistence, and base64 encoding in addition to ML prediction operations. Handles Errno 5 IO errors comprehensively under production load.
 
 **November 16, 2025:**
 - Implemented SPY and QQQ benchmark comparison: Backtests now automatically calculate buy-and-hold equity curves for S&P 500 (SPY) and Nasdaq-100 (QQQ) using same starting capital. Charts display strategy vs benchmarks with distinct styling (strategy: solid blue, SPY: dashed green, QQQ: dashed red).

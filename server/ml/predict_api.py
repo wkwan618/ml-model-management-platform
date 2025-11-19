@@ -123,61 +123,87 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         volumes = stack['volume'].tolist()
         moving_averages = stack['movingAverage'].tolist()
         
+        # Add retry logic for chart generation and filesystem operations
+        import time
+        max_retries = 5
+        retry_delay = 0.5
+        
         # Check if chart is provided from cache
         if chart_path and os.path.exists(chart_path):
             # Use cached chart
             print(f"Using cached chart: {chart_path}", file=sys.stderr)
         else:
-            # Generate chart using user's exact createOneChart function
-            folder_path = "uploads/charts/cache"
-            file_name = f"{ticker}_{as_of_date}_{lookback_days}day"
-            
-            # Ensure the cache directory exists
-            if not os.path.exists(folder_path):
-                os.makedirs(folder_path, exist_ok=True)
-            
-            chart_result = createOneChart(
-                tradingDates=trading_dates,
-                closes=closes,
-                volumes=volumes,
-                opens=opens,
-                highs=highs,
-                lows=lows,
-                movingAverages=moving_averages,
-                lookbackDays=lookback_days,
-                folderPath=folder_path,
-                fileName=file_name,
-                forceClean=True
-            )
-            
-            chart_path = f"{folder_path}/{file_name}.png"
-            
-            # Verify chart was created
-            if not os.path.exists(chart_path):
-                raise Exception(f"Chart generation failed - file not found: {chart_path}")
-            
-            # Save to cache if db_url is provided
-            if db_url:
-                from backtest_engine import _save_chart_to_cache
-                _save_chart_to_cache(ticker, as_of_date, lookback_days, chart_path, db_url)
+            # Generate chart with retry logic for IO errors
+            for attempt in range(max_retries):
+                try:
+                    # Generate chart using user's exact createOneChart function
+                    folder_path = "uploads/charts/cache"
+                    file_name = f"{ticker}_{as_of_date}_{lookback_days}day"
+                    
+                    # Ensure the cache directory exists
+                    if not os.path.exists(folder_path):
+                        os.makedirs(folder_path, exist_ok=True)
+                    
+                    chart_result = createOneChart(
+                        tradingDates=trading_dates,
+                        closes=closes,
+                        volumes=volumes,
+                        opens=opens,
+                        highs=highs,
+                        lows=lows,
+                        movingAverages=moving_averages,
+                        lookbackDays=lookback_days,
+                        folderPath=folder_path,
+                        fileName=file_name,
+                        forceClean=True
+                    )
+                    
+                    chart_path = f"{folder_path}/{file_name}.png"
+                    
+                    # Verify chart was created
+                    if not os.path.exists(chart_path):
+                        raise Exception(f"Chart generation failed - file not found: {chart_path}")
+                    
+                    # Save to cache if db_url is provided
+                    if db_url:
+                        from backtest_engine import _save_chart_to_cache
+                        _save_chart_to_cache(ticker, as_of_date, lookback_days, chart_path, db_url)
+                    
+                    break  # Success, exit retry loop
+                    
+                except OSError as e:
+                    # IO errors (including Errno 5) can happen under heavy load during chart generation
+                    if attempt < max_retries - 1:
+                        print(f"Chart generation attempt {attempt + 1} failed with {e}, retrying in {retry_delay}s", file=sys.stderr)
+                        time.sleep(retry_delay)
+                        retry_delay *= 2
+                    else:
+                        raise  # Final attempt failed, re-raise the exception
         
-        # Convert chart to base64 for direct inclusion in response
+        # Convert chart to base64 for direct inclusion in response with retry logic
         chart_image_base64 = None
-        try:
-            import base64
-            with open(chart_path, 'rb') as img_file:
-                chart_image_base64 = base64.b64encode(img_file.read()).decode('utf-8')
-        except Exception as e:
-            print(f"Error encoding chart to base64: {e}", file=sys.stderr)
+        retry_delay = 0.5
+        for attempt in range(max_retries):
+            try:
+                import base64
+                with open(chart_path, 'rb') as img_file:
+                    chart_image_base64 = base64.b64encode(img_file.read()).decode('utf-8')
+                break  # Success, exit retry loop
+            except OSError as e:
+                if attempt < max_retries - 1:
+                    print(f"Base64 encoding attempt {attempt + 1} failed with {e}, retrying in {retry_delay}s", file=sys.stderr)
+                    time.sleep(retry_delay)
+                    retry_delay *= 2
+                else:
+                    # Log error but don't fail the entire prediction
+                    print(f"Error encoding chart to base64 after {max_retries} attempts: {e}", file=sys.stderr)
         
         # Check if ML models are available and model file exists
         # Import ML prediction functionality (outside retry loop to avoid PyTorch re-registration)
         from predictor import predict_with_model, predict_with_loaded_model
         
-        # Add retry logic for filesystem operations that can fail under heavy load
-        import time
-        max_retries = 3
-        retry_delay = 0.2
+        # Add retry logic for ML prediction operations that can fail under heavy load
+        retry_delay = 0.5
         
         for attempt in range(max_retries):
             try:
@@ -197,7 +223,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             except OSError as e:
                 # IO errors (including Errno 5) can happen under heavy load
                 if attempt < max_retries - 1:
-                    print(f"Filesystem operation attempt {attempt + 1} failed with {e}, retrying in {retry_delay}s", file=sys.stderr)
+                    print(f"ML prediction attempt {attempt + 1} failed with {e}, retrying in {retry_delay}s", file=sys.stderr)
                     time.sleep(retry_delay)
                     retry_delay *= 2
                 else:

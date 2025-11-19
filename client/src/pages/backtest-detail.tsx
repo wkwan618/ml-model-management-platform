@@ -666,7 +666,7 @@ export default function BacktestDetailPage() {
                     <tbody>
                       {monthlyPerformance.years.map(year => {
                         const yearDataObj = monthlyPerformance.data[year] || {};
-                        const ytd = Object.values(yearDataObj).reduce((sum, val) => sum + val, 0);
+                        const ytd = monthlyPerformance.ytdData[year] || 0;
                         
                         return (
                           <tr key={year} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">

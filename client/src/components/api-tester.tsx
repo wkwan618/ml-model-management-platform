@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { TrendingUp, CheckCircle, XCircle } from "lucide-react";
 import { Model } from "@shared/schema";
@@ -19,6 +20,7 @@ interface TestState {
   asOfDate: string;
   lookbackDays: string;
   modelId: string | null;
+  bypassCache: boolean;
   testing: boolean;
   response: any;
   error: string | null;
@@ -30,6 +32,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
     asOfDate: new Date().toISOString().split('T')[0], // Today's date
     lookbackDays: "20",
     modelId: null,
+    bypassCache: false,
     testing: false,
     response: null,
     error: null,
@@ -38,11 +41,12 @@ export default function ApiTester({ models }: ApiTesterProps) {
   const { toast } = useToast();
 
   const testMutation = useMutation({
-    mutationFn: async (data: { ticker: string; asOfDate: string; lookbackDays: string; modelId?: string | null }) => {
+    mutationFn: async (data: { ticker: string; asOfDate: string; lookbackDays: string; modelId?: string | null; bypassCache?: boolean }) => {
       const payload: any = {
         ticker: data.ticker,
         asOfDate: data.asOfDate,
         lookbackDays: data.lookbackDays,
+        bypassCache: data.bypassCache ?? false,
       };
       if (data.modelId) {
         payload.modelId = parseInt(data.modelId);
@@ -84,6 +88,7 @@ export default function ApiTester({ models }: ApiTesterProps) {
       asOfDate: testState.asOfDate,
       lookbackDays: testState.lookbackDays,
       modelId: testState.modelId,
+      bypassCache: testState.bypassCache,
     });
   };
 
@@ -167,10 +172,30 @@ export default function ApiTester({ models }: ApiTesterProps) {
                 </p>
               </div>
               
+              <div className="flex items-center justify-between p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="flex-1">
+                  <Label htmlFor="bypass-cache" className="text-sm font-medium text-gray-900 cursor-pointer">
+                    Bypass Cache
+                  </Label>
+                  <p className="text-xs text-gray-600 mt-0.5">
+                    {testState.bypassCache 
+                      ? "Force fresh prediction and chart generation" 
+                      : "Use cached data if available (faster)"}
+                  </p>
+                </div>
+                <Switch
+                  id="bypass-cache"
+                  data-testid="switch-bypass-cache"
+                  checked={testState.bypassCache}
+                  onCheckedChange={(checked) => setTestState(prev => ({ ...prev, bypassCache: checked }))}
+                />
+              </div>
+              
               <Button
                 onClick={handleTest}
                 disabled={testState.testing || !testState.ticker.trim() || !testState.asOfDate}
                 className="w-full"
+                data-testid="button-run-prediction"
               >
                 {testState.testing ? "Generating Chart & Running Prediction..." : "Run Prediction"}
               </Button>
@@ -234,6 +259,12 @@ export default function ApiTester({ models }: ApiTesterProps) {
                         <span className="text-gray-600">Processing Time:</span>
                         <span className="font-medium text-gray-900">
                           {testState.response.processing_time ? `${testState.response.processing_time.toFixed(2)}s` : 'N/A'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Cache Status:</span>
+                        <span className={`font-medium ${testState.response.cached ? 'text-blue-600' : 'text-orange-600'}`}>
+                          {testState.response.cached ? '✓ Cached (Fast)' : '⟳ Fresh Generation'}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">

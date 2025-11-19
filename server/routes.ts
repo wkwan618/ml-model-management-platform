@@ -1048,35 +1048,96 @@ export async function registerRoutes(app: Express): Promise<Server> {
             : "0.00"
         },
         monthlyPerformance: (() => {
-          if (trades.length === 0 || !backtest.startingCapital) {
+          if (!backtest.equityHistory || !backtest.startingCapital) {
             return { years: [], data: {} };
           }
 
-          const startingCapital = parseFloat(backtest.startingCapital);
-          const monthlyPnL: { [key: string]: number } = {};
+          const equityHistory = backtest.equityHistory as Array<{ date: string; equity: number }>;
+          if (equityHistory.length === 0) {
+            return { years: [], data: {} };
+          }
 
-          // Group trades by month based on exit date
-          trades.forEach(trade => {
-            const exitDate = new Date(trade.exitDate);
-            const yearMonth = `${exitDate.getFullYear()}-${String(exitDate.getMonth() + 1).padStart(2, '0')}`;
-            monthlyPnL[yearMonth] = (monthlyPnL[yearMonth] || 0) + parseFloat(trade.pnl || "0");
+          // Sort equity history by date
+          const sortedHistory = [...equityHistory].sort((a, b) => 
+            new Date(a.date).getTime() - new Date(b.date).getTime()
+          );
+
+          // Group equity points by year-month and track first/last values
+          const monthlyEquity: { [yearMonth: string]: { first: number; last: number; firstDate: string; lastDate: string } } = {};
+
+          sortedHistory.forEach(point => {
+            const date = new Date(point.date);
+            const yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+            
+            if (!monthlyEquity[yearMonth]) {
+              // First point in this month
+              monthlyEquity[yearMonth] = {
+                first: point.equity,
+                last: point.equity,
+                firstDate: point.date,
+                lastDate: point.date
+              };
+            } else {
+              // Update last value (since we're iterating in sorted order, this is always later)
+              monthlyEquity[yearMonth].last = point.equity;
+              monthlyEquity[yearMonth].lastDate = point.date;
+            }
           });
 
-          // Organize by year and month
+          // Calculate monthly returns properly using equity changes
           const yearData: { [year: number]: { [month: number]: number } } = {};
           const years = new Set<number>();
 
-          Object.entries(monthlyPnL).forEach(([yearMonth, pnl]) => {
+          // Sort year-months chronologically
+          const sortedYearMonths = Object.keys(monthlyEquity).sort();
+
+          sortedYearMonths.forEach(yearMonth => {
             const [year, month] = yearMonth.split('-').map(Number);
+            const monthData = monthlyEquity[yearMonth];
+            
+            // Monthly return = (last equity - first equity) / first equity
+            // This properly captures the return within the month
+            const monthReturn = ((monthData.last - monthData.first) / monthData.first) * 100;
+            
             years.add(year);
             if (!yearData[year]) yearData[year] = {};
-            yearData[year][month] = (pnl / startingCapital) * 100; // Convert to %
+            yearData[year][month] = monthReturn;
           });
 
           // Calculate YTD for each year
           const yearsWithYtd = Array.from(years).sort((a, b) => b - a).map(year => {
             const monthlyData = yearData[year] || {};
-            const ytd = Object.values(monthlyData).reduce((sum, val) => sum + val, 0);
+            
+            // Find first and last month in this year that have data
+            const currentYearMonths = Object.keys(monthlyData).map(Number).sort((a, b) => a - b);
+            
+            if (currentYearMonths.length === 0) {
+              return {
+                year,
+                months: {
+                  jan: null, feb: null, mar: null, apr: null,
+                  may: null, jun: null, jul: null, aug: null,
+                  sep: null, oct: null, nov: null, dec: null
+                },
+                ytd: 0
+              };
+            }
+            
+            const firstMonth = currentYearMonths[0];
+            const lastMonth = currentYearMonths[currentYearMonths.length - 1];
+            
+            const firstMonthKey = `${year}-${String(firstMonth).padStart(2, '0')}`;
+            const lastMonthKey = `${year}-${String(lastMonth).padStart(2, '0')}`;
+            
+            // Year start equity is the first equity value in the first month of this year
+            const yearStartEquity = monthlyEquity[firstMonthKey].first;
+            
+            // Year end equity is the last equity value in the last month of this year
+            const yearEndEquity = monthlyEquity[lastMonthKey].last;
+            
+            // YTD = (year end equity - year start equity) / year start equity
+            const ytd = ((yearEndEquity - yearStartEquity) / yearStartEquity) * 100;
+            
             return {
               year,
               months: {
@@ -1099,7 +1160,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           return {
             years: yearsWithYtd,
-            description: "Monthly returns as percentage of starting capital"
+            description: "Monthly returns with proper compounding"
           };
         })(),
         cacheStats: backtest.cacheStats || null

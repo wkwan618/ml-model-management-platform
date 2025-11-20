@@ -168,30 +168,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
         inputSize: null,
       });
 
-      // Simulate model loading process
-      setTimeout(async () => {
+      // Validate model asynchronously using Python script
+      (async () => {
         try {
-          // Simulate model validation and loading
-          const inputSizes = ["32x15", "64x60", "96x180"];
-          const randomInputSize = inputSizes[Math.floor(Math.random() * inputSizes.length)];
+          // Call Python validation script
+          const pythonProcess = spawn('python3', [
+            'server/ml/validate_model.py',
+            req.file!.path
+          ]);
           
-          await storage.updateModel(model.id, {
-            status: "ready",
-            inputSize: randomInputSize,
-            confidence: 0.8 + Math.random() * 0.2, // Random confidence between 0.8-1.0
+          let stdout = '';
+          let stderr = '';
+          
+          pythonProcess.stdout.on('data', (data) => {
+            stdout += data.toString();
           });
           
-          // Only set as main model if replacing existing or no main model exists
-          if (willBeMainModel) {
-            await storage.setMainModel(model.id, lookbackDays);
-          }
+          pythonProcess.stderr.on('data', (data) => {
+            stderr += data.toString();
+          });
+          
+          // Handle spawn failures (e.g., python3 not found, permission denied)
+          pythonProcess.on('error', async (err) => {
+            await storage.updateModel(model.id, {
+              status: "error",
+              errorMessage: `Failed to start validation: ${err.message}`,
+            });
+            console.error(`Model ${model.id} validation spawn error:`, err);
+          });
+          
+          pythonProcess.on('close', async (code) => {
+            try {
+              // Parse validation result (JSON output on both success and failure)
+              let result;
+              try {
+                result = JSON.parse(stdout);
+              } catch (parseError) {
+                // Couldn't parse JSON - use stderr as fallback
+                const errorMsg = stderr || "Model validation script failed";
+                await storage.updateModel(model.id, {
+                  status: "error",
+                  errorMessage: errorMsg.substring(0, 500),
+                });
+                console.error(`Model ${model.id} validation parse error:`, parseError);
+                return;
+              }
+              
+              if (result.success) {
+                // Model is valid, update with real metadata
+                const updateData: any = {
+                  status: "ready",
+                };
+                
+                if (result.metadata.input_size) {
+                  updateData.inputSize = result.metadata.input_size;
+                }
+                
+                // Set a confidence based on whether we could verify inference
+                if (result.metadata.warning) {
+                  updateData.confidence = 0.75; // Lower confidence if we couldn't fully validate
+                } else {
+                  updateData.confidence = 0.85; // Higher confidence for fully validated models
+                }
+                
+                await storage.updateModel(model.id, updateData);
+                
+                // Only set as main model if replacing existing or no main model exists
+                if (willBeMainModel) {
+                  await storage.setMainModel(model.id, lookbackDays);
+                }
+                
+                console.log(`Model ${model.id} validated successfully: ${result.metadata.input_size || 'unknown size'}`);
+              } else {
+                // Validation failed - use detailed error message from Python script
+                await storage.updateModel(model.id, {
+                  status: "error",
+                  errorMessage: result.error || "Model validation failed",
+                });
+                console.error(`Model ${model.id} validation failed: ${result.error}`);
+              }
+            } catch (error) {
+              // Unexpected error during status update
+              console.error(`Model ${model.id} validation update error:`, error);
+            }
+          });
         } catch (error) {
           await storage.updateModel(model.id, {
             status: "error",
-            errorMessage: "Failed to load model",
+            errorMessage: "Failed to start validation",
           });
+          console.error(`Model ${model.id} validation startup error:`, error);
         }
-      }, 2000 + Math.random() * 3000); // 2-5 seconds
+      })();
 
       res.json({ model });
     } catch (error) {

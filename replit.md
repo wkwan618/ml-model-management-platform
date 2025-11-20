@@ -39,6 +39,9 @@ The application employs a modern full-stack architecture, separating frontend, b
 - **Deployment**: Configured for Replit with autoscale, Node.js 20, PostgreSQL 16, Vite, ESBuild, and Drizzle migrations.
 
 ## Recent Changes
+**November 20, 2025:**
+- Implemented real PyTorch model validation: Upload endpoint now validates models using Python script (`validate_model.py`) instead of simulated validation. System verifies uploaded files are actual PyTorch models (not state dictionaries), extracts real metadata (input size, parameter count), tests forward pass with common chart sizes, and provides detailed error messages for failures. Prevents models from being stuck in "uploading" status through comprehensive error handling (spawn failures, validation failures, parse errors). Status changes to "ready" only after successful validation with real metadata, or "error" with actionable feedback for rejected uploads.
+
 **November 19, 2025:**
 - Fixed MTD and YTD calculation bug: Monthly returns now correctly calculated using equity curve (end of month - start of month) / start of month instead of incorrectly summing P&L percentages. YTD now properly uses (year end equity - year start equity) / year start equity, accounting for compounding effects. Previous implementation incorrectly added percentages, ignoring compounding.
 - Enhanced retry resilience: Increased retry attempts from 3 to 5 with longer exponential backoff (0.5s→8s) for all filesystem operations. Extended retry coverage to include chart generation, cache persistence, and base64 encoding in addition to ML prediction operations. Handles Errno 5 IO errors comprehensively under production load.

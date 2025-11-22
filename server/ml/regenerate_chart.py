@@ -20,7 +20,7 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     
     Args:
         backtest_id: The backtest ID
-        equity_history: List of {date, equity, aumDeployedPct} objects
+        equity_history: List of {date, equity, aumDeployedPct, upPredictionPct} objects
         starting_capital: Starting capital for the backtest
         spy_history: Optional list of {date, equity} objects for SPY benchmark
         qqq_history: Optional list of {date, equity} objects for QQQ benchmark
@@ -31,10 +31,11 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     if not equity_history:
         raise ValueError("Equity history is empty")
     
-    # Extract dates, equity values, and AUM percentages
+    # Extract dates, equity values, AUM percentages, and Up prediction percentages
     dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in equity_history]
     equity_values = [point['equity'] for point in equity_history]
     aum_pct_values = [point.get('aumDeployedPct', 0) for point in equity_history]
+    up_pred_pct_values = [point.get('upPredictionPct', 0) for point in equity_history]
     
     # Create figure and primary axis for equity
     fig, ax1 = plt.subplots(figsize=(12, 6))
@@ -72,16 +73,21 @@ def regenerate_equity_chart(backtest_id: int, equity_history: list, starting_cap
     # Format left y-axis as currency
     ax1.yaxis.set_major_formatter(FuncFormatter(lambda x, p: f'${x:,.0f}'))
     
-    # Create secondary y-axis for AUM deployment %
+    # Create secondary y-axis for AUM deployment % and Up prediction %
     ax2 = ax1.twinx()
     color_aum = '#9333ea'
-    ax2.set_ylabel('AUM Deployed (%)', fontsize=12, color=color_aum)
+    color_up_pred = '#ea580c'
+    ax2.set_ylabel('AUM Deployed (%) / Up Prediction (%)', fontsize=12, color='black')
     ax2.plot(dates, aum_pct_values, linewidth=1.5, color=color_aum, label='AUM Deployed %', alpha=0.6, linestyle=':')
-    ax2.tick_params(axis='y', labelcolor=color_aum)
+    ax2.plot(dates, up_pred_pct_values, linewidth=1.5, color=color_up_pred, label='Up Prediction %', alpha=0.7, linestyle='-.')
+    ax2.tick_params(axis='y', labelcolor='black')
     
-    # Set AUM y-axis limits
-    if max(aum_pct_values) > 0:
-        ax2.set_ylim(0, max(aum_pct_values) * 1.1)  # 10% padding above max
+    # Set y-axis limits for both percentage metrics (0-100%)
+    max_pct = max(max(aum_pct_values) if aum_pct_values else 0, max(up_pred_pct_values) if up_pred_pct_values else 0)
+    if max_pct > 0:
+        ax2.set_ylim(0, min(110, max_pct * 1.1))  # Cap at 110% with 10% padding
+    else:
+        ax2.set_ylim(0, 100)
     
     # Format right y-axis as percentage
     ax2.yaxis.set_major_formatter(FuncFormatter(lambda x, p: f'{x:.0f}%'))

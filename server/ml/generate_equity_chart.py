@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
+from matplotlib.ticker import FuncFormatter
 from datetime import datetime
 
 def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfolio", spy_benchmark=None, qqq_benchmark=None):
@@ -16,7 +17,7 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     Generate an equity curve chart from backtest results with optional benchmark comparison
     
     Args:
-        equity_history: List of {date: str, equity: float}
+        equity_history: List of {date: str, equity: float, aumDeployedPct: float, upPredictionPct: float}
         output_path: Path to save the chart image
         ticker_list_str: String description of tickers for title
         spy_benchmark: Optional list of {date: str, equity: float} for SPY benchmark
@@ -28,9 +29,11 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     # Ensure output directory exists
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     
-    # Extract dates and equity values
+    # Extract dates, equity values, AUM percentages, and Up prediction percentages
     dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in equity_history]
     equity_values = [point['equity'] for point in equity_history]
+    aum_pct_values = [point.get('aumDeployedPct', 0) for point in equity_history]
+    up_pred_pct_values = [point.get('upPredictionPct', 0) for point in equity_history]
     
     # Calculate returns
     starting_equity = equity_values[0]
@@ -42,33 +45,33 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     ticker_display = f"{ticker_count} Tickers" if ticker_count > 3 else ticker_list_str
     
     # Create figure with larger size for better readability
-    fig, ax = plt.subplots(figsize=(14, 7))
+    fig, ax1 = plt.subplots(figsize=(14, 7))
     
-    # Plot equity curve
-    ax.plot(dates, equity_values, linewidth=2.5, color='#2563eb', label='Strategy')
-    ax.fill_between(dates, equity_values, starting_equity, alpha=0.15, color='#2563eb')
+    # Plot equity curve on primary y-axis
+    ax1.plot(dates, equity_values, linewidth=2.5, color='#2563eb', label='Strategy')
+    ax1.fill_between(dates, equity_values, starting_equity, alpha=0.15, color='#2563eb')
     
     # Plot SPY benchmark if provided
     if spy_benchmark and len(spy_benchmark) > 0:
         spy_dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in spy_benchmark]
         spy_values = [point['equity'] for point in spy_benchmark]
-        ax.plot(spy_dates, spy_values, linewidth=2, color='#16a34a', label='SPY', linestyle='--', alpha=0.8)
+        ax1.plot(spy_dates, spy_values, linewidth=2, color='#16a34a', label='SPY', linestyle='--', alpha=0.8)
     
     # Plot QQQ benchmark if provided
     if qqq_benchmark and len(qqq_benchmark) > 0:
         qqq_dates = [datetime.strptime(point['date'], '%Y-%m-%d') for point in qqq_benchmark]
         qqq_values = [point['equity'] for point in qqq_benchmark]
-        ax.plot(qqq_dates, qqq_values, linewidth=2, color='#dc2626', label='QQQ', linestyle='--', alpha=0.8)
+        ax1.plot(qqq_dates, qqq_values, linewidth=2, color='#dc2626', label='QQQ', linestyle='--', alpha=0.8)
     
     # Add horizontal line at starting equity
-    ax.axhline(y=starting_equity, color='gray', linestyle='--', alpha=0.5, linewidth=1.5, label='Starting Capital')
+    ax1.axhline(y=starting_equity, color='gray', linestyle='--', alpha=0.5, linewidth=1.5, label='Starting Capital')
     
-    # Formatting
-    ax.set_xlabel('Date', fontsize=13, fontweight='semibold')
-    ax.set_ylabel('Portfolio Value', fontsize=13, fontweight='semibold')
+    # Formatting primary y-axis
+    ax1.set_xlabel('Date', fontsize=13, fontweight='semibold')
+    ax1.set_ylabel('Portfolio Value', fontsize=13, fontweight='semibold')
     
     # Improved title - shorter and cleaner
-    ax.set_title(f'Backtest Equity Curve — {ticker_display}\n'
+    ax1.set_title(f'Backtest Equity Curve — {ticker_display}\n'
                 f'Return: ${ending_equity - starting_equity:,.2f} ({total_return_pct:+.2f}%) • '
                 f'Starting: ${starting_equity:,.2f} • Ending: ${ending_equity:,.2f}', 
                 fontsize=15, fontweight='bold', pad=20)
@@ -82,32 +85,52 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
         else:
             return f'${x:,.0f}'
     
-    ax.yaxis.set_major_formatter(plt.FuncFormatter(currency_formatter))
+    ax1.yaxis.set_major_formatter(FuncFormatter(currency_formatter))
+    
+    # Create secondary y-axis for AUM deployment % and Up prediction %
+    ax2 = ax1.twinx()
+    color_aum = '#9333ea'
+    color_up_pred = '#ea580c'
+    ax2.set_ylabel('AUM Deployed (%) / Up Prediction (%)', fontsize=11, fontweight='semibold')
+    ax2.plot(dates, aum_pct_values, linewidth=1.5, color=color_aum, label='AUM Deployed %', alpha=0.6, linestyle=':')
+    ax2.plot(dates, up_pred_pct_values, linewidth=1.5, color=color_up_pred, label='Up Prediction %', alpha=0.7, linestyle='-.')
+    
+    # Set y-axis limits for both percentage metrics (0-100%)
+    max_pct = max(max(aum_pct_values) if aum_pct_values else 0, max(up_pred_pct_values) if up_pred_pct_values else 0)
+    if max_pct > 0:
+        ax2.set_ylim(0, min(110, max_pct * 1.1))  # Cap at 110% with 10% padding
+    else:
+        ax2.set_ylim(0, 100)
+    
+    # Format right y-axis as percentage
+    ax2.yaxis.set_major_formatter(FuncFormatter(lambda x, p: f'{x:.0f}%'))
     
     # Format x-axis dates - show fewer labels for clarity
     date_range = (dates[-1] - dates[0]).days
     if date_range > 365:
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %Y'))
-        ax.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+        ax1.xaxis.set_major_formatter(mdates.DateFormatter('%b %Y'))
+        ax1.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
     elif date_range > 90:
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
-        ax.xaxis.set_major_locator(mdates.WeekdayLocator(interval=2))
+        ax1.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+        ax1.xaxis.set_major_locator(mdates.WeekdayLocator(interval=2))
     else:
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%m/%d'))
-        ax.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, date_range // 10)))
+        ax1.xaxis.set_major_formatter(mdates.DateFormatter('%m/%d'))
+        ax1.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, date_range // 10)))
     
     # Rotate date labels less aggressively
     plt.xticks(rotation=30, ha='right')
     
     # Grid - more subtle and professional
-    ax.grid(True, alpha=0.25, linestyle='--', linewidth=0.8, color='gray')
-    ax.set_axisbelow(True)  # Grid behind the plot
+    ax1.grid(True, alpha=0.25, linestyle='--', linewidth=0.8, color='gray')
+    ax1.set_axisbelow(True)  # Grid behind the plot
     
-    # Legend with better styling
-    ax.legend(loc='upper left', framealpha=0.95, fontsize=11, edgecolor='gray')
+    # Combined legend with both axes
+    lines1, labels1 = ax1.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    ax1.legend(lines1 + lines2, labels1 + labels2, loc='upper left', framealpha=0.95, fontsize=11, edgecolor='gray')
     
     # Add subtle background color
-    ax.set_facecolor('#fafafa')
+    ax1.set_facecolor('#fafafa')
     fig.patch.set_facecolor('white')
     
     # Tight layout to prevent label cutoff

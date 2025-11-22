@@ -96,28 +96,49 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     ax2.set_ylabel('AUM Deployed (%) / Up Prediction (%)', fontsize=11, fontweight='semibold')
     ax2.plot(dates, aum_pct_values, linewidth=1.5, color=color_aum, label='AUM Deployed %', alpha=0.6, linestyle=':')
     
-    # Smooth the Up Prediction % line using spline interpolation
-    if len(up_pred_pct_values) > 3:  # Need at least 4 points for spline
-        # Convert dates to numeric for interpolation
-        dates_numeric = mdates.date2num(dates)
+    # Plot Up Prediction % line with gaps at zero values (no data)
+    # Replace zeros with NaN so the line breaks instead of connecting through zero
+    up_pred_pct_clean = [np.nan if val == 0 else val for val in up_pred_pct_values]
+    
+    # Smooth the Up Prediction % line using spline interpolation (only non-zero segments)
+    if len([v for v in up_pred_pct_clean if not np.isnan(v)]) > 3:  # Need at least 4 non-NaN points for spline
+        # Find continuous segments (non-zero groups)
+        segments = []
+        current_segment_dates = []
+        current_segment_values = []
         
-        # Create more points for smooth curve
-        dates_smooth = np.linspace(dates_numeric[0], dates_numeric[-1], len(dates) * 3)
+        for i, (date, val) in enumerate(zip(dates, up_pred_pct_clean)):
+            if not np.isnan(val):
+                current_segment_dates.append(date)
+                current_segment_values.append(val)
+            else:
+                if len(current_segment_values) > 0:
+                    segments.append((current_segment_dates.copy(), current_segment_values.copy()))
+                    current_segment_dates = []
+                    current_segment_values = []
         
-        # Apply spline interpolation
-        spl = make_interp_spline(dates_numeric, up_pred_pct_values, k=3)
-        up_pred_smooth = spl(dates_smooth)
+        # Don't forget the last segment
+        if len(current_segment_values) > 0:
+            segments.append((current_segment_dates, current_segment_values))
         
-        # Clip to valid percentage range (0-100)
-        up_pred_smooth = np.clip(up_pred_smooth, 0, 100)
+        # Plot each segment with smoothing
+        for seg_dates, seg_values in segments:
+            if len(seg_values) > 3:  # Smooth if enough points
+                dates_numeric = mdates.date2num(seg_dates)
+                dates_smooth = np.linspace(dates_numeric[0], dates_numeric[-1], len(seg_dates) * 3)
+                spl = make_interp_spline(dates_numeric, seg_values, k=3)
+                values_smooth = spl(dates_smooth)
+                values_smooth = np.clip(values_smooth, 0, 100)
+                dates_smooth_converted = mdates.num2date(dates_smooth)
+                ax2.plot(dates_smooth_converted, values_smooth, linewidth=2, color=color_up_pred, alpha=0.8, linestyle='-')
+            else:  # Not enough points, plot as-is
+                ax2.plot(seg_dates, seg_values, linewidth=2, color=color_up_pred, alpha=0.8, linestyle='-')
         
-        # Convert back to dates
-        dates_smooth_converted = mdates.num2date(dates_smooth)
-        
-        ax2.plot(dates_smooth_converted, up_pred_smooth, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
+        # Add label only once (to first segment or standalone)
+        ax2.plot([], [], linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
     else:
-        # Not enough points for spline, use regular plot
-        ax2.plot(dates, up_pred_pct_values, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
+        # Not enough points for spline, use regular plot with NaN gaps
+        ax2.plot(dates, up_pred_pct_clean, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
     
     # Set y-axis limits for both percentage metrics (0-100%)
     max_pct = max(max(aum_pct_values) if aum_pct_values else 0, max(up_pred_pct_values) if up_pred_pct_values else 0)

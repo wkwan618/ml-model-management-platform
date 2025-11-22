@@ -1,5 +1,5 @@
 import { db } from "../storage";
-import { backtests, adminJobs } from "@shared/schema";
+import { backtests, adminJobs, backtestTrades } from "@shared/schema";
 import { eq, and, isNotNull } from "drizzle-orm";
 import { spawn } from "child_process";
 import path from "path";
@@ -8,6 +8,8 @@ import fs from "fs";
 interface EquityHistoryPoint {
   date: string;
   equity: number;
+  aumDeployedPct?: number;
+  upPredictionPct?: number;
 }
 
 export async function regenerateEquityCharts(jobId: number) {
@@ -58,7 +60,7 @@ export async function regenerateEquityCharts(jobId: number) {
 
       try {
         // Parse equity history
-        const equityHistory = backtest.equityHistory as EquityHistoryPoint[];
+        let equityHistory = backtest.equityHistory as EquityHistoryPoint[];
         let spyBenchmark = backtest.spyBenchmark as EquityHistoryPoint[] | null;
         let qqqBenchmark = backtest.qqqBenchmark as EquityHistoryPoint[] | null;
         
@@ -66,6 +68,21 @@ export async function regenerateEquityCharts(jobId: number) {
           console.log(`Backtest ${backtest.id} has no equity history data, skipping`);
           skippedCount++;
           continue;
+        }
+        
+        // Check if upPredictionPct is missing and recalculate from trades
+        const hasUpPredictionPct = equityHistory.some(point => point.upPredictionPct !== undefined);
+        if (!hasUpPredictionPct) {
+          console.log(`Backtest ${backtest.id} missing upPredictionPct, recalculating from trades...`);
+          equityHistory = await enrichEquityHistoryWithUpPredictionPct(backtest.id, equityHistory);
+          
+          // Save updated equity history back to database
+          await db
+            .update(backtests)
+            .set({ equityHistory })
+            .where(eq(backtests.id, backtest.id));
+          
+          console.log(`Updated equity history with upPredictionPct for backtest ${backtest.id}`);
         }
 
         // If benchmarks are missing, calculate them
@@ -300,5 +317,53 @@ async function calculateMissingBenchmarks(
       console.error(`Failed to start benchmark calculation process:`, error);
       resolve(null);
     });
+  });
+}
+
+async function enrichEquityHistoryWithUpPredictionPct(
+  backtestId: number,
+  equityHistory: EquityHistoryPoint[]
+): Promise<EquityHistoryPoint[]> {
+  // Fetch all trades for this backtest
+  const trades = await db
+    .select()
+    .from(backtestTrades)
+    .where(eq(backtestTrades.backtestId, backtestId));
+  
+  if (trades.length === 0) {
+    // No trades, return equity history with 0% upPredictionPct
+    return equityHistory.map(point => ({
+      ...point,
+      upPredictionPct: 0
+    }));
+  }
+  
+  // For each date in equity history, calculate % of Up predictions from active trades
+  return equityHistory.map(point => {
+    const currentDate = point.date;
+    
+    // Find all trades that were active on this date
+    const activeTrades = trades.filter(trade => {
+      return trade.entryDate <= currentDate && trade.exitDate >= currentDate;
+    });
+    
+    if (activeTrades.length === 0) {
+      return {
+        ...point,
+        upPredictionPct: 0
+      };
+    }
+    
+    // Count how many active trades had "Up" predictions
+    const upCount = activeTrades.filter(trade => 
+      trade.prediction?.toLowerCase() === 'up'
+    ).length;
+    
+    const upPredictionPct = (upCount / activeTrades.length) * 100;
+    
+    return {
+      ...point,
+      upPredictionPct: Math.round(upPredictionPct * 100) / 100 // Round to 2 decimals
+    };
   });
 }

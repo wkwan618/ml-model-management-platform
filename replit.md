@@ -39,6 +39,9 @@ The application employs a modern full-stack architecture, separating frontend, b
 - **Deployment**: Configured for Replit with autoscale, Node.js 20, PostgreSQL 16, Vite, ESBuild, and Drizzle migrations.
 
 ## Recent Changes
+**November 22, 2025:**
+- Fixed Daily Up Prediction % calculation: Now correctly shows the percentage of "Up" predictions out of ALL tickers in the universe (e.g., if 10 out of 17 tickers predicted "Up", shows 58.8%), not just active positions. Previous implementation incorrectly showed 100% when trades were active since only "Up" predictions trigger trades. Chart now displays true model sentiment across entire universe, revealing bullish/bearish bias. Old backtests during chart regeneration approximate using available trade data (limitation of historical data not tracking all predictions).
+
 **November 20, 2025:**
 - Implemented real PyTorch model validation: Upload endpoint now validates models using Python script (`validate_model.py`) instead of simulated validation. System verifies uploaded files are actual PyTorch models (not state dictionaries), extracts real metadata (input size, parameter count), tests forward pass with common chart sizes, and provides detailed error messages for failures. Prevents models from being stuck in "uploading" status through comprehensive error handling (spawn failures, validation failures, parse errors). Status changes to "ready" only after successful validation with real metadata, or "error" with actionable feedback for rejected uploads.
 

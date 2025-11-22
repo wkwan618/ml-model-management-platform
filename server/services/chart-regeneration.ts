@@ -324,6 +324,12 @@ async function enrichEquityHistoryWithUpPredictionPct(
   backtestId: number,
   equityHistory: EquityHistoryPoint[]
 ): Promise<EquityHistoryPoint[]> {
+  // NOTE: For old backtests, we can only approximate upPredictionPct based on trades.
+  // New backtests track ALL predictions (Up and Down) for the universe and calculate
+  // the true percentage. Old backtests only have trade records (which are all "Up" 
+  // predictions since the strategy only enters on "Up"), so this will show 100% for
+  // periods with active trades. This is a limitation of the available historical data.
+  
   // Fetch all trades for this backtest
   const trades = await db
     .select()
@@ -338,7 +344,9 @@ async function enrichEquityHistoryWithUpPredictionPct(
     }));
   }
   
-  // For each date in equity history, calculate % of Up predictions from active trades
+  // For each date in equity history, calculate % based on active trade predictions
+  // This is an approximation - it will show 100% when trades are active (since all
+  // trades entered on "Up" predictions), and 0% when no trades are active
   return equityHistory.map(point => {
     const currentDate = point.date;
     

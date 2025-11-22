@@ -402,20 +402,25 @@ class BacktestEngine:
         
         return (total_deployed / self.config.starting_capital) * 100.0
     
-    def _calculate_up_prediction_pct(self) -> float:
+    def _calculate_up_prediction_pct(self, all_predictions: Optional[List[str]] = None) -> float:
         """
-        Calculate the percentage of active predictions that are "Up".
-        Returns 0 if no active positions.
+        Calculate the percentage of "Up" predictions out of all predictions made for the universe.
+        
+        Args:
+            all_predictions: List of prediction strings ('Up' or 'Down') for all tickers in universe
+        
+        Returns:
+            Percentage of Up predictions (0-100)
         """
-        if not self.active_positions:
+        if not all_predictions or len(all_predictions) == 0:
             return 0.0
         
         up_count = sum(
-            1 for position in self.active_positions
-            if position.get('prediction', '').lower() == 'up'
+            1 for pred in all_predictions
+            if pred.lower() == 'up'
         )
         
-        return (up_count / len(self.active_positions)) * 100.0
+        return (up_count / len(all_predictions)) * 100.0
     
     def _update_progress(self, progress_pct: int):
         """Update backtest progress and live data in database"""
@@ -921,12 +926,12 @@ class BacktestEngine:
         start_date = pd.to_datetime(self.config.from_date)
         end_date = pd.to_datetime(self.config.to_date)
         
-        # Initialize equity tracking
+        # Initialize equity tracking (no predictions made yet at start)
         self.equity_history.append({
             'date': start_date.strftime('%Y-%m-%d'),
             'equity': self.current_equity,
             'aumDeployedPct': self._calculate_current_aum_deployed_pct(),
-            'upPredictionPct': self._calculate_up_prediction_pct()
+            'upPredictionPct': 0.0  # No predictions made yet
         })
         
         # Generate trading dates
@@ -1092,6 +1097,7 @@ class BacktestEngine:
             
             # Phase 1: Collect all qualifying trades for this date
             qualifying_trades = []
+            all_period_predictions = []  # Track ALL predictions made for universe
             
             for ticker in self.config.tickers:
                 try:
@@ -1149,6 +1155,9 @@ class BacktestEngine:
                     prediction = prediction_result['prediction']
                     confidence = prediction.get('confidence', 0)
                     pred_direction = prediction.get('prediction', 'Unknown')
+                    
+                    # Track this prediction for universe statistics
+                    all_period_predictions.append(pred_direction)
                     
                     print(f"{ticker}: Prediction={pred_direction}, Confidence={confidence:.4f}", file=sys.stderr)
                     
@@ -1299,7 +1308,7 @@ class BacktestEngine:
                 'date': exit_date_str,
                 'equity': self.current_equity,
                 'aumDeployedPct': round(period_aum_pct, 2),
-                'upPredictionPct': round(self._calculate_up_prediction_pct(), 2)
+                'upPredictionPct': round(self._calculate_up_prediction_pct(all_period_predictions), 2)
             })
             
             # Cleanup worker pool after this period
@@ -1568,6 +1577,7 @@ class BacktestEngine:
             # Step 4: Two-phase position opening for equal allocation on same-date trades
             # Phase 1: Collect all qualifying trades for current date
             qualifying_trades = []
+            all_daily_predictions = []  # Track ALL predictions made for universe
             
             for ticker in self.config.tickers:
                 try:
@@ -1625,6 +1635,9 @@ class BacktestEngine:
                     prediction = prediction_result['prediction']
                     confidence = prediction.get('confidence', 0)
                     pred_direction = prediction.get('prediction', 'Unknown')
+                    
+                    # Track this prediction for universe statistics
+                    all_daily_predictions.append(pred_direction)
                     
                     print(f"{ticker}: Prediction={pred_direction}, Confidence={confidence:.4f}", file=sys.stderr)
                     
@@ -1799,7 +1812,7 @@ class BacktestEngine:
                 'date': current_date_str,
                 'equity': self.current_equity,
                 'aumDeployedPct': self._calculate_current_aum_deployed_pct(),
-                'upPredictionPct': round(self._calculate_up_prediction_pct(), 2)
+                'upPredictionPct': round(self._calculate_up_prediction_pct(all_daily_predictions), 2)
             })
             
             # Cleanup worker pool after this day

@@ -1,6 +1,6 @@
 import { db } from "../storage";
-import { backtests, adminJobs, backtestTrades } from "@shared/schema";
-import { eq, and, isNotNull } from "drizzle-orm";
+import { backtests, adminJobs, backtestTrades, predictions } from "@shared/schema";
+import { eq, and, isNotNull, inArray } from "drizzle-orm";
 import { spawn } from "child_process";
 import path from "path";
 import fs from "fs";
@@ -324,54 +324,67 @@ async function enrichEquityHistoryWithUpPredictionPct(
   backtestId: number,
   equityHistory: EquityHistoryPoint[]
 ): Promise<EquityHistoryPoint[]> {
-  // NOTE: For old backtests, we can only approximate upPredictionPct based on trades.
-  // New backtests track ALL predictions (Up and Down) for the universe and calculate
-  // the true percentage. Old backtests only have trade records (which are all "Up" 
-  // predictions since the strategy only enters on "Up"), so this will show 100% for
-  // periods with active trades. This is a limitation of the available historical data.
-  
-  // Fetch all trades for this backtest
-  const trades = await db
+  // Fetch backtest details to get model_id and tickers
+  const backtest = await db
     .select()
-    .from(backtestTrades)
-    .where(eq(backtestTrades.backtestId, backtestId));
+    .from(backtests)
+    .where(eq(backtests.id, backtestId))
+    .limit(1);
   
-  if (trades.length === 0) {
-    // No trades, return equity history with 0% upPredictionPct
-    return equityHistory.map(point => ({
-      ...point,
-      upPredictionPct: 0
-    }));
+  if (!backtest || backtest.length === 0) {
+    console.error(`Backtest ${backtestId} not found`);
+    return equityHistory.map(point => ({ ...point, upPredictionPct: 0 }));
   }
   
-  // For each date in equity history, calculate % based on active trade predictions
-  // This is an approximation - it will show 100% when trades are active (since all
-  // trades entered on "Up" predictions), and 0% when no trades are active
-  return equityHistory.map(point => {
-    const currentDate = point.date;
-    
-    // Find all trades that were active on this date
-    const activeTrades = trades.filter(trade => {
-      return trade.entryDate <= currentDate && trade.exitDate >= currentDate;
-    });
-    
-    if (activeTrades.length === 0) {
+  const modelId = backtest[0].modelId;
+  const tickers = backtest[0].tickers as string[];
+  
+  if (!modelId || !tickers || tickers.length === 0) {
+    console.log(`Backtest ${backtestId} missing modelId or tickers`);
+    return equityHistory.map(point => ({ ...point, upPredictionPct: 0 }));
+  }
+  
+  // For each date in equity history, query predictions table for all tickers
+  const enrichedHistory = await Promise.all(
+    equityHistory.map(async (point) => {
+      const currentDate = point.date;
+      
+      // Fetch all predictions for this date across all tickers in universe
+      const allPredictions = await db
+        .select({
+          ticker: predictions.ticker,
+          prediction: predictions.prediction
+        })
+        .from(predictions)
+        .where(
+          and(
+            eq(predictions.modelId, modelId),
+            eq(predictions.asOfDate, currentDate),
+            inArray(predictions.ticker, tickers)
+          )
+        );
+      
+      if (allPredictions.length === 0) {
+        // No predictions found for this date
+        return {
+          ...point,
+          upPredictionPct: 0
+        };
+      }
+      
+      // Count how many predictions were "Up"
+      const upCount = allPredictions.filter(
+        pred => pred.prediction?.toLowerCase() === 'up'
+      ).length;
+      
+      const upPredictionPct = (upCount / allPredictions.length) * 100;
+      
       return {
         ...point,
-        upPredictionPct: 0
+        upPredictionPct: Math.round(upPredictionPct * 100) / 100 // Round to 2 decimals
       };
-    }
-    
-    // Count how many active trades had "Up" predictions
-    const upCount = activeTrades.filter(trade => 
-      trade.prediction?.toLowerCase() === 'up'
-    ).length;
-    
-    const upPredictionPct = (upCount / activeTrades.length) * 100;
-    
-    return {
-      ...point,
-      upPredictionPct: Math.round(upPredictionPct * 100) / 100 // Round to 2 decimals
-    };
-  });
+    })
+  );
+  
+  return enrichedHistory;
 }

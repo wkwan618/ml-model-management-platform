@@ -198,35 +198,27 @@ async function generateChartFromEquityHistory(
   qqqBenchmark: EquityHistoryPoint[] | null = null
 ): Promise<string | null> {
   return new Promise((resolve, reject) => {
-    const scriptPath = path.join(process.cwd(), "server/ml/regenerate_chart.py");
+    const scriptPath = path.join(process.cwd(), "server/ml/generate_equity_chart.py");
     
     // Ensure charts directory exists
     const chartsDir = path.join(process.cwd(), "uploads/charts");
     if (!fs.existsSync(chartsDir)) {
       fs.mkdirSync(chartsDir, { recursive: true });
     }
-
-    const args = [
-      scriptPath,
-      backtestId.toString(),
-      JSON.stringify(equityHistory),
-      startingCapital
-    ];
     
-    // Add benchmark data if available
-    if (spyBenchmark) {
-      args.push(JSON.stringify(spyBenchmark));
-    } else {
-      args.push('null');
-    }
+    // Construct output path
+    const outputPath = path.join(process.cwd(), "uploads/charts", `equity_backtest_${backtestId}.png`);
     
-    if (qqqBenchmark) {
-      args.push(JSON.stringify(qqqBenchmark));
-    } else {
-      args.push('null');
-    }
+    // Build JSON arguments for generate_equity_chart.py
+    const jsonArgs = JSON.stringify({
+      equity_history: equityHistory,
+      output_path: outputPath,
+      ticker_list_str: `Backtest #${backtestId}`,
+      spy_benchmark: spyBenchmark,
+      qqq_benchmark: qqqBenchmark
+    });
 
-    const pythonProcess = spawn("python3", args);
+    const pythonProcess = spawn("python3", [scriptPath, jsonArgs]);
 
     let output = "";
     let errorOutput = "";
@@ -242,12 +234,18 @@ async function generateChartFromEquityHistory(
 
     pythonProcess.on("close", (code) => {
       if (code === 0) {
-        // Parse output to get chart path
-        const trimmedOutput = output.trim();
-        if (trimmedOutput && trimmedOutput.startsWith("/uploads/")) {
-          resolve(trimmedOutput);
-        } else {
-          console.error(`Invalid chart path returned: ${trimmedOutput}`);
+        try {
+          const result = JSON.parse(output.trim());
+          if (result.success && result.chart_path) {
+            // Convert absolute path to relative path starting with /uploads/
+            const relativePath = result.chart_path.replace(process.cwd(), '');
+            resolve(relativePath);
+          } else {
+            console.error(`Chart generation failed: ${result.error || 'Unknown error'}`);
+            resolve(null);
+          }
+        } catch (error) {
+          console.error(`Failed to parse chart generation output: ${error}`);
           resolve(null);
         }
       } else {

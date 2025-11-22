@@ -11,6 +11,8 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.ticker import FuncFormatter
 from datetime import datetime
+import numpy as np
+from scipy.interpolate import make_interp_spline
 
 def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfolio", spy_benchmark=None, qqq_benchmark=None):
     """
@@ -93,7 +95,29 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     color_up_pred = '#ea580c'
     ax2.set_ylabel('AUM Deployed (%) / Up Prediction (%)', fontsize=11, fontweight='semibold')
     ax2.plot(dates, aum_pct_values, linewidth=1.5, color=color_aum, label='AUM Deployed %', alpha=0.6, linestyle=':')
-    ax2.plot(dates, up_pred_pct_values, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
+    
+    # Smooth the Up Prediction % line using spline interpolation
+    if len(up_pred_pct_values) > 3:  # Need at least 4 points for spline
+        # Convert dates to numeric for interpolation
+        dates_numeric = mdates.date2num(dates)
+        
+        # Create more points for smooth curve
+        dates_smooth = np.linspace(dates_numeric[0], dates_numeric[-1], len(dates) * 3)
+        
+        # Apply spline interpolation
+        spl = make_interp_spline(dates_numeric, up_pred_pct_values, k=3)
+        up_pred_smooth = spl(dates_smooth)
+        
+        # Clip to valid percentage range (0-100)
+        up_pred_smooth = np.clip(up_pred_smooth, 0, 100)
+        
+        # Convert back to dates
+        dates_smooth_converted = mdates.num2date(dates_smooth)
+        
+        ax2.plot(dates_smooth_converted, up_pred_smooth, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
+    else:
+        # Not enough points for spline, use regular plot
+        ax2.plot(dates, up_pred_pct_values, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
     
     # Set y-axis limits for both percentage metrics (0-100%)
     max_pct = max(max(aum_pct_values) if aum_pct_values else 0, max(up_pred_pct_values) if up_pred_pct_values else 0)

@@ -402,6 +402,21 @@ class BacktestEngine:
         
         return (total_deployed / self.config.starting_capital) * 100.0
     
+    def _calculate_up_prediction_pct(self) -> float:
+        """
+        Calculate the percentage of active predictions that are "Up".
+        Returns 0 if no active positions.
+        """
+        if not self.active_positions:
+            return 0.0
+        
+        up_count = sum(
+            1 for position in self.active_positions
+            if position.get('prediction', '').lower() == 'up'
+        )
+        
+        return (up_count / len(self.active_positions)) * 100.0
+    
     def _update_progress(self, progress_pct: int):
         """Update backtest progress and live data in database"""
         if not self.backtest_id:
@@ -910,7 +925,8 @@ class BacktestEngine:
         self.equity_history.append({
             'date': start_date.strftime('%Y-%m-%d'),
             'equity': self.current_equity,
-            'aumDeployedPct': self._calculate_current_aum_deployed_pct()
+            'aumDeployedPct': self._calculate_current_aum_deployed_pct(),
+            'upPredictionPct': self._calculate_up_prediction_pct()
         })
         
         # Generate trading dates
@@ -1282,7 +1298,8 @@ class BacktestEngine:
             self.equity_history.append({
                 'date': exit_date_str,
                 'equity': self.current_equity,
-                'aumDeployedPct': round(period_aum_pct, 2)
+                'aumDeployedPct': round(period_aum_pct, 2),
+                'upPredictionPct': round(self._calculate_up_prediction_pct(), 2)
             })
             
             # Cleanup worker pool after this period
@@ -1781,7 +1798,8 @@ class BacktestEngine:
             self.equity_history.append({
                 'date': current_date_str,
                 'equity': self.current_equity,
-                'aumDeployedPct': self._calculate_current_aum_deployed_pct()
+                'aumDeployedPct': self._calculate_current_aum_deployed_pct(),
+                'upPredictionPct': round(self._calculate_up_prediction_pct(), 2)
             })
             
             # Cleanup worker pool after this day

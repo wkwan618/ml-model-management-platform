@@ -93,7 +93,7 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
     color_up_pred = '#ea580c'
     ax2.set_ylabel('AUM Deployed (%) / Up Prediction (%)', fontsize=11, fontweight='semibold')
     ax2.plot(dates, aum_pct_values, linewidth=1.5, color=color_aum, label='AUM Deployed %', alpha=0.6, linestyle=':')
-    ax2.plot(dates, up_pred_pct_values, linewidth=1.5, color=color_up_pred, label='Up Prediction %', alpha=0.7, linestyle='-.')
+    ax2.plot(dates, up_pred_pct_values, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
     
     # Set y-axis limits for both percentage metrics (0-100%)
     max_pct = max(max(aum_pct_values) if aum_pct_values else 0, max(up_pred_pct_values) if up_pred_pct_values else 0)

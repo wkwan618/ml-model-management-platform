@@ -70,20 +70,18 @@ export async function regenerateEquityCharts(jobId: number) {
           continue;
         }
         
-        // Check if upPredictionPct is missing and recalculate from trades
-        const hasUpPredictionPct = equityHistory.some(point => point.upPredictionPct !== undefined);
-        if (!hasUpPredictionPct) {
-          console.log(`Backtest ${backtest.id} missing upPredictionPct, recalculating from trades...`);
-          equityHistory = await enrichEquityHistoryWithUpPredictionPct(backtest.id, equityHistory);
-          
-          // Save updated equity history back to database
-          await db
-            .update(backtests)
-            .set({ equityHistory })
-            .where(eq(backtests.id, backtest.id));
-          
-          console.log(`Updated equity history with upPredictionPct for backtest ${backtest.id}`);
-        }
+        // Always recalculate upPredictionPct from predictions cache to get true universe percentage
+        console.log(`Backtest ${backtest.id}: Recalculating upPredictionPct from predictions cache...`);
+        equityHistory = await enrichEquityHistoryWithUpPredictionPct(backtest.id, equityHistory);
+        
+        // Save updated equity history back to database
+        await db
+          .update(backtests)
+          .set({ equityHistory })
+          .where(eq(backtests.id, backtest.id));
+        
+        console.log(`Updated equity history with upPredictionPct for backtest ${backtest.id}`);
+
 
         // If benchmarks are missing, calculate them
         if (!spyBenchmark || !qqqBenchmark) {

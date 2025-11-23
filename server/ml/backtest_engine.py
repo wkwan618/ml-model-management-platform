@@ -229,8 +229,10 @@ def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model
 class Trade:
     """Represents a single trade"""
     ticker: str
+    signalDate: Optional[str] = None  # Date when prediction signal was generated
     entryDate: str
     exitDate: str
+    signalDatePrice: Optional[float] = None  # Stock price on signal date (may differ from entry for next_day modes)
     entryPrice: float
     exitPrice: float
     shares: int
@@ -632,8 +634,8 @@ class BacktestEngine:
             return self.config.custom_allocations.get(ticker, self.config.max_allocation_pct)
         return self.config.max_allocation_pct
     
-    def _execute_single_batch_trade(self, ticker: str, entry_date_str: str, exit_date_str: str,
-                                    entry_price: float, exit_price: float, shares: int,
+    def _execute_single_batch_trade(self, ticker: str, signal_date_str: str, entry_date_str: str, exit_date_str: str,
+                                    signal_date_price: float, entry_price: float, exit_price: float, shares: int,
                                     trade_direction: str, confidence: float, pred_direction: str):
         """
         Execute a single batch trade and update equity.
@@ -650,8 +652,10 @@ class BacktestEngine:
         # Create trade record
         trade = Trade(
             ticker=ticker,
+            signalDate=signal_date_str,
             entryDate=entry_date_str,
             exitDate=exit_date_str,
+            signalDatePrice=signal_date_price,
             entryPrice=entry_price,
             exitPrice=exit_price,
             shares=shares,
@@ -1256,6 +1260,13 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - prediction {pred_direction} doesn't match strategy {self.config.strategy_type}", file=sys.stderr)
                         continue
                     
+                    # Get signal date price (if different from entry date)
+                    signal_date_price = None
+                    if self.config.entry_timing != "same_day" and signal_date_str != entry_date_str:
+                        signal_date_price = self._get_price_on_date(ticker, signal_date_str)
+                        if signal_date_price is None:
+                            print(f"Warning: Could not fetch signal date price for {ticker} on {signal_date_str}", file=sys.stderr)
+                    
                     # Get entry and exit prices
                     entry_price = self._get_price_on_date(ticker, entry_date_str)
                     exit_price = self._get_price_on_date(ticker, exit_date_str)
@@ -1274,8 +1285,10 @@ class BacktestEngine:
                             self.earnings_blocked_count += 1
                             blocked_trade = Trade(
                                 ticker=ticker,
+                                signalDate=signal_date_str,
                                 entryDate=entry_date_str,
                                 exitDate=exit_date_str,
+                                signalDatePrice=signal_date_price,
                                 entryPrice=entry_price,
                                 exitPrice=exit_price,
                                 shares=0,
@@ -1295,6 +1308,8 @@ class BacktestEngine:
                     # Add to qualifying trades list
                     qualifying_trades.append({
                         'ticker': ticker,
+                        'signal_date_str': signal_date_str,
+                        'signal_date_price': signal_date_price,
                         'entry_price': entry_price,
                         'exit_price': exit_price,
                         'confidence': confidence,
@@ -1335,8 +1350,8 @@ class BacktestEngine:
                         
                         # Execute trade
                         self._execute_single_batch_trade(
-                            ticker, entry_date_str, exit_date_str,
-                            trade_info['entry_price'], trade_info['exit_price'],
+                            ticker, trade_info['signal_date_str'], entry_date_str, exit_date_str,
+                            trade_info['signal_date_price'], trade_info['entry_price'], trade_info['exit_price'],
                             shares, trade_info['trade_direction'],
                             trade_info['confidence'], trade_info['pred_direction']
                         )
@@ -1368,8 +1383,8 @@ class BacktestEngine:
                         
                         # Execute trade
                         self._execute_single_batch_trade(
-                            ticker, entry_date_str, exit_date_str,
-                            trade_info['entry_price'], trade_info['exit_price'],
+                            ticker, trade_info['signal_date_str'], entry_date_str, exit_date_str,
+                            trade_info['signal_date_price'], trade_info['entry_price'], trade_info['exit_price'],
                             shares, trade_info['trade_direction'],
                             trade_info['confidence'], trade_info['pred_direction']
                         )
@@ -1608,8 +1623,10 @@ class BacktestEngine:
                 # Create completed trade record
                 trade = Trade(
                     ticker=position['ticker'],
+                    signalDate=position.get('signal_date'),  # May be None for old positions
                     entryDate=position['entry_date'],
                     exitDate=current_date_str,
+                    signalDatePrice=position.get('signal_date_price'),  # May be None for old positions
                     entryPrice=position['entry_price'],
                     exitPrice=exit_price,
                     shares=position['shares'],
@@ -1742,16 +1759,44 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - allocation already full (${current_alloc:.2f} invested)", file=sys.stderr)
                         continue
                     
+                    # Signal date is the current trading date (when prediction is generated)
+                    signal_date = current_date
+                    signal_date_str = current_date_str
+                    
+                    # Calculate actual entry and exit dates based on entry_timing setting
+                    if self.config.entry_timing == "same_day":
+                        # Traditional: Entry on signal day, exit = entry + holding period
+                        entry_date = signal_date
+                        exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+                    elif self.config.entry_timing == "next_day_standard":
+                        # Realistic: Entry day after signal, exit = entry + holding period
+                        entry_date = signal_date + timedelta(days=1)
+                        exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+                    elif self.config.entry_timing == "next_day_signal_based":
+                        # Alternative: Entry day after signal, exit = signal + holding period (shorter actual hold)
+                        entry_date = signal_date + timedelta(days=1)
+                        exit_date = signal_date + timedelta(days=self.config.holding_period_days)
+                    else:
+                        # Fallback to same_day if invalid value
+                        entry_date = signal_date
+                        exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+                    
+                    entry_date_str = entry_date.strftime('%Y-%m-%d')
+                    exit_date_str = exit_date.strftime('%Y-%m-%d')
+                    
+                    # Get signal date price (if different from entry date)
+                    signal_date_price = None
+                    if self.config.entry_timing != "same_day" and signal_date_str != entry_date_str:
+                        signal_date_price = self._get_price_on_date(ticker, signal_date_str)
+                        if signal_date_price is None:
+                            print(f"Warning: Could not fetch signal date price for {ticker} on {signal_date_str}", file=sys.stderr)
+                    
                     # Get entry price
-                    entry_price = self._get_price_on_date(ticker, current_date_str)
+                    entry_price = self._get_price_on_date(ticker, entry_date_str)
                     
                     if entry_price is None:
                         print(f"Skipping {ticker} - missing price data", file=sys.stderr)
                         continue
-                    
-                    # Calculate exit date
-                    exit_date = current_date + timedelta(days=self.config.holding_period_days)
-                    exit_date_str = exit_date.strftime('%Y-%m-%d')
                     
                     # Skip if monthly alignment is enabled and exit crosses into next month
                     if self.config.monthly_alignment:
@@ -1767,15 +1812,17 @@ class BacktestEngine:
                     # Check for earnings overlap if filter is enabled
                     if self.config.filter_earnings_events and self.earnings_filter:
                         allow_trade, block_reason = self.earnings_filter.check_earnings_overlap(
-                            ticker, current_date_str, exit_date_str
+                            ticker, entry_date_str, exit_date_str
                         )
                         if not allow_trade:
                             # Create blocked trade record
                             self.earnings_blocked_count += 1
                             blocked_trade = Trade(
                                 ticker=ticker,
-                                entryDate=current_date_str,
+                                signalDate=signal_date_str,
+                                entryDate=entry_date_str,
                                 exitDate=exit_date_str,
+                                signalDatePrice=signal_date_price,
                                 entryPrice=entry_price,
                                 exitPrice=0.0,
                                 shares=0,
@@ -1795,6 +1842,9 @@ class BacktestEngine:
                     # Add to qualifying trades list
                     qualifying_trades.append({
                         'ticker': ticker,
+                        'signal_date_str': signal_date_str,
+                        'entry_date_str': entry_date_str,
+                        'signal_date_price': signal_date_price,
                         'entry_price': entry_price,
                         'exit_date_str': exit_date_str,
                         'trade_direction': trade_direction,
@@ -1830,10 +1880,12 @@ class BacktestEngine:
                         
                         # Create and add position
                         position = {
-                            'entry_date': current_date_str,
+                            'signal_date': trade_info['signal_date_str'],
+                            'entry_date': trade_info['entry_date_str'],
                             'exit_date': trade_info['exit_date_str'],
                             'ticker': ticker,
                             'shares': shares,
+                            'signal_date_price': trade_info['signal_date_price'],
                             'entry_price': trade_info['entry_price'],
                             'direction': trade_info['trade_direction'],
                             'confidence': trade_info['confidence'],
@@ -1872,10 +1924,12 @@ class BacktestEngine:
                         
                         # Create and add position
                         position = {
-                            'entry_date': current_date_str,
+                            'signal_date': trade_info['signal_date_str'],
+                            'entry_date': trade_info['entry_date_str'],
                             'exit_date': trade_info['exit_date_str'],
                             'ticker': ticker,
                             'shares': shares,
+                            'signal_date_price': trade_info['signal_date_price'],
                             'entry_price': trade_info['entry_price'],
                             'direction': trade_info['trade_direction'],
                             'confidence': trade_info['confidence'],

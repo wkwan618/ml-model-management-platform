@@ -8,6 +8,13 @@
       "when": 1763883078158,
       "tag": "0000_colossal_roughhouse",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1763886731972,
+      "tag": "0001_free_terror",
+      "breakpoints": true
     }
   ]
 }

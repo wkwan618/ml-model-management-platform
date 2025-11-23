@@ -209,16 +209,33 @@ async function generateChartFromEquityHistory(
     // Construct output path
     const outputPath = path.join(process.cwd(), "uploads/charts", `equity_backtest_${backtestId}.png`);
     
-    // Build JSON arguments for generate_equity_chart.py
-    const jsonArgs = JSON.stringify({
+    // Build chart data
+    const chartData = {
       equity_history: equityHistory,
       output_path: outputPath,
       ticker_list_str: `Backtest #${backtestId}`,
       spy_benchmark: spyBenchmark,
       qqq_benchmark: qqqBenchmark
-    });
+    };
 
-    const pythonProcess = spawn("python3", [scriptPath, jsonArgs]);
+    // Write data to temp file to avoid E2BIG error
+    const tempDir = path.join(process.cwd(), 'tmp');
+    if (!fs.existsSync(tempDir)) {
+      fs.mkdirSync(tempDir, { recursive: true });
+    }
+    
+    const tempFilePath = path.join(tempDir, `chart_data_${backtestId}_${Date.now()}.json`);
+    
+    try {
+      fs.writeFileSync(tempFilePath, JSON.stringify(chartData));
+    } catch (error) {
+      console.error(`Failed to write temp file for chart generation:`, error);
+      reject(error);
+      return;
+    }
+
+    // Call generate_equity_chart.py with temp file path
+    const pythonProcess = spawn("python3", [scriptPath, tempFilePath]);
 
     let output = "";
     let errorOutput = "";

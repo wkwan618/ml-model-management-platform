@@ -229,10 +229,8 @@ def _warm_worker_predict(ticker: str, as_of_date: str, lookback_days: int, model
 class Trade:
     """Represents a single trade"""
     ticker: str
-    signalDate: Optional[str] = None  # Date when prediction signal was generated
     entryDate: str
     exitDate: str
-    signalDatePrice: Optional[float] = None  # Stock price on signal date (may differ from entry for next_day modes)
     entryPrice: float
     exitPrice: float
     shares: int
@@ -241,6 +239,8 @@ class Trade:
     pnlPct: float
     confidence: float
     prediction: str
+    signalDate: Optional[str] = None  # Date when prediction signal was generated
+    signalDatePrice: Optional[float] = None  # Stock price on signal date (may differ from entry for next_day modes)
     batchNumber: int = 1
     isBlocked: bool = False  # True if trade was blocked (e.g., by earnings filter)
     blockReason: Optional[str] = None  # Reason why trade was blocked

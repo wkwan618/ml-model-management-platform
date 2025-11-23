@@ -126,33 +126,31 @@ export default function BacktestDetailPage() {
       new Date(a.date).getTime() - new Date(b.date).getTime()
     );
 
-    // Group equity points by year-month and track first/last values
-    const monthlyEquity: { [yearMonth: string]: { first: number; last: number } } = {};
+    // Group equity points by year-month and track last value of each month
+    const monthlyEquity: { [yearMonth: string]: number } = {};
 
     sortedHistory.forEach(point => {
       const date = new Date(point.date);
       const yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      
-      if (!monthlyEquity[yearMonth]) {
-        monthlyEquity[yearMonth] = {
-          first: point.equity,
-          last: point.equity
-        };
-      } else {
-        monthlyEquity[yearMonth].last = point.equity;
-      }
+      monthlyEquity[yearMonth] = point.equity;
     });
 
     // Calculate monthly returns and organize by year
     const yearData: { [year: number]: { [month: number]: number } } = {};
     const years = new Set<number>();
+    const sortedMonths = Object.keys(monthlyEquity).sort();
 
-    Object.keys(monthlyEquity).sort().forEach(yearMonth => {
+    sortedMonths.forEach((yearMonth, index) => {
       const [year, month] = yearMonth.split('-').map(Number);
-      const monthData = monthlyEquity[yearMonth];
+      const monthEndEquity = monthlyEquity[yearMonth];
       
-      // Monthly return = (last equity - first equity) / first equity
-      const monthReturn = ((monthData.last - monthData.first) / monthData.first) * 100;
+      // Month start equity is the previous month's end equity, or starting capital if first month
+      const monthStartEquity = index > 0 
+        ? monthlyEquity[sortedMonths[index - 1]]
+        : data.backtest.startingCapital as number;
+      
+      // Monthly return = (end equity - start equity) / start equity
+      const monthReturn = ((monthEndEquity - monthStartEquity) / monthStartEquity) * 100;
       
       years.add(year);
       if (!yearData[year]) yearData[year] = {};
@@ -168,11 +166,15 @@ export default function BacktestDetailPage() {
         const firstMonth = currentYearMonths[0];
         const lastMonth = currentYearMonths[currentYearMonths.length - 1];
         
-        const firstMonthKey = `${year}-${String(firstMonth).padStart(2, '0')}`;
         const lastMonthKey = `${year}-${String(lastMonth).padStart(2, '0')}`;
+        const yearEndEquity = monthlyEquity[lastMonthKey];
         
-        const yearStartEquity = monthlyEquity[firstMonthKey].first;
-        const yearEndEquity = monthlyEquity[lastMonthKey].last;
+        // Year start equity is either previous year's end or starting capital
+        const firstMonthKey = `${year}-${String(firstMonth).padStart(2, '0')}`;
+        const firstMonthIndex = sortedMonths.indexOf(firstMonthKey);
+        const yearStartEquity = firstMonthIndex > 0
+          ? monthlyEquity[sortedMonths[firstMonthIndex - 1]]
+          : data.backtest.startingCapital as number;
         
         ytdData[year] = ((yearEndEquity - yearStartEquity) / yearStartEquity) * 100;
       }

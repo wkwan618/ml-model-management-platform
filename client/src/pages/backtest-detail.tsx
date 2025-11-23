@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Loader2, ArrowLeft, TrendingUp, TrendingDown, DollarSign, Trash2 } from "lucide-react";
+import { Loader2, ArrowLeft, TrendingUp, TrendingDown, DollarSign, Trash2, Download } from "lucide-react";
 import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -206,6 +206,82 @@ export default function BacktestDetailPage() {
     } finally {
       setDeleteDialogOpen(false);
     }
+  };
+
+  const handleExportCSV = () => {
+    if (!data?.backtest || !data?.trades) return;
+
+    const backtest = data.backtest;
+    const allTrades = data.trades;
+
+    // Build CSV headers based on entry timing mode
+    const headers = [
+      backtest.multipleBatch ? "Batch" : null,
+      "Ticker",
+      "Direction",
+      "Confidence (%)",
+      "Allocation ($)",
+      "Allocation (%)",
+      backtest.entryTiming !== "same_day" ? "Signal Date" : null,
+      backtest.entryTiming !== "same_day" ? "Signal Price" : null,
+      "Entry Date",
+      "Exit Date",
+      "Entry Price",
+      "Exit Price",
+      "Shares",
+      "P&L ($)",
+      "Return (%)",
+      "Status"
+    ].filter(Boolean).join(",");
+
+    // Build CSV rows
+    const rows = allTrades.map(trade => {
+      const allocationAmount = Number(trade.shares || 0) * Number(trade.entryPrice || 0);
+      // Guard against missing or zero starting capital to prevent inflated percentages
+      const startingCapital = Number(backtest.startingCapital);
+      const allocationPct = startingCapital > 0 
+        ? ((allocationAmount / startingCapital) * 100).toFixed(1)
+        : "N/A";
+
+      const row = [
+        backtest.multipleBatch ? trade.batchNumber || "" : null,
+        trade.ticker,
+        trade.direction?.toUpperCase() || "",
+        trade.confidence ? (Number(trade.confidence) * 100).toFixed(1) : "",
+        allocationAmount.toFixed(2),
+        allocationPct,
+        backtest.entryTiming !== "same_day" ? (trade.signalDate || "") : null,
+        backtest.entryTiming !== "same_day" ? (trade.signalDatePrice ? Number(trade.signalDatePrice).toFixed(2) : "") : null,
+        trade.entryDate || "",
+        trade.exitDate || "",
+        trade.entryPrice ? Number(trade.entryPrice).toFixed(2) : "",
+        trade.exitPrice ? Number(trade.exitPrice).toFixed(2) : "",
+        trade.shares || "0",
+        trade.pnl ? Number(trade.pnl).toFixed(2) : "0.00",
+        trade.pnlPct ? Number(trade.pnlPct).toFixed(2) : "0.00",
+        trade.isBlocked ? "Blocked" : "Executed"
+      ].filter(val => val !== null).join(",");
+
+      return row;
+    });
+
+    const csv = [headers, ...rows].join("\n");
+
+    // Create download link
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `backtest_${backtestId}_trades.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+
+    toast({
+      title: "CSV Exported",
+      description: `Downloaded ${allTrades.length} trades to CSV`
+    });
   };
 
   if (isLoading) {
@@ -853,12 +929,25 @@ export default function BacktestDetailPage() {
           {/* Trade History */}
           <Card>
             <CardHeader>
-              <CardTitle>Trade History</CardTitle>
-              <CardDescription>
-                {executedTrades.length} trades executed
-                {blockedTrades.length > 0 && ` • ${blockedTrades.length} trades blocked by filters`}
-                {" (sorted by entry date)"}
-              </CardDescription>
+              <div className="flex justify-between items-start">
+                <div>
+                  <CardTitle>Trade History</CardTitle>
+                  <CardDescription>
+                    {executedTrades.length} trades executed
+                    {blockedTrades.length > 0 && ` • ${blockedTrades.length} trades blocked by filters`}
+                    {" (sorted by entry date)"}
+                  </CardDescription>
+                </div>
+                <Button
+                  onClick={handleExportCSV}
+                  variant="outline"
+                  size="sm"
+                  data-testid="button-export-csv"
+                >
+                  <Download className="w-4 h-4 mr-2" />
+                  Export CSV
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -873,6 +962,12 @@ export default function BacktestDetailPage() {
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Confidence</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Allocation $</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Allocation %</th>
+                      {backtest.entryTiming !== "same_day" && (
+                        <>
+                          <th className="pb-2 font-semibold text-gray-900 dark:text-white">Signal Date</th>
+                          <th className="pb-2 font-semibold text-gray-900 dark:text-white">Signal Price</th>
+                        </>
+                      )}
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Date</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Exit Date</th>
                       <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Price</th>
@@ -926,6 +1021,16 @@ export default function BacktestDetailPage() {
                             return <span className="font-medium">{allocationPct.toFixed(1)}%</span>;
                           })()}
                         </td>
+                        {backtest.entryTiming !== "same_day" && (
+                          <>
+                            <td className="py-2 text-gray-700 dark:text-gray-300">
+                              {trade.signalDate || "N/A"}
+                            </td>
+                            <td className="py-2 text-gray-700 dark:text-gray-300">
+                              {trade.signalDatePrice ? `$${Number(trade.signalDatePrice).toFixed(2)}` : "N/A"}
+                            </td>
+                          </>
+                        )}
                         <td className="py-2 text-gray-700 dark:text-gray-300">
                           {trade.entryDate}
                         </td>
@@ -980,6 +1085,12 @@ export default function BacktestDetailPage() {
                         <th className="pb-2 font-semibold text-gray-900 dark:text-white">Ticker</th>
                         <th className="pb-2 font-semibold text-gray-900 dark:text-white">Direction</th>
                         <th className="pb-2 font-semibold text-gray-900 dark:text-white">Confidence</th>
+                        {backtest.entryTiming !== "same_day" && (
+                          <>
+                            <th className="pb-2 font-semibold text-gray-900 dark:text-white">Signal Date</th>
+                            <th className="pb-2 font-semibold text-gray-900 dark:text-white">Signal Price</th>
+                          </>
+                        )}
                         <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Date</th>
                         <th className="pb-2 font-semibold text-gray-900 dark:text-white">Exit Date</th>
                         <th className="pb-2 font-semibold text-gray-900 dark:text-white">Entry Price</th>
@@ -1010,6 +1121,16 @@ export default function BacktestDetailPage() {
                               {trade.confidence ? (Number(trade.confidence) * 100).toFixed(1) : "N/A"}%
                             </span>
                           </td>
+                          {backtest.entryTiming !== "same_day" && (
+                            <>
+                              <td className="py-2 text-gray-700 dark:text-gray-300">
+                                {trade.signalDate || "N/A"}
+                              </td>
+                              <td className="py-2 text-gray-700 dark:text-gray-300">
+                                {trade.signalDatePrice ? `$${Number(trade.signalDatePrice).toFixed(2)}` : "N/A"}
+                              </td>
+                            </>
+                          )}
                           <td className="py-2 text-gray-700 dark:text-gray-300">
                             {trade.entryDate}
                           </td>

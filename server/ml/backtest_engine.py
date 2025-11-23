@@ -1260,12 +1260,14 @@ class BacktestEngine:
                         print(f"Skipping {ticker} - prediction {pred_direction} doesn't match strategy {self.config.strategy_type}", file=sys.stderr)
                         continue
                     
-                    # Get signal date price (if different from entry date)
+                    # Signal date is ALWAYS populated (shows when prediction was made)
+                    # Signal date price is only populated for next-day timing modes (shows overnight gap)
+                    stored_signal_date_str = signal_date_str
                     signal_date_price = None
-                    if self.config.entry_timing != "same_day" and signal_date_str != entry_date_str:
+                    if self.config.entry_timing != "same_day":
                         signal_date_price = self._get_price_on_date(ticker, signal_date_str)
                         if signal_date_price is None:
-                            print(f"Warning: Could not fetch signal date price for {ticker} on {signal_date_str}", file=sys.stderr)
+                            print(f"Warning: Could not fetch signal date price for {ticker} on {signal_date_str}, will be stored as NULL", file=sys.stderr)
                     
                     # Get entry and exit prices
                     entry_price = self._get_price_on_date(ticker, entry_date_str)
@@ -1282,10 +1284,11 @@ class BacktestEngine:
                         )
                         if not allow_trade:
                             # Create blocked trade record
+                            # signalDate is always populated; signalDatePrice is NULL for same_day mode
                             self.earnings_blocked_count += 1
                             blocked_trade = Trade(
                                 ticker=ticker,
-                                signalDate=signal_date_str,
+                                signalDate=stored_signal_date_str,
                                 entryDate=entry_date_str,
                                 exitDate=exit_date_str,
                                 signalDatePrice=signal_date_price,
@@ -1308,7 +1311,7 @@ class BacktestEngine:
                     # Add to qualifying trades list
                     qualifying_trades.append({
                         'ticker': ticker,
-                        'signal_date_str': signal_date_str,
+                        'signal_date_str': stored_signal_date_str,
                         'signal_date_price': signal_date_price,
                         'entry_price': entry_price,
                         'exit_price': exit_price,
@@ -1761,7 +1764,7 @@ class BacktestEngine:
                     
                     # Signal date is the current trading date (when prediction is generated)
                     signal_date = current_date
-                    signal_date_str = current_date_str
+                    signal_date_str_internal = current_date_str
                     
                     # Calculate actual entry and exit dates based on entry_timing setting
                     if self.config.entry_timing == "same_day":
@@ -1784,12 +1787,14 @@ class BacktestEngine:
                     entry_date_str = entry_date.strftime('%Y-%m-%d')
                     exit_date_str = exit_date.strftime('%Y-%m-%d')
                     
-                    # Get signal date price (if different from entry date)
+                    # Signal date is ALWAYS populated (shows when prediction was made)
+                    # Signal date price is only populated for next-day timing modes (shows overnight gap)
+                    signal_date_str = signal_date_str_internal
                     signal_date_price = None
-                    if self.config.entry_timing != "same_day" and signal_date_str != entry_date_str:
-                        signal_date_price = self._get_price_on_date(ticker, signal_date_str)
+                    if self.config.entry_timing != "same_day":
+                        signal_date_price = self._get_price_on_date(ticker, signal_date_str_internal)
                         if signal_date_price is None:
-                            print(f"Warning: Could not fetch signal date price for {ticker} on {signal_date_str}", file=sys.stderr)
+                            print(f"Warning: Could not fetch signal date price for {ticker} on {signal_date_str_internal}, will be stored as NULL", file=sys.stderr)
                     
                     # Get entry price
                     entry_price = self._get_price_on_date(ticker, entry_date_str)
@@ -1816,6 +1821,7 @@ class BacktestEngine:
                         )
                         if not allow_trade:
                             # Create blocked trade record
+                            # signalDate is always populated; signalDatePrice is NULL for same_day mode
                             self.earnings_blocked_count += 1
                             blocked_trade = Trade(
                                 ticker=ticker,

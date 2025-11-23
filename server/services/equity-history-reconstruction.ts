@@ -1,6 +1,6 @@
 import { db } from "../storage";
 import { backtests, backtestTrades, adminJobs } from "@shared/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, inArray } from "drizzle-orm";
 
 interface EquityHistoryPoint {
   date: string;
@@ -27,11 +27,12 @@ export async function reconstructEquityHistory(jobId: number) {
       })
       .where(eq(adminJobs.id, jobId));
 
-    // Find all completed backtests (rebuild all to include AUM deployment %)
+    // Find all completed or failed backtests with trade data
+    // (Failed backtests may have trades if simulation succeeded but results processing failed, e.g., E2BIG error)
     const backtestsToUpdate = await db
       .select()
       .from(backtests)
-      .where(eq(backtests.status, "completed"));
+      .where(inArray(backtests.status, ["completed", "failed"]));
 
     const totalBacktests = backtestsToUpdate.length;
 
@@ -93,17 +94,41 @@ export async function reconstructEquityHistory(jobId: number) {
         // Calculate max AUM deployed from trades
         const maxAumDeployed = calculateMaxAumDeployed(trades, startingCapital);
 
-        // Update backtest with reconstructed equity history and AUM
+        // Calculate performance metrics from trades
+        const totalPnL = trades.reduce((sum, trade) => sum + parseFloat(trade.pnl?.toString() || "0"), 0);
+        const totalReturnPct = (totalPnL / startingCapital) * 100;
+        const winningTrades = trades.filter(t => parseFloat(t.pnl?.toString() || "0") > 0).length;
+        const losingTrades = trades.filter(t => parseFloat(t.pnl?.toString() || "0") < 0).length;
+        const winRate = trades.length > 0 ? (winningTrades / trades.length) * 100 : 0;
+
+        // Update backtest with reconstructed equity history, AUM, and performance metrics
+        // If backtest was "failed" but has valid trades, mark it as "completed" now
+        const updateData: any = { 
+          equityHistory: equityHistory,
+          aumDeployedPct: maxAumDeployed.toString(),
+          totalReturn: totalPnL,
+          totalReturnPct: totalReturnPct,
+          totalTrades: trades.length,
+          winningTrades,
+          losingTrades,
+          winRate
+        };
+
+        // If this was a failed backtest with valid trades, mark it as completed
+        if (backtest.status === "failed") {
+          updateData.status = "completed";
+          updateData.completedAt = new Date();
+          updateData.errorMessage = null;
+          console.log(`Backtest ${backtest.id} was marked as failed but has ${trades.length} valid trades - marking as completed`);
+        }
+
         await db
           .update(backtests)
-          .set({ 
-            equityHistory: equityHistory,
-            aumDeployedPct: maxAumDeployed.toString()
-          })
+          .set(updateData)
           .where(eq(backtests.id, backtest.id));
 
         updatedCount++;
-        console.log(`Reconstructed equity history for backtest ${backtest.id}: ${equityHistory.length} points`);
+        console.log(`Reconstructed equity history for backtest ${backtest.id}: ${equityHistory.length} points, ${trades.length} trades`);
 
         // Update progress
         const progress = Math.round(((i + 1) / totalBacktests) * 100);

@@ -58,6 +58,7 @@ export const backtests = pgTable("backtests", {
   customAllocations: jsonb("custom_allocations"),
   monthlyAlignment: boolean("monthly_alignment").notNull().default(false),
   filterEarningsEvents: boolean("filter_earnings_events").notNull().default(false),
+  entryTiming: text("entry_timing").notNull().default("same_day"),
   externalApiUrl: text("external_api_url"),
   status: text("status").notNull().default("pending"),
   progress: integer("progress").notNull().default(0),
@@ -262,6 +263,7 @@ export const createBacktestSchema = z.object({
   allocationMode: z.enum(["relative", "absolute"]).default("relative"),
   monthlyAlignment: z.boolean().default(false),
   filterEarningsEvents: z.boolean().default(false),
+  entryTiming: z.enum(["same_day", "next_day_standard", "next_day_signal_based"]).default("same_day"),
   customAllocations: z.record(z.string(), z.number().min(0.1).max(100)).optional(),
   externalApiUrl: z.string().url("Must be a valid URL").optional(),
   // Parallel processing configuration (optional, defaults to disabled)

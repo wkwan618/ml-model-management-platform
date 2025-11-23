@@ -1330,6 +1330,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         allocationMode,
         monthlyAlignment,
         filterEarningsEvents,
+        entryTiming,
         customAllocations,
         externalApiUrl,
         enableParallelPrices,
@@ -1414,6 +1415,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         allocationMode: allocationMode || "relative",
         monthlyAlignment: monthlyAlignment || false,
         filterEarningsEvents: filterEarningsEvents || false,
+        entryTiming: entryTiming || "same_day",
         customAllocations: customAllocations || null,
         externalApiUrl: externalApiUrl || null,
         status: "running"
@@ -1453,6 +1455,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         allocation_mode: allocationMode || "relative",
         monthly_alignment: monthlyAlignment || false,
         filter_earnings_events: filterEarningsEvents || false,
+        entry_timing: entryTiming || "same_day",
         custom_allocations: customAllocations || {},
         external_api_url: externalApiUrl || null,
         lookback_days: model.lookbackDays,

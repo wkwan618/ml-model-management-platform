@@ -99,6 +99,7 @@ export default function BacktestingPage() {
     allocationMode: "relative" as "relative" | "absolute",
     monthlyAlignment: false,
     filterEarningsEvents: false,
+    entryTiming: "same_day" as "same_day" | "next_day_standard" | "next_day_signal_based",
     customAllocations: {} as Record<string, string>,
     useExternalApi: false,
     externalApiUrl: "https://model-api.replit.app",
@@ -253,6 +254,7 @@ export default function BacktestingPage() {
           allocationMode: formData.allocationMode,
           monthlyAlignment: formData.monthlyAlignment,
           filterEarningsEvents: formData.filterEarningsEvents,
+          entryTiming: formData.entryTiming,
           customAllocations,
           externalApiUrl: formData.useExternalApi && formData.externalApiUrl ? formData.externalApiUrl : undefined,
           // Parallel processing configuration
@@ -291,6 +293,7 @@ export default function BacktestingPage() {
         allocationMode: "relative",
         monthlyAlignment: false,
         filterEarningsEvents: false,
+        entryTiming: "same_day",
         customAllocations: {},
         useExternalApi: false,
         externalApiUrl: "https://model-api.replit.app",
@@ -698,6 +701,30 @@ export default function BacktestingPage() {
                       Block trades that overlap with earnings announcement dates
                     </p>
                   </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="entryTiming">Entry Timing</Label>
+                  <Select
+                    value={formData.entryTiming}
+                    onValueChange={(value: "same_day" | "next_day_standard" | "next_day_signal_based") => 
+                      setFormData({ ...formData, entryTiming: value })
+                    }
+                  >
+                    <SelectTrigger id="entryTiming" data-testid="select-entry-timing">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="same_day">Same Day (Signal → T+0, Exit → T+{formData.holdingPeriodDays || '7'})</SelectItem>
+                      <SelectItem value="next_day_standard">Next Day Standard (Signal → T+1, Exit → T+{parseInt(formData.holdingPeriodDays || '7') + 1})</SelectItem>
+                      <SelectItem value="next_day_signal_based">Next Day Signal-Based (Signal → T+1, Exit → T+{formData.holdingPeriodDays || '7'})</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {formData.entryTiming === "same_day" && "Entry and exit both on signal day (traditional)"}
+                    {formData.entryTiming === "next_day_standard" && "Enter next day, exit after holding period from entry (realistic trading)"}
+                    {formData.entryTiming === "next_day_signal_based" && "Enter next day, exit after holding period from signal (6-day actual hold)"}
+                  </p>
                 </div>
 
                 <div className="space-y-2">

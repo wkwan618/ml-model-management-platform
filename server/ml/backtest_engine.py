@@ -264,6 +264,8 @@ class BacktestConfig:
     lookback_days: int = 20  # Default lookback period for model
     custom_allocations: Optional[Dict[str, float]] = None  # Ticker -> allocation percentage mapping
     external_api_url: Optional[str] = None  # If provided, use external API instead of local model
+    # Entry timing configuration
+    entry_timing: str = "same_day"  # 'same_day', 'next_day_standard', or 'next_day_signal_based'
     # Parallel processing configuration
     enable_parallel_prices: bool = False  # Enable parallel price fetching
     enable_parallel_predictions: bool = False  # Enable parallel predictions
@@ -1074,12 +1076,29 @@ class BacktestEngine:
             progress = 15 + int(75 * (date_idx / len(trading_dates)))
             self._update_progress(progress)
             
-            # Entry date is the current trading date
-            entry_date = date_item
-            entry_date_str = entry_date.strftime('%Y-%m-%d')
+            # Signal date is the current trading date
+            signal_date = date_item
+            signal_date_str = signal_date.strftime('%Y-%m-%d')
             
-            # Calculate exit date (always holding_period_days later)
-            exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+            # Calculate actual entry and exit dates based on entry_timing setting
+            if self.config.entry_timing == "same_day":
+                # Traditional: Entry on signal day, exit = entry + holding period
+                entry_date = signal_date
+                exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+            elif self.config.entry_timing == "next_day_standard":
+                # Realistic: Entry day after signal, exit = entry + holding period
+                entry_date = signal_date + timedelta(days=1)
+                exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+            elif self.config.entry_timing == "next_day_signal_based":
+                # Alternative: Entry day after signal, exit = signal + holding period (shorter actual hold)
+                entry_date = signal_date + timedelta(days=1)
+                exit_date = signal_date + timedelta(days=self.config.holding_period_days)
+            else:
+                # Fallback to same_day if invalid value
+                entry_date = signal_date
+                exit_date = entry_date + timedelta(days=self.config.holding_period_days)
+            
+            entry_date_str = entry_date.strftime('%Y-%m-%d')
             exit_date_str = exit_date.strftime('%Y-%m-%d')
             
             # Skip if exit date is beyond backtest range
@@ -1093,7 +1112,7 @@ class BacktestEngine:
                     print(f"Skipping {entry_date_str} - exit date {exit_date_str} crosses into different month (monthly alignment enabled)", file=sys.stderr)
                     continue
             
-            print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: {entry_date_str} -> {exit_date_str}", file=sys.stderr)
+            print(f"\nProcessing period {date_idx + 1}/{len(trading_dates)}: Signal={signal_date_str}, Entry={entry_date_str}, Exit={exit_date_str} (timing: {self.config.entry_timing})", file=sys.stderr)
             
             # Create fresh worker pool for this period
             if self.config.enable_parallel_predictions:
@@ -1141,7 +1160,8 @@ class BacktestEngine:
             predictions_dict = {}
             if self.config.enable_parallel_predictions:
                 # Collect all ticker/date pairs for this period
-                ticker_date_pairs = [(ticker, entry_date_str) for ticker in self.config.tickers]
+                # IMPORTANT: Use signal_date for predictions (the day the signal was generated)
+                ticker_date_pairs = [(ticker, signal_date_str) for ticker in self.config.tickers]
                 
                 # Generate all predictions in parallel with warm workers
                 try:
@@ -1164,14 +1184,15 @@ class BacktestEngine:
             for ticker in self.config.tickers:
                 try:
                     # Get prediction from parallel batch or generate sequentially
-                    if (ticker, entry_date_str) in predictions_dict:
-                        prediction_result = predictions_dict[(ticker, entry_date_str)]
+                    # IMPORTANT: Use signal_date_str for predictions (the day the signal was generated)
+                    if (ticker, signal_date_str) in predictions_dict:
+                        prediction_result = predictions_dict[(ticker, signal_date_str)]
                         cache_hit = False  # Already tracked in parallel processing
                     else:
                         # Fallback to sequential if parallel didn't run
                         prediction_result, cache_hit = get_or_create_prediction(
                             ticker=ticker,
-                            as_of_date=entry_date_str,
+                            as_of_date=signal_date_str,
                             lookback_days=self.config.lookback_days,
                             model_file_path=self.config.model_path,
                             model_id=self.model_id,
@@ -1186,10 +1207,10 @@ class BacktestEngine:
                     
                     # If external API failed, fallback to local model
                     if not prediction_result.get('success') and self.config.external_api_url:
-                        print(f"⚠️  External API failed for {ticker} on {entry_date_str}, falling back to local model", file=sys.stderr)
+                        print(f"⚠️  External API failed for {ticker} on {signal_date_str}, falling back to local model", file=sys.stderr)
                         prediction_result, cache_hit = get_or_create_prediction(
                             ticker=ticker,
-                            as_of_date=entry_date_str,
+                            as_of_date=signal_date_str,
                             lookback_days=self.config.lookback_days,
                             model_file_path=self.config.model_path,
                             model_id=self.model_id,
@@ -1203,11 +1224,11 @@ class BacktestEngine:
                     
                     if not prediction_result.get('success'):
                         error_msg = prediction_result.get('error', 'Unknown error')
-                        print(f"Prediction failed for {ticker} on {entry_date_str}: {error_msg}", file=sys.stderr)
+                        print(f"Prediction failed for {ticker} on {signal_date_str}: {error_msg}", file=sys.stderr)
                         # Track failed prediction
                         self.failed_predictions.append({
                             'ticker': ticker,
-                            'date': entry_date_str,
+                            'date': signal_date_str,
                             'error': error_msg,
                             'strategy': 'entry_only'
                         })
@@ -2666,6 +2687,7 @@ def main():
             allocation_mode=args.get('allocation_mode', 'relative'),
             monthly_alignment=bool(args.get('monthly_alignment', False)),
             filter_earnings_events=bool(args.get('filter_earnings_events', False)),
+            entry_timing=args.get('entry_timing', 'same_day'),
             custom_allocations=args.get('custom_allocations', {}),
             external_api_url=args.get('external_api_url', None),
             # Parallel processing configuration (validated and clamped)
@@ -2673,7 +2695,10 @@ def main():
             enable_parallel_predictions=bool(args.get('enable_parallel_predictions', False)),
             price_workers=price_workers,
             prediction_workers=prediction_workers,
-            prediction_batch_size=prediction_batch_size
+            prediction_batch_size=prediction_batch_size,
+            # Cache bypass configuration
+            bypass_prediction_cache=bool(args.get('bypass_prediction_cache', False)),
+            bypass_chart_cache=bool(args.get('bypass_chart_cache', False))
         )
         
         # Validate strategy type

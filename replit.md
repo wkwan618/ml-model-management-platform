@@ -39,6 +39,9 @@ The application employs a modern full-stack architecture, separating frontend, b
 - **Deployment**: Configured for Replit with autoscale, Node.js 20, PostgreSQL 16, Vite, ESBuild, and Drizzle migrations.
 
 ## Recent Changes
+**November 23, 2025:**
+- Implemented signal date and signal date price tracking: Database now stores both signal date (when prediction was generated) and signal date price (closing price on signal day) for all trades. This provides complete transparency on overnight gaps when using realistic next-day entry timing modes (next_day_standard, next_day_signal_based). Signal date is always populated, while signal date price is only populated for next-day timing modes (NULL for same_day mode where no overnight gap exists). UI conditionally displays Signal Date and Signal Price columns when entry timing is not same_day, and CSV export includes these fields with proper guards against missing starting capital data.
+
 **November 22, 2025:**
 - Fixed Daily Up Prediction % calculation: Now correctly shows the percentage of "Up" predictions out of ALL tickers in the universe (e.g., if 10 out of 17 tickers predicted "Up", shows 58.8%), not just active positions. Previous implementation incorrectly showed 100% when trades were active since only "Up" predictions trigger trades. Chart now displays true model sentiment across entire universe, revealing bullish/bearish bias. Old backtests during chart regeneration approximate using available trade data (limitation of historical data not tracking all predictions).
 

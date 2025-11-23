@@ -913,6 +913,20 @@ components:
           type: boolean
           default: false
           description: Align entry dates to monthly schedule
+        filterEarningsEvents:
+          type: boolean
+          default: false
+          description: Filter out trades that overlap with earnings announcements
+        entryTiming:
+          type: string
+          enum: [same_day, next_day_standard, next_day_signal_based]
+          default: same_day
+          description: |
+            Entry/exit timing mode for trade execution:
+            - same_day: Entry and exit both on signal day (T+0 → T+7 for 7-day hold)
+            - next_day_standard: Entry next day after signal, exit after holding period from entry (T+1 → T+8 for 7-day hold)
+            - next_day_signal_based: Entry next day after signal, exit after holding period from signal (T+1 → T+7, actual 6-day hold)
+          example: "same_day"
         externalApiUrl:
           type: string
           nullable: true
@@ -1050,6 +1064,15 @@ components:
           type: boolean
           description: Monthly alignment enabled
           example: false
+        filterEarningsEvents:
+          type: boolean
+          description: Earnings events filtering enabled
+          example: false
+        entryTiming:
+          type: string
+          enum: [same_day, next_day_standard, next_day_signal_based]
+          description: Entry/exit timing mode
+          example: "same_day"
         externalApiUrl:
           type: string
           nullable: true

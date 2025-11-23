@@ -58,18 +58,72 @@ def _initialize_worker(model_path: str, lookback_days: int):
         # Ensure predict_api has the model
         predict_api._PRELOADED_MODEL = _WORKER_MODEL_CACHE[cache_key]
 
-def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, external_api_url: str, model_id: Optional[int], db_url: str) -> Dict:
+def _get_external_model_id(external_api_url: str, local_model_name: str, local_model_id: int) -> Optional[int]:
+    """
+    Map local model ID to external model ID by matching model names
+    
+    Args:
+        external_api_url: Base URL of external API
+        local_model_name: Name of the local model
+        local_model_id: Local model ID (for logging)
+    
+    Returns:
+        External model ID if found, None otherwise
+    """
+    try:
+        print(f"[Model Mapping] Looking up external model ID for '{local_model_name}' (local ID: {local_model_id})", file=sys.stderr)
+        
+        response = requests.get(
+            f"{external_api_url}/api/models",
+            timeout=10,
+            verify=False
+        )
+        response.raise_for_status()
+        
+        data = response.json()
+        models = data.get('models', [])
+        
+        # Find model with matching name
+        for model in models:
+            if model.get('name') == local_model_name and model.get('status') == 'ready':
+                external_id = model.get('id')
+                print(f"[Model Mapping] ✓ Found match: Local ID {local_model_id} → External ID {external_id}", file=sys.stderr)
+                return external_id
+        
+        print(f"[Model Mapping] ✗ No matching model found on external API for '{local_model_name}'", file=sys.stderr)
+        return None
+        
+    except Exception as e:
+        print(f"[Model Mapping] ✗ Failed to query external API models: {str(e)}", file=sys.stderr)
+        return None
+
+
+def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, external_api_url: str, model_id: Optional[int], db_url: str, model_name: Optional[str] = None) -> Dict:
     """
     Call external prediction API instead of using local model
     Maps external API response format to internal prediction format
+    Automatically maps local model ID to external model ID by name
     
     NOTE: Cache checking happens in batch BEFORE workers start (see _generate_predictions_parallel_warm).
     This function only runs for cache misses, so it directly calls the external API.
+    
+    Args:
+        model_name: Local model name for ID mapping (optional)
     """
     # Generate unique job ID for tracking
     job_id = str(uuid.uuid4())
     
     try:
+        # Map local model ID to external model ID if model name provided
+        external_model_id = None
+        if model_id and model_name:
+            external_model_id = _get_external_model_id(external_api_url, model_name, model_id)
+            if not external_model_id:
+                print(f"[External API] Warning: Could not map model ID, using local ID {model_id}", file=sys.stderr)
+                external_model_id = model_id  # Fallback to local ID
+        elif model_id:
+            external_model_id = model_id  # No name provided, use local ID directly
+        
         # Call external API
         print(f"[External API] Job {job_id}: Calling {ticker} @ {as_of_date}", file=sys.stderr)
         
@@ -81,8 +135,8 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
             "jobId": job_id  # Include job ID in request for tracking
         }
         
-        if model_id:
-            payload["modelId"] = model_id
+        if external_model_id:
+            payload["modelId"] = external_model_id
         
         response = requests.post(
             f"{external_api_url}/api/predict",
@@ -127,16 +181,17 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         return {'ticker': ticker, 'date': as_of_date, 'result': {'success': False, 'error': f'External API call failed: {str(e)}'}, 'cache_hit': False, 'job_id': job_id}
 
 
-def _predict_with_routing(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str, external_api_url: Optional[str] = None, chart_path: Optional[str] = None) -> Dict:
+def _predict_with_routing(ticker: str, as_of_date: str, lookback_days: int, model_path: str, model_id: Optional[int], db_url: str, external_api_url: Optional[str] = None, chart_path: Optional[str] = None, model_name: Optional[str] = None) -> Dict:
     """
     Route prediction to either external API or local model based on configuration
     
     Args:
         chart_path: Optional pre-cached chart path (skips generation if provided)
+        model_name: Model name for external API ID mapping (optional)
     """
     if external_api_url:
         # Use external API (chart_path not used for external API)
-        return _call_external_api(ticker, as_of_date, lookback_days, external_api_url, model_id, db_url)
+        return _call_external_api(ticker, as_of_date, lookback_days, external_api_url, model_id, db_url, model_name)
     else:
         # Use local model (warm worker) with optional cached chart
         return _warm_worker_predict(ticker, as_of_date, lookback_days, model_path, model_id, db_url, chart_path)
@@ -331,9 +386,10 @@ def get_or_create_prediction(ticker: str, as_of_date: str, lookback_days: int, m
 class BacktestEngine:
     """Main backtesting engine"""
     
-    def __init__(self, config: BacktestConfig, model_id: Optional[int] = None, backtest_id: Optional[int] = None):
+    def __init__(self, config: BacktestConfig, model_id: Optional[int] = None, backtest_id: Optional[int] = None, model_name: Optional[str] = None):
         self.config = config
         self.model_id = model_id  # For cache lookup
+        self.model_name = model_name  # For external API model ID mapping
         self.backtest_id = backtest_id  # For progress tracking
         self.fmp_client = FMPClient()
         self.trades: List[Trade] = []
@@ -794,7 +850,7 @@ class BacktestEngine:
                 self._worker_pool.submit(
                     _predict_with_routing,
                     ticker, date, self.config.lookback_days, self.config.model_path, self.model_id, db_url, 
-                    self.config.external_api_url, cached_charts.get((ticker, date))
+                    self.config.external_api_url, cached_charts.get((ticker, date)), self.model_name
                 ): (ticker, date)
                 for ticker, date in cache_misses
             }
@@ -2627,11 +2683,14 @@ def main():
         # Get model_id for cache lookup (optional)
         model_id = args.get('model_id', None)
         
+        # Get model_name for external API ID mapping (optional)
+        model_name = args.get('model_name', None)
+        
         # Get backtest_id for progress tracking (optional)
         backtest_id = args.get('backtest_id', None)
         
         # Run backtest
-        engine = BacktestEngine(config, model_id=model_id, backtest_id=backtest_id)
+        engine = BacktestEngine(config, model_id=model_id, backtest_id=backtest_id, model_name=model_name)
         
         # Register signal handlers for graceful shutdown
         signal.signal(signal.SIGTERM, engine._handle_signal)

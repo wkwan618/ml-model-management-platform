@@ -190,12 +190,29 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python3 generate_equity_chart.py '<json_args>'", file=sys.stderr)
+        print("Usage: python3 generate_equity_chart.py '<json_args_or_file_path>'", file=sys.stderr)
         print("JSON args: {equity_history: [{date, equity}], output_path: str, ticker_list_str: str, spy_benchmark: [{date, equity}], qqq_benchmark: [{date, equity}]}", file=sys.stderr)
+        print("Or pass a file path to a JSON file containing the args", file=sys.stderr)
         sys.exit(1)
     
     try:
-        args = json.loads(sys.argv[1])
+        # Check if argument is a file path or JSON string
+        arg = sys.argv[1]
+        if arg.endswith('.json') and os.path.exists(arg):
+            # File mode: read JSON from file
+            print(f"Reading chart data from file: {arg}", file=sys.stderr)
+            with open(arg, 'r') as f:
+                args = json.load(f)
+            # Clean up temp file after reading
+            try:
+                os.remove(arg)
+                print(f"Cleaned up temp file: {arg}", file=sys.stderr)
+            except Exception as cleanup_err:
+                print(f"Warning: Failed to clean up temp file {arg}: {cleanup_err}", file=sys.stderr)
+        else:
+            # Legacy mode: parse JSON string from command-line
+            args = json.loads(arg)
+        
         equity_history = args.get('equity_history', [])
         output_path = args.get('output_path')
         ticker_list_str = args.get('ticker_list_str', 'Portfolio')

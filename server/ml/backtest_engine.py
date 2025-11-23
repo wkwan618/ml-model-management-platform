@@ -924,6 +924,81 @@ class BacktestEngine:
         print(f"DEBUG: Prediction cache: {batch_cache_hits}/{len(predictions)} hits ({cache_hit_rate:.1f}%)", file=sys.stderr)
         
         return predictions
+    
+    def _generate_equity_chart(self, backtest_id: int, performance: Dict, ticker_list: List[str]) -> Optional[str]:
+        """
+        Generate equity curve chart and return the relative path
+        
+        Args:
+            backtest_id: Backtest ID for naming the chart file
+            performance: Performance dictionary containing equity history and benchmarks
+            ticker_list: List of tickers for the chart title
+            
+        Returns:
+            Relative chart path (e.g., 'charts/backtest_123_equity.png') or None if generation fails
+        """
+        try:
+            import subprocess
+            import tempfile
+            
+            # Ensure charts directory exists
+            charts_dir = os.path.join(os.getcwd(), 'uploads/charts')
+            os.makedirs(charts_dir, exist_ok=True)
+            
+            # Construct output path
+            output_path = os.path.join(charts_dir, f'backtest_{backtest_id}_equity.png')
+            
+            # Prepare chart data
+            ticker_list_str = ', '.join(ticker_list)
+            chart_data = {
+                'equity_history': performance.get('equityHistory', []),
+                'output_path': output_path,
+                'ticker_list_str': ticker_list_str,
+                'spy_benchmark': performance.get('spyBenchmark'),
+                'qqq_benchmark': performance.get('qqqBenchmark')
+            }
+            
+            # Write data to temp file to avoid E2BIG error
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as temp_file:
+                json.dump(chart_data, temp_file)
+                temp_file_path = temp_file.name
+            
+            print(f"Generating equity chart for backtest {backtest_id}...", file=sys.stderr)
+            
+            # Call generate_equity_chart.py with temp file path
+            script_path = os.path.join(os.path.dirname(__file__), 'generate_equity_chart.py')
+            result = subprocess.run(
+                ['python3', script_path, temp_file_path],
+                capture_output=True,
+                text=True,
+                timeout=60
+            )
+            
+            if result.returncode == 0:
+                try:
+                    chart_result = json.loads(result.stdout.strip())
+                    if chart_result.get('success') and chart_result.get('chart_path'):
+                        # Convert absolute path to relative path
+                        relative_path = chart_result['chart_path'].replace(os.getcwd() + '/', '')
+                        relative_path = relative_path.replace('uploads/', '')  # Remove 'uploads/' prefix
+                        print(f"✓ Chart generated successfully: {relative_path}", file=sys.stderr)
+                        return relative_path
+                    else:
+                        print(f"✗ Chart generation failed: {chart_result.get('error', 'Unknown error')}", file=sys.stderr)
+                        return None
+                except json.JSONDecodeError as e:
+                    print(f"✗ Failed to parse chart generation output: {e}", file=sys.stderr)
+                    print(f"Stdout: {result.stdout}", file=sys.stderr)
+                    return None
+            else:
+                print(f"✗ Chart generation process failed with code {result.returncode}", file=sys.stderr)
+                print(f"Stderr: {result.stderr}", file=sys.stderr)
+                return None
+                
+        except Exception as e:
+            print(f"✗ Exception during chart generation: {e}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            return None
         
     def run_backtest(self) -> Dict:
         """
@@ -1449,6 +1524,11 @@ class BacktestEngine:
                 print(f"   All trades were allowed regardless of earnings dates", file=sys.stderr)
             print(f"{'='*60}\n", file=sys.stderr)
         
+        # Generate equity chart before returning results
+        chart_path = None
+        if self.backtest_id:
+            chart_path = self._generate_equity_chart(self.backtest_id, performance, self.config.tickers)
+        
         # Format results with cache statistics
         total_predictions = self.cache_hits + self.cache_misses
         cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
@@ -1461,6 +1541,7 @@ class BacktestEngine:
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
+            'chart_path': chart_path,
             'failed_predictions': {
                 'count': len(self.failed_predictions),
                 'details': self.failed_predictions
@@ -2036,6 +2117,11 @@ class BacktestEngine:
                 print(f"   All trades were allowed regardless of earnings dates", file=sys.stderr)
             print(f"{'='*60}\n", file=sys.stderr)
         
+        # Generate equity chart before returning results
+        chart_path = None
+        if self.backtest_id:
+            chart_path = self._generate_equity_chart(self.backtest_id, performance, self.config.tickers)
+        
         # Format results with cache statistics
         total_predictions = self.cache_hits + self.cache_misses
         cache_hit_rate = (self.cache_hits / total_predictions * 100) if total_predictions > 0 else 0
@@ -2048,6 +2134,7 @@ class BacktestEngine:
             'success': True,
             'trades': [asdict(trade) for trade in self.trades],
             'performance': performance,
+            'chart_path': chart_path,
             'failed_predictions': {
                 'count': len(self.failed_predictions),
                 'details': self.failed_predictions

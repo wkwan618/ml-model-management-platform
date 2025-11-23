@@ -73,14 +73,20 @@ def _call_external_api(ticker: str, as_of_date: str, lookback_days: int, externa
         # Call external API
         print(f"[External API] Job {job_id}: Calling {ticker} @ {as_of_date}", file=sys.stderr)
         
+        # Build payload - include modelId if specified
+        payload = {
+            "ticker": ticker,
+            "asOfDate": as_of_date,
+            "lookbackDays": str(lookback_days),
+            "jobId": job_id  # Include job ID in request for tracking
+        }
+        
+        if model_id:
+            payload["modelId"] = model_id
+        
         response = requests.post(
             f"{external_api_url}/api/predict",
-            json={
-                "ticker": ticker,
-                "asOfDate": as_of_date,
-                "lookbackDays": str(lookback_days),
-                "jobId": job_id  # Include job ID in request for tracking
-            },
+            json=payload,
             timeout=90,  # 90 second timeout for full chart generation + ML inference
             verify=False  # Skip SSL verification for Replit-to-Replit communication
         )

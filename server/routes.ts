@@ -858,8 +858,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
 
           // Generate fresh prediction
+          await ensureModelAvailable(selectedModel.filename);
           const modelPath = path.join(process.cwd(), 'uploads', selectedModel.filename);
-          await ensureModelAvailable(selectedModel.id);
 
           const pythonResult = await new Promise<any>((resolve, reject) => {
             const pythonProcess = spawn('python3', [
@@ -895,6 +895,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   reject(new Error(`Failed to parse Python output: ${output}. Error: ${error.message}`));
                 }
               }
+            });
+
+            pythonProcess.on('error', (error) => {
+              reject(new Error(`Failed to spawn Python process: ${error.message}`));
             });
           });
 

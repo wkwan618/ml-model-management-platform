@@ -295,8 +295,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const filePath = path.join("uploads", model.filename);
         await fs.unlink(filePath);
         console.log(`Deleted local file: ${filePath}`);
-      } catch (fileError) {
-        console.log(`Local file deletion failed (may not exist): ${fileError.message}`);
+      } catch (fileError: unknown) {
+        const error = fileError instanceof Error ? fileError : new Error(String(fileError));
+        console.log(`Local file deletion failed (may not exist): ${error.message}`);
       }
 
       // Delete from object storage
@@ -304,8 +305,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const modelStorage = new ModelStorageService();
         await modelStorage.deleteModelFile(model.filename);
         console.log(`Deleted model from object storage: ${model.filename}`);
-      } catch (storageError) {
-        console.log(`Object storage deletion failed: ${storageError.message}`);
+      } catch (storageError: unknown) {
+        const error = storageError instanceof Error ? storageError : new Error(String(storageError));
+        console.log(`Object storage deletion failed: ${error.message}`);
       }
 
       const deleted = await storage.deleteModel(id);
@@ -660,11 +662,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 console.log(`Raw Python output (first 500 chars): ${trimmedOutput.substring(0, 500)}`);
                 const result = JSON.parse(trimmedOutput);
                 resolve(result);
-              } catch (e) {
-                console.error(`JSON parse error: ${e}`);
+              } catch (e: unknown) {
+                const error = e instanceof Error ? e : new Error(String(e));
+                console.error(`JSON parse error: ${error.message}`);
                 console.error(`Python stdout: ${output}`);
                 console.error(`Python stderr: ${errorOutput}`);
-                reject(new Error(`Failed to parse Python output: ${e.message}. Output: ${output.substring(0, 200)}`));
+                reject(new Error(`Failed to parse Python output: ${error.message}. Output: ${output.substring(0, 200)}`));
               }
             } else {
               console.error(`Python process failed with code ${code}`);
@@ -856,7 +859,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           // Generate fresh prediction
           const modelPath = path.join(process.cwd(), 'uploads', selectedModel.filename);
-          await ensureModelAvailable(selectedModel.id, modelPath);
+          await ensureModelAvailable(selectedModel.id);
 
           const pythonResult = await new Promise<any>((resolve, reject) => {
             const pythonProcess = spawn('python3', [
@@ -865,7 +868,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               effectiveAsOfDate,
               String(lookbackDaysNum),
               modelPath,
-              shouldBypassPredictionCache ? '1' : '0'
+              '0' // Don't pass bypassCache to avoid cache conflicts
             ], {
               env: { ...process.env }
             });
@@ -887,8 +890,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
               } else {
                 try {
                   resolve(JSON.parse(output));
-                } catch (e) {
-                  reject(new Error(`Failed to parse Python output: ${output}`));
+                } catch (e: unknown) {
+                  const error = e instanceof Error ? e : new Error(String(e));
+                  reject(new Error(`Failed to parse Python output: ${output}. Error: ${error.message}`));
                 }
               }
             });

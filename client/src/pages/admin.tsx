@@ -284,11 +284,11 @@ export default function AdminPage() {
             {activeJob && activeJob.status === "completed" && activeJob.result && (
               <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
                 <p className="text-sm font-medium text-green-900 dark:text-green-100">
-                  ✓ {(activeJob.result as {message?: string}).message || "Backfill completed successfully"}
+                  ✓ {(activeJob.result as any)?.message || "Backfill completed successfully"}
                 </p>
-                {(activeJob.result as {updatedCount?: number}).updatedCount !== undefined && (
+                {(activeJob.result as any)?.updatedCount !== undefined && (
                   <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-                    Updated {(activeJob.result as {updatedCount: number}).updatedCount} backtests
+                    Updated {(activeJob.result as any).updatedCount} backtests
                   </p>
                 )}
               </div>
@@ -362,11 +362,11 @@ export default function AdminPage() {
             {activeJob && activeJob.status === "completed" && activeJob.jobType === "reconstruct_equity_history" && activeJob.result && (
               <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
                 <p className="text-sm font-medium text-green-900 dark:text-green-100">
-                  ✓ {(activeJob.result as {message?: string}).message || "Equity history reconstruction completed successfully"}
+                  ✓ {(activeJob.result as any)?.message || "Equity history reconstruction completed successfully"}
                 </p>
-                {(activeJob.result as {updatedCount?: number}).updatedCount !== undefined && (
+                {(activeJob.result as any)?.updatedCount !== undefined && (
                   <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-                    Reconstructed {(activeJob.result as {updatedCount: number}).updatedCount} backtests
+                    Reconstructed {(activeJob.result as any).updatedCount} backtests
                   </p>
                 )}
               </div>
@@ -459,11 +459,11 @@ export default function AdminPage() {
             {activeJob && activeJob.status === "completed" && activeJob.jobType === "regenerate_equity_charts" && activeJob.result && (
               <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
                 <p className="text-sm font-medium text-green-900 dark:text-green-100">
-                  ✓ {(activeJob.result as {message?: string}).message || "Chart regeneration completed successfully"}
+                  ✓ {(activeJob.result as any)?.message || "Chart regeneration completed successfully"}
                 </p>
-                {(activeJob.result as {updatedCount?: number}).updatedCount !== undefined && (
+                {(activeJob.result as any)?.updatedCount !== undefined && (
                   <p className="text-xs text-green-700 dark:text-green-300 mt-1">
-                    Regenerated {(activeJob.result as {updatedCount: number}).updatedCount} charts
+                    Regenerated {(activeJob.result as any).updatedCount} charts
                   </p>
                 )}
               </div>

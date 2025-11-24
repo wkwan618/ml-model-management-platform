@@ -70,23 +70,36 @@ def validate_model(model_path):
             result["error"] = f"Failed to load model: {str(e)}"
             return result
         
-        # Verify it's actually a PyTorch model, not just a state dict
-        if not isinstance(model, torch.nn.Module):
-            # Check if it might be a state dict
-            if isinstance(model, dict):
-                result["error"] = "File contains a state dictionary, not a complete model. Please save the full model using torch.save(model, path) instead of torch.save(model.state_dict(), path)"
-            else:
-                result["error"] = f"File does not contain a PyTorch model (found {type(model).__name__})"
-            return result
-        
-        # Set to eval mode
-        model.eval()
-        
         # Extract metadata
         metadata = {
             "file_size": file_size,
         }
         
+        # Check if it's a full model or state dict (both are valid)
+        is_state_dict = False
+        if isinstance(model, dict):
+            # It's a state dict - this is valid for inference
+            is_state_dict = True
+            metadata["model_type"] = "state_dict"
+        elif isinstance(model, torch.nn.Module):
+            # It's a full model
+            metadata["model_type"] = "full_model"
+            # Set to eval mode
+            model.eval()
+        else:
+            # Neither state dict nor PyTorch model - invalid
+            result["error"] = f"File does not contain a PyTorch model or state dict (found {type(model).__name__})"
+            return result
+        
+        # Skip detailed validation for state_dict (can't introspect without architecture)
+        if is_state_dict:
+            # For state dict, we can't extract much info without the model architecture
+            # Just mark as valid - inference code will handle loading into the right architecture
+            result["success"] = True
+            result["metadata"] = metadata
+            return result
+        
+        # For full models, extract additional metadata
         # Count parameters
         if hasattr(model, 'parameters'):
             try:

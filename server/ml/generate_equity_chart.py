@@ -130,15 +130,15 @@ def generate_equity_chart(equity_history, output_path, ticker_list_str="Portfoli
                 values_smooth = spl(dates_smooth)
                 values_smooth = np.clip(values_smooth, 0, 100)
                 dates_smooth_converted = mdates.num2date(dates_smooth)
-                ax2.plot(dates_smooth_converted, values_smooth, linewidth=2, color=color_up_pred, alpha=0.8, linestyle='-')
+                ax2.plot(dates_smooth_converted, values_smooth, linewidth=0.8, color=color_up_pred, alpha=0.6, linestyle=':')
             else:  # Not enough points, plot as-is
-                ax2.plot(seg_dates, seg_values, linewidth=2, color=color_up_pred, alpha=0.8, linestyle='-')
+                ax2.plot(seg_dates, seg_values, linewidth=0.8, color=color_up_pred, alpha=0.6, linestyle=':')
         
         # Add label only once (to first segment or standalone)
-        ax2.plot([], [], linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
+        ax2.plot([], [], linewidth=0.8, color=color_up_pred, label='Up Prediction %', alpha=0.6, linestyle=':')
     else:
         # Not enough points for spline, use regular plot with NaN gaps
-        ax2.plot(dates, up_pred_pct_clean, linewidth=2, color=color_up_pred, label='Up Prediction %', alpha=0.8, linestyle='-')
+        ax2.plot(dates, up_pred_pct_clean, linewidth=0.8, color=color_up_pred, label='Up Prediction %', alpha=0.6, linestyle=':')
     
     # Set y-axis limits for both percentage metrics (0-100%)
     max_pct = max(max(aum_pct_values) if aum_pct_values else 0, max(up_pred_pct_values) if up_pred_pct_values else 0)

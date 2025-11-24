@@ -571,6 +571,9 @@ export default function AdminPage() {
                     <p className="text-2xl font-bold text-gray-900 dark:text-white">{upCount}</p>
                   </div>
                   <p className="text-sm text-gray-600 dark:text-gray-400">Up Predictions</p>
+                  <p className="text-lg font-semibold text-green-600 dark:text-green-400">
+                    {batchResults.length > 0 ? ((upCount / batchResults.length) * 100).toFixed(1) : 0}%
+                  </p>
                 </div>
                 <div className="text-center">
                   <div className="flex items-center justify-center gap-2 mb-1">
@@ -578,6 +581,9 @@ export default function AdminPage() {
                     <p className="text-2xl font-bold text-gray-900 dark:text-white">{downCount}</p>
                   </div>
                   <p className="text-sm text-gray-600 dark:text-gray-400">Down Predictions</p>
+                  <p className="text-lg font-semibold text-red-600 dark:text-red-400">
+                    {batchResults.length > 0 ? ((downCount / batchResults.length) * 100).toFixed(1) : 0}%
+                  </p>
                 </div>
                 <div className="text-center">
                   <p className="text-2xl font-bold text-gray-900 dark:text-white mb-1">{batchResults.length}</p>

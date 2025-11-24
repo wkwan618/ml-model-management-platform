@@ -751,6 +751,202 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Batch prediction endpoint for multiple tickers (portfolio testing)
+  app.post("/api/predict/batch", async (req, res) => {
+    try {
+      const { tickers, asOfDate, lookbackDays, modelId, bypassCache } = req.body;
+
+      // Validate input
+      if (!Array.isArray(tickers) || tickers.length === 0) {
+        return res.status(400).json({ error: "tickers must be a non-empty array" });
+      }
+
+      if (!lookbackDays || !["5", "20", "60"].includes(String(lookbackDays))) {
+        return res.status(400).json({ error: "lookbackDays must be 5, 20, or 60" });
+      }
+
+      const lookbackDaysNum = parseInt(lookbackDays);
+
+      // Get the model to use - either specific model or main model
+      let selectedModel;
+      if (modelId) {
+        selectedModel = await storage.getModel(modelId);
+        if (!selectedModel) {
+          return res.status(404).json({ error: `Model with ID ${modelId} not found.` });
+        }
+        if (selectedModel.lookbackDays !== lookbackDaysNum) {
+          return res.status(400).json({ 
+            error: `Model lookback period (${selectedModel.lookbackDays} days) does not match requested lookback period (${lookbackDaysNum} days).` 
+          });
+        }
+      } else {
+        selectedModel = await storage.getMainModelByLookbackDays(lookbackDaysNum);
+        if (!selectedModel) {
+          return res.status(404).json({ error: `No main model found for ${lookbackDaysNum}-day predictions.` });
+        }
+      }
+
+      if (selectedModel.status !== "ready") {
+        return res.status(400).json({ error: `Selected model is not ready. Status: ${selectedModel.status}` });
+      }
+
+      console.log(`\n==== BATCH PREDICTION START ====`);
+      console.log(`TICKERS: ${tickers.join(', ')}`);
+      console.log(`DATE: ${asOfDate || 'today'}`);
+      console.log(`MODEL: ${selectedModel.name} (ID: ${selectedModel.id})`);
+
+      // Process predictions for all tickers
+      const results = [];
+      const errors = [];
+
+      for (const ticker of tickers) {
+        try {
+          // Call internal prediction logic by making a request to the single prediction endpoint
+          const predictionPayload = {
+            ticker: ticker.trim(),
+            asOfDate,
+            lookbackDays: String(lookbackDaysNum),
+            modelId: selectedModel.id,
+            bypassCache
+          };
+
+          // Make internal prediction request using the same logic
+          const validation = predictSchema.safeParse(predictionPayload);
+          if (!validation.success) {
+            errors.push({ ticker, error: "Validation failed", details: validation.error.errors });
+            continue;
+          }
+
+          // Determine bypass settings
+          let shouldBypassPredictionCache = bypassCache || false;
+          const today = new Date().toISOString().split('T')[0];
+          let effectiveAsOfDate = asOfDate || today;
+
+          if (!asOfDate || asOfDate === '' || asOfDate === today) {
+            shouldBypassPredictionCache = true;
+            effectiveAsOfDate = today;
+          }
+
+          // Check cache first
+          if (!shouldBypassPredictionCache) {
+            const cachedPrediction = await storage.getPrediction(ticker, effectiveAsOfDate, selectedModel.id);
+            if (cachedPrediction && (!modelId || cachedPrediction.modelId === selectedModel.id)) {
+              const confidence = typeof cachedPrediction.confidence === 'string' 
+                ? parseFloat(cachedPrediction.confidence) 
+                : cachedPrediction.confidence;
+              const upProbability = typeof cachedPrediction.upProbability === 'string'
+                ? parseFloat(cachedPrediction.upProbability)
+                : cachedPrediction.upProbability;
+              const downProbability = typeof cachedPrediction.downProbability === 'string'
+                ? parseFloat(cachedPrediction.downProbability)
+                : cachedPrediction.downProbability;
+
+              results.push({
+                ticker,
+                success: true,
+                prediction: cachedPrediction.prediction,
+                confidence,
+                up_probability: upProbability,
+                down_probability: downProbability,
+                cached: true
+              });
+              continue;
+            }
+          }
+
+          // Generate fresh prediction
+          const modelPath = path.join(process.cwd(), 'uploads', selectedModel.filename);
+          await ensureModelAvailable(selectedModel.id, modelPath);
+
+          const pythonResult = await new Promise<any>((resolve, reject) => {
+            const pythonProcess = spawn('python3', [
+              'server/ml/predict_api.py',
+              ticker,
+              effectiveAsOfDate,
+              String(lookbackDaysNum),
+              modelPath,
+              shouldBypassPredictionCache ? '1' : '0'
+            ], {
+              env: { ...process.env }
+            });
+
+            let output = '';
+            let errorOutput = '';
+
+            pythonProcess.stdout.on('data', (data) => {
+              output += data.toString();
+            });
+
+            pythonProcess.stderr.on('data', (data) => {
+              errorOutput += data.toString();
+            });
+
+            pythonProcess.on('close', (code) => {
+              if (code !== 0) {
+                reject(new Error(`Python process exited with code ${code}: ${errorOutput}`));
+              } else {
+                try {
+                  resolve(JSON.parse(output));
+                } catch (e) {
+                  reject(new Error(`Failed to parse Python output: ${output}`));
+                }
+              }
+            });
+          });
+
+          if (pythonResult.success && pythonResult.prediction) {
+            // Save prediction to cache
+            await storage.createPrediction({
+              modelId: selectedModel.id,
+              ticker,
+              asOfDate: effectiveAsOfDate,
+              prediction: pythonResult.prediction.prediction,
+              confidence: pythonResult.prediction.confidence,
+              upProbability: pythonResult.prediction.up_probability,
+              downProbability: pythonResult.prediction.down_probability
+            });
+
+            results.push({
+              ticker,
+              success: true,
+              prediction: pythonResult.prediction.prediction,
+              confidence: pythonResult.prediction.confidence,
+              up_probability: pythonResult.prediction.up_probability,
+              down_probability: pythonResult.prediction.down_probability,
+              cached: false
+            });
+          } else {
+            errors.push({ ticker, error: pythonResult.prediction?.error || "Prediction failed" });
+          }
+
+        } catch (error: any) {
+          console.error(`Error predicting ${ticker}:`, error);
+          errors.push({ ticker, error: error.message });
+        }
+      }
+
+      console.log(`==== BATCH PREDICTION COMPLETE ====`);
+      console.log(`Successes: ${results.length}, Errors: ${errors.length}`);
+
+      res.json({
+        success: true,
+        model_id: selectedModel.id,
+        model_name: selectedModel.name,
+        lookback_days: lookbackDaysNum,
+        as_of_date: asOfDate || new Date().toISOString().split('T')[0],
+        total_tickers: tickers.length,
+        successful: results.length,
+        failed: errors.length,
+        results,
+        errors: errors.length > 0 ? errors : undefined
+      });
+
+    } catch (error: any) {
+      console.error("Batch prediction error:", error);
+      res.status(500).json({ error: `Batch prediction failed: ${error.message}` });
+    }
+  });
+
   // Test chart image directly with model
   app.post("/api/test-chart", imageUpload.single('chart'), async (req, res) => {
     try {

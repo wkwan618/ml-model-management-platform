@@ -1,6 +1,6 @@
 import { db } from "../storage";
 import { backtests, adminJobs, backtestTrades, predictions } from "@shared/schema";
-import { eq, and, isNotNull, inArray } from "drizzle-orm";
+import { eq, and, isNotNull, isNull, inArray, desc } from "drizzle-orm";
 import { spawn } from "child_process";
 import path from "path";
 import fs from "fs";
@@ -12,7 +12,7 @@ interface EquityHistoryPoint {
   upPredictionPct?: number;
 }
 
-export async function regenerateEquityCharts(jobId: number) {
+export async function regenerateEquityCharts(jobId: number, filter: "all" | "latest" | "missing" = "all") {
   try {
     // Update job status to running
     await db
@@ -23,11 +23,34 @@ export async function regenerateEquityCharts(jobId: number) {
       })
       .where(eq(adminJobs.id, jobId));
 
-    // Find all backtests with equity history
-    const backtestsToUpdate = await db
-      .select()
-      .from(backtests)
-      .where(isNotNull(backtests.equityHistory));
+    // Find backtests based on filter
+    let backtestsToUpdate;
+    if (filter === "latest") {
+      // Get only the latest backtest with equity history (highest ID)
+      backtestsToUpdate = await db
+        .select()
+        .from(backtests)
+        .where(isNotNull(backtests.equityHistory))
+        .orderBy(desc(backtests.id))
+        .limit(1);
+    } else if (filter === "missing") {
+      // Get backtests with equity history but no chart
+      backtestsToUpdate = await db
+        .select()
+        .from(backtests)
+        .where(
+          and(
+            isNotNull(backtests.equityHistory),
+            isNull(backtests.equityChartPath)
+          )
+        );
+    } else {
+      // Get all backtests with equity history
+      backtestsToUpdate = await db
+        .select()
+        .from(backtests)
+        .where(isNotNull(backtests.equityHistory));
+    }
 
     const totalBacktests = backtestsToUpdate.length;
 

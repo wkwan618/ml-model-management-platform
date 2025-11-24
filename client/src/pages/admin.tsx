@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Database, RefreshCw, CheckCircle, XCircle, Clock, Loader2 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -11,6 +13,7 @@ export default function AdminPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [activeJobId, setActiveJobId] = useState<number | null>(null);
+  const [chartRegenFilter, setChartRegenFilter] = useState<"all" | "latest" | "missing">("all");
 
   // Fetch all jobs
   const { data: jobs, isLoading } = useQuery<AdminJob[]>({
@@ -72,13 +75,18 @@ export default function AdminPage() {
   // Trigger chart regeneration mutation
   const regenerateChartsMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest("POST", "/api/admin/backtests/regenerate-charts");
+      return await apiRequest("POST", "/api/admin/backtests/regenerate-charts", { filter: chartRegenFilter });
     },
     onSuccess: (data) => {
       setActiveJobId(data.jobId);
+      const filterDescription = chartRegenFilter === "latest" 
+        ? "latest backtest" 
+        : chartRegenFilter === "missing" 
+          ? "backtests with missing charts" 
+          : "all charts";
       toast({
         title: "Chart Regeneration Started",
-        description: "Equity curve chart regeneration job has been started.",
+        description: `Regenerating ${filterDescription}...`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/jobs"] });
     },
@@ -299,6 +307,25 @@ export default function AdminPage() {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
+            {/* Filter selection */}
+            <div className="space-y-2">
+              <Label className="text-sm font-medium text-gray-900 dark:text-white">Regeneration Scope</Label>
+              <RadioGroup value={chartRegenFilter} onValueChange={(value) => setChartRegenFilter(value as "all" | "latest" | "missing")}>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="all" id="filter-all" data-testid="radio-chart-filter-all" />
+                  <Label htmlFor="filter-all" className="text-sm font-normal cursor-pointer">All backtests with equity history</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="latest" id="filter-latest" data-testid="radio-chart-filter-latest" />
+                  <Label htmlFor="filter-latest" className="text-sm font-normal cursor-pointer">Latest backtest only</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="missing" id="filter-missing" data-testid="radio-chart-filter-missing" />
+                  <Label htmlFor="filter-missing" className="text-sm font-normal cursor-pointer">Backtests with missing charts</Label>
+                </div>
+              </RadioGroup>
+            </div>
+
             <div className="flex items-center gap-4">
               <Button
                 onClick={() => regenerateChartsMutation.mutate()}

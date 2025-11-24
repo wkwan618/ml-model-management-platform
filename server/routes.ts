@@ -1789,6 +1789,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/admin/backtests/regenerate-charts", async (req, res) => {
     try {
       const { regenerateEquityCharts } = await import("./services/chart-regeneration");
+      const { filter = "all" } = req.body;
       
       // Create admin job
       const job = await storage.createAdminJob({
@@ -1797,8 +1798,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         progress: 0,
       });
 
-      // Start regeneration in background
-      regenerateEquityCharts(job.id).catch((error) => {
+      // Start regeneration in background with filter
+      regenerateEquityCharts(job.id, filter).catch((error) => {
         console.error("Error in chart regeneration:", error);
       });
 

@@ -857,9 +857,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           }
 
-          // Generate fresh prediction
-          await ensureModelAvailable(selectedModel.filename);
-          const modelPath = path.join(process.cwd(), 'uploads', selectedModel.filename);
+          // Generate fresh prediction - use the path returned by ensureModelAvailable
+          const modelPath = await ensureModelAvailable(selectedModel.filename);
 
           const pythonResult = await new Promise<any>((resolve, reject) => {
             const pythonProcess = spawn('python3', [

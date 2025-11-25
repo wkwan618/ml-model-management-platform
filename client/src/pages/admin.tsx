@@ -171,8 +171,8 @@ export default function AdminPage() {
     let bVal: string | number = b[sortField];
     
     if (sortField === "prediction") {
-      aVal = a.prediction === "up" ? 1 : 0;
-      bVal = b.prediction === "up" ? 1 : 0;
+      aVal = a.prediction?.toLowerCase() === "up" ? 1 : 0;
+      bVal = b.prediction?.toLowerCase() === "up" ? 1 : 0;
     }
     
     if (aVal < bVal) return sortDirection === "asc" ? -1 : 1;
@@ -190,8 +190,8 @@ export default function AdminPage() {
   };
 
   // Calculate summary stats
-  const upCount = batchResults?.filter(r => r.prediction === "up").length || 0;
-  const downCount = batchResults?.filter(r => r.prediction === "down").length || 0;
+  const upCount = batchResults?.filter(r => r.prediction?.toLowerCase() === "up").length || 0;
+  const downCount = batchResults?.filter(r => r.prediction?.toLowerCase() === "down").length || 0;
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -659,12 +659,12 @@ export default function AdminPage() {
                           </td>
                           <td className="py-2 px-4">
                             <span className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold ${
-                              result.prediction === "up" 
+                              result.prediction?.toLowerCase() === "up" 
                                 ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200" 
                                 : "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200"
                             }`}>
-                              {result.prediction === "up" ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                              {result.prediction.toUpperCase()}
+                              {result.prediction?.toLowerCase() === "up" ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                              {result.prediction?.toUpperCase() || "N/A"}
                             </span>
                           </td>
                           <td className="py-2 px-4 text-right text-gray-700 dark:text-gray-300">

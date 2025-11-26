@@ -385,20 +385,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Deduplicate trades by (ticker, entryDate)
-      // If the same ticker generates a trade on the same date across multiple backtests,
-      // it's the same signal - only count it once
-      const uniqueTradesMap = new Map<string, any>();
-      for (const trade of allTrades) {
-        const key = `${trade.ticker}|${trade.entryDate}`;
-        if (!uniqueTradesMap.has(key)) {
-          uniqueTradesMap.set(key, trade);
-        }
-      }
-
-      const uniqueTrades = Array.from(uniqueTradesMap.values());
-
-      // Aggregate stats by ticker from deduplicated trades
+      // Aggregate stats by ticker from all trades (across all backtests)
+      // This shows comprehensive performance including same signals across different backtests
       const aggregatedStats: Record<string, {
         totalBacktests: number;
         totalTrades: number;
@@ -412,7 +400,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         worstTrade: number | null;
       }> = {};
 
-      for (const trade of uniqueTrades) {
+      for (const trade of allTrades) {
         const ticker = trade.ticker;
         
         if (!aggregatedStats[ticker]) {
@@ -491,7 +479,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lookbackDays: model.lookbackDays,
         totalBacktests: modelBacktests.length,
         backtestsWithTrades,
-        uniqueTrades: uniqueTrades.length,
+        totalTrades: allTrades.length,
         tickerStats: aggregatedStats
       });
     } catch (error) {

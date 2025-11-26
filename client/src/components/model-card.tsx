@@ -85,6 +85,8 @@ export default function ModelCard({ model }: ModelCardProps) {
   const { data: tickerStatsData, isLoading: tickerStatsLoading } = useQuery<{
     modelId: number;
     modelName: string;
+    totalBacktests: number;
+    backtestsWithTrades: number;
     tickerStats: Record<string, {
       totalBacktests: number;
       totalTrades: number;
@@ -277,7 +279,11 @@ export default function ModelCard({ model }: ModelCardProps) {
                   <p className="text-sm">Run backtests with this model to see ticker performance.</p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div>
+                  <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-900/30 rounded text-sm text-blue-800 dark:text-blue-200">
+                    Showing stats from {tickerStatsData.backtestsWithTrades} of {tickerStatsData.totalBacktests} completed backtests ({tickerStatsData.totalBacktests - tickerStatsData.backtestsWithTrades} backtests have no trades)
+                  </div>
+                  <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="border-b border-gray-200 dark:border-gray-700">
                       <tr className="text-left">
@@ -350,6 +356,7 @@ export default function ModelCard({ model }: ModelCardProps) {
                         ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
             </DialogContent>

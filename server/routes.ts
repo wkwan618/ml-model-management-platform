@@ -358,9 +358,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Also track which backtests each ticker appeared in
       const allTrades: any[] = [];
       const tickerBacktestMap = new Map<string, Set<number>>();
+      let backtestsWithTrades = 0;
       
       for (const backtest of modelBacktests) {
         const trades = await storage.getBacktestTrades(backtest.id);
+        if (trades.length > 0) {
+          backtestsWithTrades++;
+        }
         for (const trade of trades) {
           allTrades.push(trade);
           // Track which backtests this ticker appeared in
@@ -486,6 +490,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         modelName: model.name,
         lookbackDays: model.lookbackDays,
         totalBacktests: modelBacktests.length,
+        backtestsWithTrades,
         uniqueTrades: uniqueTrades.length,
         tickerStats: aggregatedStats
       });

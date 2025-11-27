@@ -195,16 +195,21 @@ export default function AdminPage() {
       });
     },
     onSuccess: (data) => {
+      const portfolio = portfolios?.find(p => p.id === parseInt(selectedPortfolioId));
+      const model = models?.models.find(m => m.id === parseInt(selectedModelId));
+      
       setBatchResults(data.results || []);
       toast({
         title: "Batch Prediction Complete",
         description: `Processed ${data.total_tickers} tickers: ${data.successful} successful, ${data.failed} failed`,
       });
       // Auto-trigger correlation analysis
-      if (data.results && data.results.length > 0 && batchDate) {
+      if (data.results && data.results.length > 0 && portfolio && model) {
         correlationMutation.mutate({
+          tickers: portfolio.tickers,
           predictions: data.results,
-          asOfDate: batchDate
+          modelId: model.id,
+          asOfDate: batchDate || new Date().toISOString().split('T')[0]
         });
       }
     },

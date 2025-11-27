@@ -2235,6 +2235,128 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Correlation series analysis - iterates through dates like backtest
+  app.post("/api/admin/correlation-series", async (req, res) => {
+    try {
+      const { modelId, portfolioId, fromDate, toDate } = req.body;
+      
+      if (!modelId || !portfolioId || !fromDate || !toDate) {
+        return res.status(400).json({ 
+          error: "Missing required fields: modelId, portfolioId, fromDate, toDate" 
+        });
+      }
+
+      // Get model to verify it exists and get lookback days
+      const model = await storage.getModel(modelId);
+      if (!model) {
+        return res.status(404).json({ error: "Model not found" });
+      }
+      if (model.status !== "ready") {
+        return res.status(400).json({ error: "Model is not ready" });
+      }
+
+      // Get portfolio to verify it exists
+      const portfolio = await storage.getPortfolio(portfolioId);
+      if (!portfolio) {
+        return res.status(404).json({ error: "Portfolio not found" });
+      }
+
+      // Create admin job for tracking
+      const job = await storage.createAdminJob({
+        jobType: "correlation_series",
+        status: "pending",
+        progress: 0,
+        totalItems: portfolio.tickers.length,
+        result: {
+          modelId,
+          portfolioId,
+          modelName: model.name,
+          portfolioName: portfolio.name,
+          fromDate,
+          toDate
+        }
+      });
+
+      // Start Python correlation series job
+      const correlationArgs = JSON.stringify({
+        job_id: job.id,
+        model_id: modelId,
+        portfolio_id: portfolioId,
+        from_date: fromDate,
+        to_date: toDate,
+        lookback_days: model.lookbackDays
+      });
+
+      console.log(`Starting correlation series job ${job.id} with args:`, correlationArgs);
+
+      const python = spawn('python3', [
+        'server/ml/correlation_series.py',
+        correlationArgs
+      ], {
+        cwd: process.cwd()
+      });
+
+      let output = '';
+      let errorOutput = '';
+
+      python.stdout.on('data', (data) => {
+        output += data.toString();
+      });
+
+      python.stderr.on('data', (data) => {
+        errorOutput += data.toString();
+        console.error(`Correlation series job ${job.id} stderr:`, data.toString());
+      });
+
+      python.on('close', async (code) => {
+        try {
+          if (code !== 0) {
+            await storage.updateAdminJob(job.id, {
+              status: "failed",
+              errorMessage: errorOutput || "Correlation series job failed"
+            });
+            console.error(`Correlation series job ${job.id} failed with code ${code}`);
+          }
+        } catch (error: any) {
+          console.error(`Error handling correlation series job ${job.id} completion:`, error);
+        }
+      });
+
+      python.on('error', async (error) => {
+        console.error(`Error spawning correlation series process for job ${job.id}:`, error);
+        await storage.updateAdminJob(job.id, {
+          status: "failed",
+          errorMessage: error.message
+        });
+      });
+
+      res.status(202).json({
+        message: "Correlation series analysis started",
+        jobId: job.id
+      });
+
+    } catch (error: any) {
+      console.error("Error starting correlation series:", error);
+      res.status(500).json({ error: error.message || "Failed to start correlation series" });
+    }
+  });
+
+  // Get prediction day stats for a job
+  app.get("/api/admin/correlation-series/:jobId/stats", async (req, res) => {
+    try {
+      const jobId = parseInt(req.params.jobId);
+      if (isNaN(jobId)) {
+        return res.status(400).json({ error: "Invalid job ID" });
+      }
+
+      const stats = await storage.getPredictionDayStatsByJob(jobId);
+      res.json(stats);
+    } catch (error: any) {
+      console.error("Error fetching prediction day stats:", error);
+      res.status(500).json({ error: "Failed to fetch prediction day stats" });
+    }
+  });
+
   app.get("/api/admin/jobs/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);

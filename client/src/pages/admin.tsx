@@ -56,6 +56,7 @@ export default function AdminPage() {
   const [correlationTimeSeries, setCorrelationTimeSeries] = useState<CorrelationData[] | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<"spy" | "ndx">("spy");
   const [analysisMode, setAnalysisMode] = useState<"single" | "historical">("single");
+  const [correlationProgress, setCorrelationProgress] = useState<{ step: string; percentage: number } | null>(null);
 
   // Fetch all jobs
   const { data: jobs, isLoading } = useQuery<AdminJob[]>({

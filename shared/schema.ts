@@ -158,6 +158,34 @@ export const portfolios = pgTable("portfolios", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+// Prediction day stats table for correlation analysis (stores daily UP/DOWN ratios)
+export const predictionDayStats = pgTable("prediction_day_stats", {
+  id: serial("id").primaryKey(),
+  jobId: integer("job_id").notNull().references(() => adminJobs.id, { onDelete: "cascade" }),
+  modelId: integer("model_id").notNull().references(() => models.id, { onDelete: "cascade" }),
+  portfolioId: integer("portfolio_id").notNull().references(() => portfolios.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  upCount: integer("up_count").notNull().default(0),
+  downCount: integer("down_count").notNull().default(0),
+  totalCount: integer("total_count").notNull().default(0),
+  upRatio: numeric("up_ratio", { precision: 5, scale: 4 }),
+  avgUpConfidence: numeric("avg_up_confidence", { precision: 5, scale: 4 }),
+  avgDownConfidence: numeric("avg_down_confidence", { precision: 5, scale: 4 }),
+  spyReturn: numeric("spy_return", { precision: 10, scale: 6 }),
+  ndxReturn: numeric("ndx_return", { precision: 10, scale: 6 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  uniqueJobDateIdx: uniqueIndex("prediction_day_stats_job_date_idx").on(table.jobId, table.date),
+}));
+
+export const insertPredictionDayStatsSchema = createInsertSchema(predictionDayStats).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPredictionDayStats = z.infer<typeof insertPredictionDayStatsSchema>;
+export type PredictionDayStats = typeof predictionDayStats.$inferSelect;
+
 export const insertPortfolioSchema = createInsertSchema(portfolios).omit({
   id: true,
   createdAt: true,

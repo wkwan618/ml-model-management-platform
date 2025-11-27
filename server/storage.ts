@@ -6,6 +6,7 @@ import {
   portfolios,
   chartCache,
   adminJobs,
+  predictionDayStats,
   type Model, 
   type InsertModel, 
   type Prediction, 
@@ -19,7 +20,9 @@ import {
   type ChartCache,
   type InsertChartCache,
   type AdminJob,
-  type InsertAdminJob
+  type InsertAdminJob,
+  type PredictionDayStats,
+  type InsertPredictionDayStats
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq, and, desc } from "drizzle-orm";
@@ -67,6 +70,11 @@ export interface IStorage {
   getAdminJob(id: number): Promise<AdminJob | undefined>;
   getAllAdminJobs(): Promise<AdminJob[]>;
   updateAdminJob(id: number, updates: Partial<AdminJob>): Promise<AdminJob | undefined>;
+  
+  // Prediction day stats management (for correlation analysis)
+  createPredictionDayStats(stats: InsertPredictionDayStats): Promise<PredictionDayStats>;
+  getPredictionDayStatsByJob(jobId: number): Promise<PredictionDayStats[]>;
+  deletePredictionDayStatsByJob(jobId: number): Promise<boolean>;
 }
 
 export class MemStorage implements IStorage {
@@ -533,6 +541,27 @@ export class DatabaseStorage implements IStorage {
       .where(eq(adminJobs.id, id))
       .returning();
     return updated;
+  }
+  
+  // Prediction day stats management (for correlation analysis)
+  async createPredictionDayStats(stats: InsertPredictionDayStats): Promise<PredictionDayStats> {
+    const [created] = await this.db.insert(predictionDayStats).values(stats).returning();
+    return created;
+  }
+  
+  async getPredictionDayStatsByJob(jobId: number): Promise<PredictionDayStats[]> {
+    return await this.db
+      .select()
+      .from(predictionDayStats)
+      .where(eq(predictionDayStats.jobId, jobId))
+      .orderBy(predictionDayStats.date);
+  }
+  
+  async deletePredictionDayStatsByJob(jobId: number): Promise<boolean> {
+    const result = await this.db
+      .delete(predictionDayStats)
+      .where(eq(predictionDayStats.jobId, jobId));
+    return true;
   }
 }
 

@@ -10,7 +10,7 @@ import { Database, RefreshCw, CheckCircle, XCircle, Clock, Loader2, Play, Trendi
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { AdminJob, Portfolio, Model } from "@shared/schema";
+import type { AdminJob, Portfolio, Model, PredictionDayStats } from "@shared/schema";
 
 type BatchResult = {
   ticker: string;
@@ -57,6 +57,9 @@ export default function AdminPage() {
   const [selectedIndex, setSelectedIndex] = useState<"spy" | "ndx">("spy");
   const [analysisMode, setAnalysisMode] = useState<"single" | "historical">("single");
   const [correlationProgress, setCorrelationProgress] = useState<{ step: string; percentage: number } | null>(null);
+  const [correlationJobId, setCorrelationJobId] = useState<number | null>(null);
+  const [correlationFromDate, setCorrelationFromDate] = useState<string>("");
+  const [correlationToDate, setCorrelationToDate] = useState<string>("");
 
   // Fetch all jobs
   const { data: jobs, isLoading } = useQuery<AdminJob[]>({
@@ -69,6 +72,19 @@ export default function AdminPage() {
     queryKey: [`/api/admin/jobs/${activeJobId}`],
     enabled: !!activeJobId,
     refetchInterval: activeJobId ? 2000 : false,
+  });
+  
+  // Fetch correlation job status
+  const { data: correlationJob } = useQuery<AdminJob>({
+    queryKey: [`/api/admin/jobs/${correlationJobId}`],
+    enabled: !!correlationJobId,
+    refetchInterval: correlationJobId ? 2000 : false,
+  });
+  
+  // Fetch correlation stats when job completes
+  const { data: correlationStats } = useQuery<PredictionDayStats[]>({
+    queryKey: [`/api/admin/correlation-series/${correlationJobId}/stats`],
+    enabled: !!correlationJobId && correlationJob?.status === 'completed',
   });
 
   // Fetch portfolios
@@ -152,7 +168,7 @@ export default function AdminPage() {
     },
   });
 
-  // Correlation analysis mutation
+  // Correlation analysis mutation (for single date mode)
   const correlationMutation = useMutation({
     mutationFn: async (data: { tickers: string[]; predictions: BatchResult[]; modelId: number; asOfDate: string; analysisMode?: "single" | "historical" }) => {
       return await apiRequest("POST", "/api/analyze/batch-correlation", {
@@ -177,6 +193,44 @@ export default function AdminPage() {
       toast({
         title: "Correlation Analysis Failed",
         description: error instanceof Error ? error.message : "Failed to analyze correlation",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // Correlation series job mutation (for historical mode)
+  const correlationSeriesMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedModelId || !selectedPortfolioId) {
+        throw new Error("Please select a model and portfolio");
+      }
+      
+      const today = new Date().toISOString().split('T')[0];
+      const sixtyDaysAgo = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+      
+      const fromDate = correlationFromDate || sixtyDaysAgo;
+      const toDate = correlationToDate || today;
+      
+      return await apiRequest("POST", "/api/admin/correlation-series", {
+        modelId: parseInt(selectedModelId),
+        portfolioId: parseInt(selectedPortfolioId),
+        fromDate,
+        toDate
+      });
+    },
+    onSuccess: (data) => {
+      setCorrelationJobId(data.jobId);
+      toast({
+        title: "Correlation Series Started",
+        description: "Analyzing predictions across date range. This may take a few minutes...",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/jobs"] });
+    },
+    onError: (error) => {
+      console.error("Correlation series error:", error);
+      toast({
+        title: "Correlation Series Failed",
+        description: error instanceof Error ? error.message : "Failed to start correlation series",
         variant: "destructive",
       });
     },
@@ -227,6 +281,66 @@ export default function AdminPage() {
       });
     },
   });
+
+  // Process correlation stats when job completes
+  const processedCorrelationData = correlationStats && correlationStats.length > 0 ? (() => {
+    const timeSeries: CorrelationData[] = correlationStats
+      .filter((stat: PredictionDayStats) => stat.spyReturn !== null && stat.ndxReturn !== null)
+      .map((stat: PredictionDayStats) => ({
+        date: stat.date,
+        spyReturn: parseFloat(String(stat.spyReturn || 0)),
+        ndxReturn: parseFloat(String(stat.ndxReturn || 0)),
+        upCount: stat.upCount,
+        totalCount: stat.totalCount
+      }));
+    
+    if (timeSeries.length < 2) return null;
+    
+    const upRatios = timeSeries.map(d => d.totalCount > 0 ? d.upCount / d.totalCount : 0);
+    const spyReturns = timeSeries.map(d => d.spyReturn);
+    const ndxReturns = timeSeries.map(d => d.ndxReturn);
+    
+    const calculateCorrelation = (x: number[], y: number[]) => {
+      const n = x.length;
+      const sumX = x.reduce((a, b) => a + b, 0);
+      const sumY = y.reduce((a, b) => a + b, 0);
+      const sumXY = x.reduce((acc, xi, i) => acc + xi * y[i], 0);
+      const sumX2 = x.reduce((acc, xi) => acc + xi * xi, 0);
+      const sumY2 = y.reduce((acc, yi) => acc + yi * yi, 0);
+      
+      const numerator = n * sumXY - sumX * sumY;
+      const denominator = Math.sqrt((n * sumX2 - sumX * sumX) * (n * sumY2 - sumY * sumY));
+      
+      return denominator === 0 ? 0 : numerator / denominator;
+    };
+    
+    const spyCorr = calculateCorrelation(upRatios, spyReturns);
+    const ndxCorr = calculateCorrelation(upRatios, ndxReturns);
+    
+    const metrics: CorrelationMetrics = {
+      spy: {
+        correlation: spyCorr,
+        rSquared: spyCorr * spyCorr,
+        avgDailyReturn: spyReturns.reduce((a, b) => a + b, 0) / spyReturns.length
+      },
+      ndx: {
+        correlation: ndxCorr,
+        rSquared: ndxCorr * ndxCorr,
+        avgDailyReturn: ndxReturns.reduce((a, b) => a + b, 0) / ndxReturns.length
+      },
+      upRatioStats: {
+        mean: upRatios.reduce((a, b) => a + b, 0) / upRatios.length,
+        min: Math.min(...upRatios),
+        max: Math.max(...upRatios)
+      }
+    };
+    
+    return { timeSeries, metrics };
+  })() : null;
+  
+  // Compute which data source to use for correlation display (processed job data takes priority)
+  const activeCorrelationMetrics = processedCorrelationData?.metrics || correlationMetrics;
+  const activeCorrelationTimeSeries = processedCorrelationData?.timeSeries || correlationTimeSeries;
 
   // Sort results
   const sortedResults = batchResults ? [...batchResults].sort((a, b) => {
@@ -607,7 +721,7 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center gap-6">
               <Button
                 onClick={() => batchPredictionMutation.mutate()}
                 disabled={!selectedPortfolioId || !selectedModelId || batchPredictionMutation.isPending}
@@ -636,11 +750,115 @@ export default function AdminPage() {
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="historical" id="mode-historical" data-testid="radio-mode-historical" />
-                    <Label htmlFor="mode-historical" className="text-sm cursor-pointer font-normal">60-Day Historical</Label>
+                    <Label htmlFor="mode-historical" className="text-sm cursor-pointer font-normal">Historical (Job)</Label>
                   </div>
                 </RadioGroup>
               </div>
             </div>
+            
+            {/* Historical Correlation Series Controls */}
+            {analysisMode === "historical" && (
+              <div className="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+                <h4 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-3">Historical Correlation Series</h4>
+                <p className="text-xs text-blue-700 dark:text-blue-300 mb-3">
+                  This runs a background job to iterate through each trading day, generate predictions for all tickers, and calculate daily UP/DOWN ratios.
+                </p>
+                
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="corr-from-date" className="text-xs">From Date</Label>
+                    <Input
+                      id="corr-from-date"
+                      type="date"
+                      value={correlationFromDate}
+                      onChange={(e) => setCorrelationFromDate(e.target.value)}
+                      placeholder="Default: 60 days ago"
+                      data-testid="input-correlation-from-date"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="corr-to-date" className="text-xs">To Date</Label>
+                    <Input
+                      id="corr-to-date"
+                      type="date"
+                      value={correlationToDate}
+                      onChange={(e) => setCorrelationToDate(e.target.value)}
+                      placeholder="Default: today"
+                      data-testid="input-correlation-to-date"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <Button
+                      onClick={() => correlationSeriesMutation.mutate()}
+                      disabled={!selectedPortfolioId || !selectedModelId || correlationSeriesMutation.isPending || (correlationJob?.status === 'running')}
+                      variant="default"
+                      className="w-full"
+                      data-testid="button-run-correlation-series"
+                    >
+                      {correlationSeriesMutation.isPending || correlationJob?.status === 'running' ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Running...
+                        </>
+                      ) : (
+                        <>
+                          <LineChartIcon className="w-4 h-4 mr-2" />
+                          Run Correlation Series
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+                
+                {/* Job Progress */}
+                {correlationJob && correlationJob.status === 'running' && (
+                  <div className="p-3 bg-blue-100 dark:bg-blue-800/40 rounded-lg">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-blue-900 dark:text-blue-100">Processing...</span>
+                      <span className="text-sm text-blue-700 dark:text-blue-300">{correlationJob.progress}%</span>
+                    </div>
+                    <div className="w-full bg-blue-200 dark:bg-blue-700 rounded-full h-2">
+                      <div 
+                        className="bg-blue-600 dark:bg-blue-400 h-2 rounded-full transition-all duration-300"
+                        style={{ width: `${correlationJob.progress || 0}%` }}
+                      />
+                    </div>
+                    <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
+                      Iterating through trading days, generating predictions, and calculating daily ratios...
+                    </p>
+                  </div>
+                )}
+                
+                {/* Job Completed */}
+                {correlationJob && correlationJob.status === 'completed' && (
+                  <div className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                    <p className="text-sm font-medium text-green-900 dark:text-green-100 flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4" />
+                      Correlation series completed
+                    </p>
+                    {correlationJob.result && (
+                      <p className="text-xs text-green-700 dark:text-green-300 mt-1">
+                        Processed {(correlationJob.result as any).total_days} days, {(correlationJob.result as any).total_predictions} predictions
+                        (Cache: {(correlationJob.result as any).cache_hits} hits, {(correlationJob.result as any).cache_misses} misses)
+                      </p>
+                    )}
+                  </div>
+                )}
+                
+                {/* Job Failed */}
+                {correlationJob && correlationJob.status === 'failed' && (
+                  <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                    <p className="text-sm font-medium text-red-900 dark:text-red-100 flex items-center gap-2">
+                      <XCircle className="w-4 h-4" />
+                      Correlation series failed
+                    </p>
+                    {correlationJob.errorMessage && (
+                      <p className="text-xs text-red-700 dark:text-red-300 mt-1">{correlationJob.errorMessage}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Summary Stats */}
             {batchResults && batchResults.length > 0 && (
@@ -764,8 +982,8 @@ export default function AdminPage() {
               </div>
             )}
 
-            {/* Correlation Analysis Section */}
-            {correlationMetrics && correlationTimeSeries && correlationTimeSeries.length > 0 && (
+            {/* Correlation Analysis Section - shows from either single date analysis or historical job */}
+            {activeCorrelationMetrics && activeCorrelationTimeSeries && activeCorrelationTimeSeries.length > 0 && (
               <div className="space-y-6 mt-8">
                 <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
                   <h3 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white mb-4">
@@ -787,19 +1005,19 @@ export default function AdminPage() {
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">Pearson Correlation</p>
                           <p className="text-xl font-bold text-gray-900 dark:text-white">
-                            {(correlationMetrics.spy.correlation).toFixed(3)}
+                            {(activeCorrelationMetrics.spy.correlation).toFixed(3)}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">R-Squared</p>
                           <p className="text-lg font-semibold text-gray-900 dark:text-white">
-                            {(correlationMetrics.spy.rSquared * 100).toFixed(1)}%
+                            {(activeCorrelationMetrics.spy.rSquared * 100).toFixed(1)}%
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">Avg Daily Return</p>
-                          <p className={`text-sm font-semibold ${correlationMetrics.spy.avgDailyReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
-                            {(correlationMetrics.spy.avgDailyReturn).toFixed(3)}%
+                          <p className={`text-sm font-semibold ${activeCorrelationMetrics.spy.avgDailyReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                            {(activeCorrelationMetrics.spy.avgDailyReturn).toFixed(3)}%
                           </p>
                         </div>
                       </CardContent>
@@ -817,19 +1035,19 @@ export default function AdminPage() {
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">Pearson Correlation</p>
                           <p className="text-xl font-bold text-gray-900 dark:text-white">
-                            {(correlationMetrics.ndx.correlation).toFixed(3)}
+                            {(activeCorrelationMetrics.ndx.correlation).toFixed(3)}
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">R-Squared</p>
                           <p className="text-lg font-semibold text-gray-900 dark:text-white">
-                            {(correlationMetrics.ndx.rSquared * 100).toFixed(1)}%
+                            {(activeCorrelationMetrics.ndx.rSquared * 100).toFixed(1)}%
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">Avg Daily Return</p>
-                          <p className={`text-sm font-semibold ${correlationMetrics.ndx.avgDailyReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
-                            {(correlationMetrics.ndx.avgDailyReturn).toFixed(3)}%
+                          <p className={`text-sm font-semibold ${activeCorrelationMetrics.ndx.avgDailyReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                            {(activeCorrelationMetrics.ndx.avgDailyReturn).toFixed(3)}%
                           </p>
                         </div>
                       </CardContent>
@@ -846,19 +1064,19 @@ export default function AdminPage() {
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">Mean Ratio</p>
                           <p className="text-lg font-semibold text-gray-900 dark:text-white">
-                            {(correlationMetrics.upRatioStats.mean * 100).toFixed(1)}%
+                            {(activeCorrelationMetrics.upRatioStats.mean * 100).toFixed(1)}%
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">Min Ratio</p>
                           <p className="text-lg font-semibold text-gray-900 dark:text-white">
-                            {(correlationMetrics.upRatioStats.min * 100).toFixed(1)}%
+                            {(activeCorrelationMetrics.upRatioStats.min * 100).toFixed(1)}%
                           </p>
                         </div>
                         <div>
                           <p className="text-xs text-gray-600 dark:text-gray-400">Max Ratio</p>
                           <p className="text-lg font-semibold text-gray-900 dark:text-white">
-                            {(correlationMetrics.upRatioStats.max * 100).toFixed(1)}%
+                            {(activeCorrelationMetrics.upRatioStats.max * 100).toFixed(1)}%
                           </p>
                         </div>
                       </div>
@@ -913,7 +1131,7 @@ export default function AdminPage() {
                       </CardHeader>
                       <CardContent>
                         <ResponsiveContainer width="100%" height={300}>
-                          <LineChart data={correlationTimeSeries} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
+                          <LineChart data={activeCorrelationTimeSeries} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
                             <CartesianGrid strokeDasharray="3 3" className="stroke-gray-300 dark:stroke-gray-700" />
                             <XAxis 
                               dataKey="date" 

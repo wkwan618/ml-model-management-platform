@@ -2155,6 +2155,73 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Admin endpoint to sync models from object storage
+  app.post("/api/admin/sync-models-from-storage", async (req, res) => {
+    try {
+      const modelStorage = new ModelStorageService();
+      
+      // List all model files in object storage
+      const storageFiles = await modelStorage.listModelFiles();
+      console.log(`Found ${storageFiles.length} model files in object storage`);
+      
+      // Get all models in database
+      const dbModels = await storage.getAllModels();
+      const dbFilenames = new Set(dbModels.map(m => m.filename));
+      
+      // Find models in storage but not in database
+      const missingModels = storageFiles.filter(f => !dbFilenames.has(f.name));
+      console.log(`Found ${missingModels.length} models in storage not in database`);
+      
+      // Register missing models
+      const registered: string[] = [];
+      for (const file of missingModels) {
+        try {
+          // Extract lookback days from filename (e.g., "5D" or "20D")
+          let lookbackDays = 5; // default
+          const lookbackMatch = file.name.match(/(\d+)D/i);
+          if (lookbackMatch) {
+            lookbackDays = parseInt(lookbackMatch[1]);
+          }
+          
+          // Extract name from filename (remove extension)
+          const name = file.name.replace(/\.(pt|pth)$/i, '');
+          
+          await storage.createModel({
+            name,
+            filename: file.name,
+            description: "Synced from object storage",
+            status: "ready",
+            fileSize: file.size,
+            modelType: "cnn",
+            lookbackDays,
+            isMainModel: false,
+            confidence: null,
+            apiCalls: 0,
+            errorMessage: null,
+            isActive: true,
+            inputSize: null,
+          });
+          
+          registered.push(file.name);
+          console.log(`Registered model from storage: ${file.name}`);
+        } catch (err) {
+          console.error(`Failed to register model ${file.name}:`, err);
+        }
+      }
+      
+      res.json({
+        message: `Synced ${registered.length} models from object storage`,
+        totalInStorage: storageFiles.length,
+        totalInDatabase: dbModels.length,
+        newlyRegistered: registered,
+        alreadyRegistered: storageFiles.filter(f => dbFilenames.has(f.name)).map(f => f.name),
+      });
+    } catch (error) {
+      console.error("Error syncing models from storage:", error);
+      res.status(500).json({ error: "Failed to sync models from storage" });
+    }
+  });
+
   // Admin endpoints for backfill operations
   app.post("/api/admin/backtests/backfill-ticker-stats", async (req, res) => {
     try {

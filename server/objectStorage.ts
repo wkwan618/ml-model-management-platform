@@ -149,4 +149,28 @@ export class ModelStorageService {
     await file.delete();
     console.log(`Deleted model ${filename} from object storage`);
   }
+
+  // List all model files in object storage
+  async listModelFiles(): Promise<Array<{ name: string; size: number; updated: Date }>> {
+    const objectPath = `${this.privateObjectDir}/models/`;
+    const { bucketName, objectName: prefix } = parseObjectPath(objectPath);
+
+    const bucket = objectStorageClient.bucket(bucketName);
+    
+    const [files] = await bucket.getFiles({ prefix });
+    
+    const modelFiles = files
+      .filter(file => {
+        const name = file.name.replace(prefix, '');
+        return name && (name.endsWith('.pt') || name.endsWith('.pth'));
+      })
+      .map(file => ({
+        name: file.name.replace(prefix, ''),
+        size: parseInt(file.metadata.size as string) || 0,
+        updated: new Date(file.metadata.updated as string),
+      }));
+
+    console.log(`Found ${modelFiles.length} model files in object storage`);
+    return modelFiles;
+  }
 }

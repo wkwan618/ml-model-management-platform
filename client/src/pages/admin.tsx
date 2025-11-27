@@ -150,6 +150,32 @@ export default function AdminPage() {
     },
   });
 
+  // Correlation analysis mutation
+  const correlationMutation = useMutation({
+    mutationFn: async (data: { predictions: BatchResult[]; asOfDate: string }) => {
+      return await apiRequest("POST", "/api/analyze/batch-correlation", {
+        predictions: data.predictions,
+        asOfDate: data.asOfDate
+      });
+    },
+    onSuccess: (data) => {
+      setCorrelationMetrics(data.metrics);
+      setCorrelationTimeSeries(data.timeSeries || []);
+      toast({
+        title: "Correlation Analysis Complete",
+        description: "Time series correlation analysis with SPY and NDX completed",
+      });
+    },
+    onError: (error) => {
+      console.error("Correlation analysis error:", error);
+      toast({
+        title: "Correlation Analysis Failed",
+        description: error instanceof Error ? error.message : "Failed to analyze correlation",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Batch prediction mutation
   const batchPredictionMutation = useMutation({
     mutationFn: async () => {
@@ -173,6 +199,13 @@ export default function AdminPage() {
         title: "Batch Prediction Complete",
         description: `Processed ${data.total_tickers} tickers: ${data.successful} successful, ${data.failed} failed`,
       });
+      // Auto-trigger correlation analysis
+      if (data.results && data.results.length > 0 && batchDate) {
+        correlationMutation.mutate({
+          predictions: data.results,
+          asOfDate: batchDate
+        });
+      }
     },
     onError: (error) => {
       toast({
@@ -698,6 +731,187 @@ export default function AdminPage() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              </div>
+            )}
+
+            {/* Correlation Analysis Section */}
+            {correlationMetrics && correlationTimeSeries && correlationTimeSeries.length > 0 && (
+              <div className="space-y-6 mt-8">
+                <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
+                  <h3 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                    <LineChartIcon className="w-5 h-5" />
+                    Time Series Correlation Analysis
+                  </h3>
+
+                  {/* Correlation Metrics */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                    {/* SPY Metrics */}
+                    <Card className={`${selectedIndex === "spy" ? "ring-2 ring-blue-500" : ""}`}>
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-sm flex items-center justify-between cursor-pointer" onClick={() => setSelectedIndex("spy")}>
+                          <span>SPY Correlation</span>
+                          <input type="radio" checked={selectedIndex === "spy"} onChange={() => setSelectedIndex("spy")} className="cursor-pointer" />
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-2">
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">Pearson Correlation</p>
+                          <p className="text-xl font-bold text-gray-900 dark:text-white">
+                            {(correlationMetrics.spy.correlation).toFixed(3)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">R-Squared</p>
+                          <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                            {(correlationMetrics.spy.rSquared * 100).toFixed(1)}%
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">Avg Daily Return</p>
+                          <p className={`text-sm font-semibold ${correlationMetrics.spy.avgDailyReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                            {(correlationMetrics.spy.avgDailyReturn).toFixed(3)}%
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    {/* NDX Metrics */}
+                    <Card className={`${selectedIndex === "ndx" ? "ring-2 ring-orange-500" : ""}`}>
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-sm flex items-center justify-between cursor-pointer" onClick={() => setSelectedIndex("ndx")}>
+                          <span>NDX Correlation</span>
+                          <input type="radio" checked={selectedIndex === "ndx"} onChange={() => setSelectedIndex("ndx")} className="cursor-pointer" />
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-2">
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">Pearson Correlation</p>
+                          <p className="text-xl font-bold text-gray-900 dark:text-white">
+                            {(correlationMetrics.ndx.correlation).toFixed(3)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">R-Squared</p>
+                          <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                            {(correlationMetrics.ndx.rSquared * 100).toFixed(1)}%
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">Avg Daily Return</p>
+                          <p className={`text-sm font-semibold ${correlationMetrics.ndx.avgDailyReturn >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                            {(correlationMetrics.ndx.avgDailyReturn).toFixed(3)}%
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  {/* UP Prediction Ratio Stats */}
+                  <Card className="mb-6">
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-sm">UP Prediction Clustering Statistics</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-3 gap-4">
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">Mean Ratio</p>
+                          <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                            {(correlationMetrics.upRatioStats.mean * 100).toFixed(1)}%
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">Min Ratio</p>
+                          <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                            {(correlationMetrics.upRatioStats.min * 100).toFixed(1)}%
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400">Max Ratio</p>
+                          <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                            {(correlationMetrics.upRatioStats.max * 100).toFixed(1)}%
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Time Series Chart */}
+                  {correlationMutation.isPending ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+                      <span className="ml-2 text-gray-600 dark:text-gray-400">Generating correlation analysis...</span>
+                    </div>
+                  ) : (
+                    <Card>
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-sm">
+                          {selectedIndex === "spy" ? "SPY Daily Returns vs UP Clustering" : "NDX Daily Returns vs UP Clustering"}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <ResponsiveContainer width="100%" height={300}>
+                          <LineChart data={correlationTimeSeries} margin={{ top: 5, right: 30, left: 0, bottom: 5 }}>
+                            <CartesianGrid strokeDasharray="3 3" className="stroke-gray-300 dark:stroke-gray-700" />
+                            <XAxis 
+                              dataKey="date" 
+                              tick={{ fill: "currentColor" }}
+                              className="text-gray-600 dark:text-gray-400 text-xs"
+                            />
+                            <YAxis 
+                              yAxisId="left"
+                              tick={{ fill: "currentColor" }}
+                              className="text-gray-600 dark:text-gray-400 text-xs"
+                            />
+                            <YAxis 
+                              yAxisId="right"
+                              orientation="right"
+                              tick={{ fill: "currentColor" }}
+                              className="text-gray-600 dark:text-gray-400 text-xs"
+                            />
+                            <Tooltip 
+                              contentStyle={{ 
+                                backgroundColor: "rgb(31, 41, 55)",
+                                border: "1px solid rgb(107, 114, 128)",
+                                borderRadius: "8px",
+                                color: "white"
+                              }}
+                              formatter={(value: any, name: string) => {
+                                if (name === "upRatio") {
+                                  return [(value * 100).toFixed(1) + "%", "UP Ratio"];
+                                }
+                                return [value.toFixed(3) + "%", name === "spyReturn" ? "SPY Return" : "NDX Return"];
+                              }}
+                              labelFormatter={(label) => `Date: ${label}`}
+                            />
+                            <Legend 
+                              wrapperStyle={{ color: "currentColor" }}
+                              className="text-gray-700 dark:text-gray-300 text-sm"
+                            />
+                            <Line 
+                              yAxisId="left"
+                              type="monotone" 
+                              dataKey={selectedIndex === "spy" ? "spyReturn" : "ndxReturn"} 
+                              stroke={selectedIndex === "spy" ? "#3b82f6" : "#f97316"} 
+                              dot={false}
+                              strokeWidth={2}
+                              name={selectedIndex === "spy" ? "SPY Return %" : "NDX Return %"}
+                            />
+                            <Line 
+                              yAxisId="right"
+                              type="monotone" 
+                              dataKey={(dataPoint: any) => dataPoint.totalCount > 0 ? dataPoint.upCount / dataPoint.totalCount : 0} 
+                              stroke="#10b981" 
+                              dot={false}
+                              strokeWidth={2}
+                              strokeDasharray="5 5"
+                              name="UP Ratio"
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </CardContent>
+                    </Card>
+                  )}
                 </div>
               </div>
             )}

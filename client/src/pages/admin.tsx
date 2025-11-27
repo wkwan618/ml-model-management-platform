@@ -52,6 +52,9 @@ export default function AdminPage() {
   const [batchResults, setBatchResults] = useState<BatchResult[] | null>(null);
   const [sortField, setSortField] = useState<SortField>("ticker");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [correlationMetrics, setCorrelationMetrics] = useState<CorrelationMetrics | null>(null);
+  const [correlationTimeSeries, setCorrelationTimeSeries] = useState<CorrelationData[] | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<"spy" | "ndx">("spy");
 
   // Fetch all jobs
   const { data: jobs, isLoading } = useQuery<AdminJob[]>({

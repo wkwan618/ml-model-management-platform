@@ -23,7 +23,7 @@ def get_trading_days(from_date: str, to_date: str, fmp_client: FMPClient) -> Lis
     try:
         prices = fmp_client.getTickerHistoricalPrices("SPY", from_date, to_date)
         if prices:
-            dates = [p['date'] for p in prices if from_date <= p['date'] <= to_date]
+            dates = [p.date for p in prices if from_date <= p.date <= to_date]
             return sorted(dates)
     except Exception as e:
         print(f"Error getting trading days: {e}", file=sys.stderr)
@@ -47,14 +47,14 @@ def get_index_return(fmp_client: FMPClient, ticker: str, date: str, next_date: s
         if not prices:
             return None
         
-        prices_by_date = {p['date']: p for p in prices}
+        prices_by_date = {p.date: p for p in prices}
         
         today_price = prices_by_date.get(date)
         next_price = prices_by_date.get(next_date)
         
         if today_price and next_price:
-            today_close = float(today_price['close'])
-            next_close = float(next_price['close'])
+            today_close = float(today_price.close)
+            next_close = float(next_price.close)
             if today_close > 0:
                 return ((next_close - today_close) / today_close) * 100
         

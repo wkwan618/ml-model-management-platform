@@ -166,9 +166,10 @@ export default function AdminPage() {
     onSuccess: (data) => {
       setCorrelationMetrics(data.metrics);
       setCorrelationTimeSeries(data.timeSeries || []);
+      setCorrelationProgress(null);
       toast({
         title: "Correlation Analysis Complete",
-        description: "Time series correlation analysis with SPY and NDX completed",
+        description: `${analysisMode === "single" ? "Single date" : "60-day historical"} analysis completed`,
       });
     },
     onError: (error) => {
@@ -866,10 +867,43 @@ export default function AdminPage() {
 
                   {/* Time Series Chart */}
                   {correlationMutation.isPending ? (
-                    <div className="flex items-center justify-center py-8">
-                      <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
-                      <span className="ml-2 text-gray-600 dark:text-gray-400">Generating correlation analysis...</span>
-                    </div>
+                    <Card>
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-sm">Analysis Progress</CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <Loader2 className="w-5 h-5 animate-spin text-blue-600 dark:text-blue-400" />
+                              <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                {analysisMode === "single" ? "Processing single date analysis..." : "Analyzing 60-day correlation..."}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="space-y-2 ml-8 text-xs text-gray-600 dark:text-gray-400">
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400"></div>
+                              <span>Fetching SPY and NDX historical data</span>
+                            </div>
+                            {analysisMode === "historical" && (
+                              <div className="flex items-center gap-2">
+                                <div className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400"></div>
+                                <span>Querying prediction cache for {analysisMode === "historical" ? "60 days" : "today"}</span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400"></div>
+                              <span>Calculating Pearson correlation coefficients</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400"></div>
+                              <span>Computing R-squared and clustering ratios</span>
+                            </div>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
                   ) : (
                     <Card>
                       <CardHeader className="pb-3">

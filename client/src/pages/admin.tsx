@@ -285,11 +285,11 @@ export default function AdminPage() {
   // Process correlation stats when job completes
   const processedCorrelationData = correlationStats && correlationStats.length > 0 ? (() => {
     const timeSeries: CorrelationData[] = correlationStats
-      .filter((stat: PredictionDayStats) => stat.spyReturn !== null && stat.ndxReturn !== null)
+      .filter((stat: PredictionDayStats) => stat.totalCount > 0)
       .map((stat: PredictionDayStats) => ({
         date: stat.date,
-        spyReturn: parseFloat(String(stat.spyReturn || 0)),
-        ndxReturn: parseFloat(String(stat.ndxReturn || 0)),
+        spyReturn: stat.spyReturn !== null ? parseFloat(String(stat.spyReturn)) : 0,
+        ndxReturn: stat.ndxReturn !== null ? parseFloat(String(stat.ndxReturn)) : 0,
         upCount: stat.upCount,
         totalCount: stat.totalCount
       }));
@@ -297,11 +297,15 @@ export default function AdminPage() {
     if (timeSeries.length < 2) return null;
     
     const upRatios = timeSeries.map(d => d.totalCount > 0 ? d.upCount / d.totalCount : 0);
-    const spyReturns = timeSeries.map(d => d.spyReturn);
-    const ndxReturns = timeSeries.map(d => d.ndxReturn);
+    
+    const timeSeriesWithMarket = correlationStats
+      .filter((stat: PredictionDayStats) => stat.spyReturn !== null && stat.ndxReturn !== null && stat.totalCount > 0);
+    
+    const hasMarketData = timeSeriesWithMarket.length >= 2;
     
     const calculateCorrelation = (x: number[], y: number[]) => {
       const n = x.length;
+      if (n < 2) return 0;
       const sumX = x.reduce((a, b) => a + b, 0);
       const sumY = y.reduce((a, b) => a + b, 0);
       const sumXY = x.reduce((acc, xi, i) => acc + xi * y[i], 0);
@@ -314,19 +318,28 @@ export default function AdminPage() {
       return denominator === 0 ? 0 : numerator / denominator;
     };
     
-    const spyCorr = calculateCorrelation(upRatios, spyReturns);
-    const ndxCorr = calculateCorrelation(upRatios, ndxReturns);
+    let spyCorr = 0, ndxCorr = 0, avgSpyReturn = 0, avgNdxReturn = 0;
+    if (hasMarketData) {
+      const marketUpRatios = timeSeriesWithMarket.map((d: PredictionDayStats) => d.totalCount > 0 ? d.upCount / d.totalCount : 0);
+      const spyReturns = timeSeriesWithMarket.map((d: PredictionDayStats) => parseFloat(String(d.spyReturn)));
+      const ndxReturns = timeSeriesWithMarket.map((d: PredictionDayStats) => parseFloat(String(d.ndxReturn)));
+      
+      spyCorr = calculateCorrelation(marketUpRatios, spyReturns);
+      ndxCorr = calculateCorrelation(marketUpRatios, ndxReturns);
+      avgSpyReturn = spyReturns.reduce((a: number, b: number) => a + b, 0) / spyReturns.length;
+      avgNdxReturn = ndxReturns.reduce((a: number, b: number) => a + b, 0) / ndxReturns.length;
+    }
     
     const metrics: CorrelationMetrics = {
       spy: {
         correlation: spyCorr,
         rSquared: spyCorr * spyCorr,
-        avgDailyReturn: spyReturns.reduce((a, b) => a + b, 0) / spyReturns.length
+        avgDailyReturn: avgSpyReturn
       },
       ndx: {
         correlation: ndxCorr,
         rSquared: ndxCorr * ndxCorr,
-        avgDailyReturn: ndxReturns.reduce((a, b) => a + b, 0) / ndxReturns.length
+        avgDailyReturn: avgNdxReturn
       },
       upRatioStats: {
         mean: upRatios.reduce((a, b) => a + b, 0) / upRatios.length,

@@ -21,7 +21,7 @@ from predict_api import predict_with_chart
 def get_trading_days(from_date: str, to_date: str, fmp_client: FMPClient) -> List[str]:
     """Get list of trading days between two dates using SPY price data"""
     try:
-        prices = fmp_client.get_historical_prices("SPY", from_date, to_date)
+        prices = fmp_client.getTickerHistoricalPrices("SPY", from_date, to_date)
         if prices:
             dates = [p['date'] for p in prices if from_date <= p['date'] <= to_date]
             return sorted(dates)
@@ -42,7 +42,7 @@ def get_index_return(fmp_client: FMPClient, ticker: str, date: str, next_date: s
     """Get daily return for an index between date and next_date"""
     try:
         from_dt = datetime.strptime(date, "%Y-%m-%d") - timedelta(days=10)
-        prices = fmp_client.get_historical_prices(ticker, from_dt.strftime("%Y-%m-%d"), next_date)
+        prices = fmp_client.getTickerHistoricalPrices(ticker, from_dt.strftime("%Y-%m-%d"), next_date)
         
         if not prices:
             return None

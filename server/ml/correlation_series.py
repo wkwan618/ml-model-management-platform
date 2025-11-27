@@ -9,7 +9,7 @@ import os
 import json
 import psycopg2
 from datetime import datetime, timedelta
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 import time
 import traceback
 
@@ -65,11 +65,15 @@ def get_index_return(fmp_client: FMPClient, ticker: str, date: str, next_date: s
 
 
 def batch_get_predictions(model_id: int, tickers: List[str], from_date: str, to_date: str, 
-                          db_url: str) -> Dict[str, Dict[str, Dict]]:
+                          db_url: str) -> Tuple[Dict[str, Dict[str, Dict]], List[Tuple[str, str]]]:
     """Batch fetch all predictions from cache for given model, tickers, and date range.
-    Returns: {date: {ticker: prediction_dict}}
+    Returns: 
+        - predictions: {date: {ticker: prediction_dict}}
+        - missing: List of (ticker, date) pairs not in cache
     """
     predictions = {}
+    missing = []
+    
     try:
         conn = psycopg2.connect(db_url)
         cursor = conn.cursor()
@@ -87,6 +91,7 @@ def batch_get_predictions(model_id: int, tickers: List[str], from_date: str, to_
         cursor.close()
         conn.close()
         
+        cached_set = set()
         for row in rows:
             ticker, as_of_date, prediction, confidence, up_prob, down_prob = row
             date_str = as_of_date.strftime('%Y-%m-%d') if hasattr(as_of_date, 'strftime') else str(as_of_date)
@@ -100,14 +105,64 @@ def batch_get_predictions(model_id: int, tickers: List[str], from_date: str, to_
                 'up_probability': float(up_prob) if up_prob else 0.5,
                 'down_probability': float(down_prob) if down_prob else 0.5,
             }
+            cached_set.add((ticker, date_str))
         
         print(f"[Cache] Loaded {len(rows)} predictions from database", file=sys.stderr)
-        return predictions
+        return predictions, missing
         
     except Exception as e:
         print(f"Error batch fetching predictions: {e}", file=sys.stderr)
         traceback.print_exc(file=sys.stderr)
-        return {}
+        return {}, []
+
+
+def generate_missing_predictions(missing: List[Tuple[str, str]], model_id: int, model_path: str,
+                                 lookback_days: int, db_url: str, 
+                                 progress_callback=None) -> Dict[str, Dict[str, Dict]]:
+    """Generate predictions for cache misses using actual ML model.
+    Returns: {date: {ticker: prediction_dict}}
+    """
+    from predict_api import predict_with_chart
+    
+    predictions = {}
+    total = len(missing)
+    
+    for idx, (ticker, date) in enumerate(missing):
+        try:
+            result = predict_with_chart(
+                ticker=ticker,
+                as_of_date=date,
+                lookback_days=lookback_days,
+                model_file_path=model_path,
+                db_url=db_url
+            )
+            
+            if result and result.get('success'):
+                pred_data = result.get('prediction', {})
+                
+                if date not in predictions:
+                    predictions[date] = {}
+                
+                predictions[date][ticker] = {
+                    'prediction': pred_data.get('prediction', 'Down'),
+                    'confidence': float(pred_data.get('confidence', 0.5)),
+                    'up_probability': float(pred_data.get('up_probability', 0.5)),
+                    'down_probability': float(pred_data.get('down_probability', 0.5)),
+                }
+                
+                save_prediction_to_cache(ticker, date, model_id, pred_data, db_url)
+                
+                if (idx + 1) % 10 == 0:
+                    print(f"[Generate] {idx + 1}/{total} predictions generated", file=sys.stderr)
+                    
+        except Exception as e:
+            print(f"[Generate] Failed for {ticker} on {date}: {e}", file=sys.stderr)
+            
+        if progress_callback and (idx + 1) % 5 == 0:
+            progress_callback(idx + 1, total)
+    
+    print(f"[Generate] Completed {len([p for d in predictions.values() for p in d])} new predictions", file=sys.stderr)
+    return predictions
 
 
 def batch_get_market_returns(fmp_client: FMPClient, from_date: str, to_date: str, 
@@ -346,6 +401,11 @@ def run_correlation_series(args: Dict) -> Dict:
     try:
         update_job_progress(job_id, 0, 'running', db_url)
         
+        model_path = get_model_path(model_id, db_url)
+        if not model_path:
+            raise Exception(f"Model {model_id} not found")
+        print(f"Model path: {model_path}", file=sys.stderr)
+        
         tickers = get_portfolio_tickers(portfolio_id, db_url)
         if not tickers:
             raise Exception(f"No tickers found for portfolio {portfolio_id}")
@@ -357,19 +417,50 @@ def run_correlation_series(args: Dict) -> Dict:
             raise Exception("No trading days found in date range")
         print(f"Trading days: {len(trading_days)}", file=sys.stderr)
         
+        update_job_progress(job_id, 5, 'running', db_url)
+        
+        print(f"\n[Step 1/4] Batch fetching predictions from cache...", file=sys.stderr)
+        predictions_cache, _ = batch_get_predictions(model_id, tickers, from_date, to_date, db_url)
+        
+        cached_count = sum(len(preds) for preds in predictions_cache.values())
+        expected_count = len(trading_days) * len(tickers)
+        missing_pairs = []
+        for date in trading_days:
+            day_preds = predictions_cache.get(date, {})
+            for ticker in tickers:
+                if ticker not in day_preds:
+                    missing_pairs.append((ticker, date))
+        
+        print(f"[Cache] Found {cached_count}/{expected_count} predictions, {len(missing_pairs)} missing", file=sys.stderr)
+        
         update_job_progress(job_id, 10, 'running', db_url)
         
-        print(f"\n[Step 1/3] Batch fetching predictions from cache...", file=sys.stderr)
-        predictions_cache = batch_get_predictions(model_id, tickers, from_date, to_date, db_url)
-        
-        update_job_progress(job_id, 30, 'running', db_url)
-        
-        print(f"\n[Step 2/3] Batch fetching market returns (1-week shifted)...", file=sys.stderr)
-        market_returns = batch_get_market_returns(fmp_client, from_date, to_date, trading_days, week_shift=5)
+        if missing_pairs:
+            print(f"\n[Step 2/4] Generating {len(missing_pairs)} missing predictions...", file=sys.stderr)
+            
+            def progress_cb(done, total):
+                pct = 10 + int((done / total) * 40)
+                update_job_progress(job_id, pct, 'running', db_url)
+            
+            new_predictions = generate_missing_predictions(
+                missing_pairs, model_id, model_path, lookback_days, db_url, progress_cb
+            )
+            
+            for date, preds in new_predictions.items():
+                if date not in predictions_cache:
+                    predictions_cache[date] = {}
+                predictions_cache[date].update(preds)
+        else:
+            print(f"\n[Step 2/4] No missing predictions (all cached)", file=sys.stderr)
         
         update_job_progress(job_id, 50, 'running', db_url)
         
-        print(f"\n[Step 3/3] Processing daily statistics...", file=sys.stderr)
+        print(f"\n[Step 3/4] Batch fetching market returns (1-week shifted)...", file=sys.stderr)
+        market_returns = batch_get_market_returns(fmp_client, from_date, to_date, trading_days, week_shift=5)
+        
+        update_job_progress(job_id, 55, 'running', db_url)
+        
+        print(f"\n[Step 4/4] Processing daily statistics...", file=sys.stderr)
         total_predictions = 0
         days_with_data = 0
         
@@ -418,15 +509,18 @@ def run_correlation_series(args: Dict) -> Dict:
                 db_url=db_url
             )
             
-            progress = 50 + int(((day_idx + 1) / len(trading_days)) * 50)
+            progress = 55 + int(((day_idx + 1) / len(trading_days)) * 45)
             if day_idx % 10 == 0:
                 update_job_progress(job_id, progress, 'running', db_url)
         
+        generated_count = len(missing_pairs) if missing_pairs else 0
         result = {
             'success': True,
             'total_days': len(trading_days),
             'days_with_predictions': days_with_data,
             'total_predictions': total_predictions,
+            'cache_hits': cached_count,
+            'cache_misses': generated_count,
             'ticker_count': len(tickers),
             'return_shift_days': 5
         }

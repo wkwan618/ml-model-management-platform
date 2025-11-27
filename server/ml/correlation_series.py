@@ -64,58 +64,105 @@ def get_index_return(fmp_client: FMPClient, ticker: str, date: str, next_date: s
         return None
 
 
-def get_prediction_cached(ticker: str, as_of_date: str, model_id: int, lookback_days: int, 
-                         db_url: str, model_path: Optional[str]) -> Optional[Dict]:
-    """Get prediction from cache or generate new one"""
+def batch_get_predictions(model_id: int, tickers: List[str], from_date: str, to_date: str, 
+                          db_url: str) -> Dict[str, Dict[str, Dict]]:
+    """Batch fetch all predictions from cache for given model, tickers, and date range.
+    Returns: {date: {ticker: prediction_dict}}
+    """
+    predictions = {}
     try:
         conn = psycopg2.connect(db_url)
         cursor = conn.cursor()
         
         cursor.execute("""
-            SELECT prediction, confidence, up_probability, down_probability
+            SELECT ticker, as_of_date, prediction, confidence, up_probability, down_probability
             FROM predictions
-            WHERE ticker = %s AND as_of_date = %s AND model_id = %s
-        """, (ticker, as_of_date, model_id))
+            WHERE model_id = %s 
+              AND ticker = ANY(%s)
+              AND as_of_date >= %s 
+              AND as_of_date <= %s
+        """, (model_id, tickers, from_date, to_date))
         
-        cached = cursor.fetchone()
+        rows = cursor.fetchall()
         cursor.close()
         conn.close()
         
-        if cached:
-            return {
-                'prediction': cached[0],
-                'confidence': float(cached[1]) if cached[1] else 0.5,
-                'up_probability': float(cached[2]) if cached[2] else 0.5,
-                'down_probability': float(cached[3]) if cached[3] else 0.5,
-                'cached': True
+        for row in rows:
+            ticker, as_of_date, prediction, confidence, up_prob, down_prob = row
+            date_str = as_of_date.strftime('%Y-%m-%d') if hasattr(as_of_date, 'strftime') else str(as_of_date)
+            
+            if date_str not in predictions:
+                predictions[date_str] = {}
+            
+            predictions[date_str][ticker] = {
+                'prediction': prediction,
+                'confidence': float(confidence) if confidence else 0.5,
+                'up_probability': float(up_prob) if up_prob else 0.5,
+                'down_probability': float(down_prob) if down_prob else 0.5,
             }
         
-        if model_path and os.path.exists(model_path):
-            result = predict_with_chart(
-                ticker=ticker,
-                as_of_date=as_of_date,
-                lookback_days=lookback_days,
-                model_path=model_path
-            )
-            
-            if result and result.get('success'):
-                pred_data = result.get('prediction', {})
-                save_prediction_to_cache(
-                    ticker, as_of_date, model_id, pred_data, db_url
-                )
-                return {
-                    'prediction': pred_data.get('prediction', 'Down'),
-                    'confidence': float(pred_data.get('confidence', 0.5)),
-                    'up_probability': float(pred_data.get('up_probability', 0.5)),
-                    'down_probability': float(pred_data.get('down_probability', 0.5)),
-                    'cached': False
-                }
-        
-        return None
+        print(f"[Cache] Loaded {len(rows)} predictions from database", file=sys.stderr)
+        return predictions
         
     except Exception as e:
-        print(f"Error getting prediction for {ticker} on {as_of_date}: {e}", file=sys.stderr)
-        return None
+        print(f"Error batch fetching predictions: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        return {}
+
+
+def batch_get_market_returns(fmp_client: FMPClient, from_date: str, to_date: str, 
+                             trading_days: List[str], week_shift: int = 5) -> Dict[str, Dict[str, float]]:
+    """Pre-fetch all market returns for SPY and QQQ.
+    Compares each date to the date `week_shift` trading days later (default 5 = 1 week).
+    Returns: {date: {'spy': return_pct, 'ndx': return_pct}}
+    """
+    returns = {}
+    
+    extended_to = datetime.strptime(to_date, "%Y-%m-%d") + timedelta(days=20)
+    extended_to_str = extended_to.strftime("%Y-%m-%d")
+    
+    try:
+        spy_prices = fmp_client.getTickerHistoricalPrices("SPY", from_date, extended_to_str)
+        qqq_prices = fmp_client.getTickerHistoricalPrices("QQQ", from_date, extended_to_str)
+        
+        spy_by_date = {p.date: p.close for p in (spy_prices or [])}
+        qqq_by_date = {p.date: p.close for p in (qqq_prices or [])}
+        
+        all_market_dates = sorted(set(spy_by_date.keys()) | set(qqq_by_date.keys()))
+        
+        for i, date in enumerate(trading_days):
+            future_idx = i + week_shift
+            
+            if future_idx < len(trading_days):
+                future_date = trading_days[future_idx]
+            else:
+                date_idx = all_market_dates.index(date) if date in all_market_dates else -1
+                if date_idx >= 0 and date_idx + week_shift < len(all_market_dates):
+                    future_date = all_market_dates[date_idx + week_shift]
+                else:
+                    future_date = None
+            
+            spy_return = None
+            ndx_return = None
+            
+            if future_date:
+                if date in spy_by_date and future_date in spy_by_date:
+                    spy_return = ((spy_by_date[future_date] - spy_by_date[date]) / spy_by_date[date]) * 100
+                if date in qqq_by_date and future_date in qqq_by_date:
+                    ndx_return = ((qqq_by_date[future_date] - qqq_by_date[date]) / qqq_by_date[date]) * 100
+            
+            returns[date] = {'spy': spy_return, 'ndx': ndx_return}
+        
+        valid_spy = sum(1 for d in returns.values() if d['spy'] is not None)
+        valid_ndx = sum(1 for d in returns.values() if d['ndx'] is not None)
+        print(f"[Market] Loaded {valid_spy} SPY returns, {valid_ndx} NDX returns (1-week shifted)", file=sys.stderr)
+        
+        return returns
+        
+    except Exception as e:
+        print(f"Error batch fetching market returns: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        return {}
 
 
 def save_prediction_to_cache(ticker: str, as_of_date: str, model_id: int, 
@@ -284,7 +331,7 @@ def run_correlation_series(args: Dict) -> Dict:
     portfolio_id = args['portfolio_id']
     from_date = args['from_date']
     to_date = args['to_date']
-    lookback_days = args['lookback_days']
+    lookback_days = args.get('lookback_days', 60)
     db_url = os.environ.get('DATABASE_URL', '')
     
     print(f"\n{'='*60}", file=sys.stderr)
@@ -293,14 +340,11 @@ def run_correlation_series(args: Dict) -> Dict:
     print(f"Model ID: {model_id}", file=sys.stderr)
     print(f"Portfolio ID: {portfolio_id}", file=sys.stderr)
     print(f"Date Range: {from_date} to {to_date}", file=sys.stderr)
-    print(f"Lookback Days: {lookback_days}", file=sys.stderr)
+    print(f"Return Shift: 5 trading days (1 week)", file=sys.stderr)
     print(f"{'='*60}\n", file=sys.stderr)
     
     try:
         update_job_progress(job_id, 0, 'running', db_url)
-        
-        model_path = get_model_path(model_id, db_url)
-        print(f"Model path: {model_path}", file=sys.stderr)
         
         tickers = get_portfolio_tickers(portfolio_id, db_url)
         if not tickers:
@@ -313,13 +357,24 @@ def run_correlation_series(args: Dict) -> Dict:
             raise Exception("No trading days found in date range")
         print(f"Trading days: {len(trading_days)}", file=sys.stderr)
         
-        total_predictions = len(trading_days) * len(tickers)
-        predictions_made = 0
-        cache_hits = 0
-        cache_misses = 0
+        update_job_progress(job_id, 10, 'running', db_url)
+        
+        print(f"\n[Step 1/3] Batch fetching predictions from cache...", file=sys.stderr)
+        predictions_cache = batch_get_predictions(model_id, tickers, from_date, to_date, db_url)
+        
+        update_job_progress(job_id, 30, 'running', db_url)
+        
+        print(f"\n[Step 2/3] Batch fetching market returns (1-week shifted)...", file=sys.stderr)
+        market_returns = batch_get_market_returns(fmp_client, from_date, to_date, trading_days, week_shift=5)
+        
+        update_job_progress(job_id, 50, 'running', db_url)
+        
+        print(f"\n[Step 3/3] Processing daily statistics...", file=sys.stderr)
+        total_predictions = 0
+        days_with_data = 0
         
         for day_idx, date in enumerate(trading_days):
-            print(f"\n[Day {day_idx + 1}/{len(trading_days)}] Processing {date}", file=sys.stderr)
+            day_predictions = predictions_cache.get(date, {})
             
             up_count = 0
             down_count = 0
@@ -327,22 +382,9 @@ def run_correlation_series(args: Dict) -> Dict:
             down_confidences = []
             
             for ticker in tickers:
-                pred = get_prediction_cached(
-                    ticker=ticker,
-                    as_of_date=date,
-                    model_id=model_id,
-                    lookback_days=lookback_days,
-                    db_url=db_url,
-                    model_path=model_path
-                )
-                
+                pred = day_predictions.get(ticker)
                 if pred:
-                    predictions_made += 1
-                    if pred.get('cached'):
-                        cache_hits += 1
-                    else:
-                        cache_misses += 1
-                    
+                    total_predictions += 1
                     if pred['prediction'].lower() == 'up':
                         up_count += 1
                         up_confidences.append(pred['confidence'])
@@ -354,15 +396,12 @@ def run_correlation_series(args: Dict) -> Dict:
             avg_up_conf = sum(up_confidences) / len(up_confidences) if up_confidences else None
             avg_down_conf = sum(down_confidences) / len(down_confidences) if down_confidences else None
             
-            next_date_idx = day_idx + 1
-            next_date = trading_days[next_date_idx] if next_date_idx < len(trading_days) else None
+            market_data = market_returns.get(date, {})
+            spy_return = market_data.get('spy')
+            ndx_return = market_data.get('ndx')
             
-            spy_return = None
-            ndx_return = None
-            
-            if next_date:
-                spy_return = get_index_return(fmp_client, "SPY", date, next_date)
-                ndx_return = get_index_return(fmp_client, "QQQ", date, next_date)
+            if total_count > 0:
+                days_with_data += 1
             
             save_day_stats(
                 job_id=job_id,
@@ -379,16 +418,17 @@ def run_correlation_series(args: Dict) -> Dict:
                 db_url=db_url
             )
             
-            progress = int(((day_idx + 1) / len(trading_days)) * 100)
-            update_job_progress(job_id, progress, 'running', db_url)
+            progress = 50 + int(((day_idx + 1) / len(trading_days)) * 50)
+            if day_idx % 10 == 0:
+                update_job_progress(job_id, progress, 'running', db_url)
         
         result = {
             'success': True,
             'total_days': len(trading_days),
-            'total_predictions': predictions_made,
-            'cache_hits': cache_hits,
-            'cache_misses': cache_misses,
-            'ticker_count': len(tickers)
+            'days_with_predictions': days_with_data,
+            'total_predictions': total_predictions,
+            'ticker_count': len(tickers),
+            'return_shift_days': 5
         }
         
         update_job_progress(job_id, 100, 'completed', db_url, result=result)
@@ -396,9 +436,9 @@ def run_correlation_series(args: Dict) -> Dict:
         print(f"\n{'='*60}", file=sys.stderr)
         print(f"CORRELATION SERIES COMPLETE", file=sys.stderr)
         print(f"Days Processed: {len(trading_days)}", file=sys.stderr)
-        print(f"Total Predictions: {predictions_made}", file=sys.stderr)
-        print(f"Cache Hits: {cache_hits}", file=sys.stderr)
-        print(f"Cache Misses: {cache_misses}", file=sys.stderr)
+        print(f"Days with Predictions: {days_with_data}", file=sys.stderr)
+        print(f"Total Predictions: {total_predictions}", file=sys.stderr)
+        print(f"Return Shift: 5 trading days", file=sys.stderr)
         print(f"{'='*60}\n", file=sys.stderr)
         
         return result

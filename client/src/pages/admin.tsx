@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { Database, RefreshCw, CheckCircle, XCircle, Clock, Loader2, Play, TrendingUp, TrendingDown, ArrowUpDown } from "lucide-react";
+import { Database, RefreshCw, CheckCircle, XCircle, Clock, Loader2, Play, TrendingUp, TrendingDown, ArrowUpDown, LineChart as LineChartIcon } from "lucide-react";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { AdminJob, Portfolio, Model } from "@shared/schema";
@@ -23,6 +24,20 @@ type BatchResult = {
 
 type SortField = "ticker" | "prediction" | "confidence" | "up_probability" | "down_probability";
 type SortDirection = "asc" | "desc";
+
+type CorrelationMetrics = {
+  spy: { correlation: number; rSquared: number; avgDailyReturn: number };
+  ndx: { correlation: number; rSquared: number; avgDailyReturn: number };
+  upRatioStats: { mean: number; min: number; max: number };
+};
+
+type CorrelationData = {
+  date: string;
+  spyReturn: number;
+  ndxReturn: number;
+  upCount: number;
+  totalCount: number;
+};
 
 export default function AdminPage() {
   const { toast } = useToast();

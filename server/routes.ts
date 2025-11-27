@@ -947,6 +947,150 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Analyze batch correlation with market indices
+  app.post("/api/analyze/batch-correlation", async (req, res) => {
+    try {
+      const { predictions, asOfDate } = req.body;
+      if (!predictions || !Array.isArray(predictions) || predictions.length === 0) {
+        return res.status(400).json({ error: "predictions array is required" });
+      }
+      if (!asOfDate) {
+        return res.status(400).json({ error: "asOfDate is required" });
+      }
+
+      const fmpApiKey = process.env.FMP_API_KEY;
+      if (!fmpApiKey) {
+        return res.status(500).json({ error: "FMP API key not configured" });
+      }
+
+      // Calculate date range for historical data (lookback 60 days, forward 5 days)
+      const asDate = new Date(asOfDate);
+      const startDate = new Date(asDate);
+      startDate.setDate(startDate.getDate() - 60);
+      const endDate = new Date(asDate);
+      endDate.setDate(endDate.getDate() + 5);
+
+      const formatDate = (d: Date) => d.toISOString().split('T')[0];
+      const startStr = formatDate(startDate);
+      const endStr = formatDate(endDate);
+
+      // Fetch SPY and NDX historical data from FMP
+      const fetchIndexData = async (ticker: string) => {
+        const url = `https://financialmodelingprep.com/api/v3/historical-price-full/${ticker}?from=${startStr}&to=${endStr}&apikey=${fmpApiKey}`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Failed to fetch ${ticker} data`);
+        const data = await response.json();
+        return data.historical || [];
+      };
+
+      const [spyData, ndxData] = await Promise.all([
+        fetchIndexData('SPY'),
+        fetchIndexData('NDX')
+      ]);
+
+      // Create time series data with UP clustering
+      const timeSeries = new Map<string, { spyReturn: number; ndxReturn: number; upCount: number; totalCount: number; date: string }>();
+      
+      // Initialize with index prices
+      spyData.forEach((candle: any) => {
+        const date = candle.date;
+        if (!timeSeries.has(date)) {
+          timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, totalCount: 0, date });
+        }
+        const entry = timeSeries.get(date)!;
+        entry.spyReturn = ((candle.close - candle.open) / candle.open) * 100;
+      });
+
+      ndxData.forEach((candle: any) => {
+        const date = candle.date;
+        if (!timeSeries.has(date)) {
+          timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, totalCount: 0, date });
+        }
+        const entry = timeSeries.get(date)!;
+        entry.ndxReturn = ((candle.close - candle.open) / candle.open) * 100;
+      });
+
+      // Add prediction clustering (count UP predictions as +1, DOWN as 0)
+      predictions.forEach((pred: any) => {
+        // Find matching date in time series (use asOfDate if no specific date provided)
+        const date = pred.date || asOfDate;
+        if (timeSeries.has(date)) {
+          const entry = timeSeries.get(date)!;
+          entry.totalCount++;
+          if (pred.prediction?.toLowerCase() === 'up') {
+            entry.upCount++;
+          }
+        }
+      });
+
+      // Calculate correlation metrics
+      const timeSeriesArray = Array.from(timeSeries.values()).sort((a, b) => a.date.localeCompare(b.date));
+      
+      // Calculate Pearson correlation between UP clustering ratio and index returns
+      const calculateCorrelation = (x: number[], y: number[]) => {
+        const n = x.length;
+        const meanX = x.reduce((a, b) => a + b, 0) / n;
+        const meanY = y.reduce((a, b) => a + b, 0) / n;
+        
+        const numerator = x.reduce((sum, xi, i) => sum + (xi - meanX) * (y[i] - meanY), 0);
+        const denominatorX = Math.sqrt(x.reduce((sum, xi) => sum + Math.pow(xi - meanX, 2), 0));
+        const denominatorY = Math.sqrt(y.reduce((sum, yi) => sum + Math.pow(yi - meanY, 2), 0));
+        
+        if (denominatorX === 0 || denominatorY === 0) return 0;
+        return numerator / (denominatorX * denominatorY);
+      };
+
+      const upRatios = timeSeriesArray.map(t => t.totalCount > 0 ? t.upCount / t.totalCount : 0);
+      const spyReturns = timeSeriesArray.map(t => t.spyReturn);
+      const ndxReturns = timeSeriesArray.map(t => t.ndxReturn);
+
+      const spyCorrelation = calculateCorrelation(upRatios, spyReturns);
+      const ndxCorrelation = calculateCorrelation(upRatios, ndxReturns);
+
+      // Calculate R-squared (coefficient of determination)
+      const calculateRSquared = (x: number[], y: number[]) => {
+        const correlation = calculateCorrelation(x, y);
+        return Math.pow(correlation, 2);
+      };
+
+      const spyRSquared = calculateRSquared(upRatios, spyReturns);
+      const ndxRSquared = calculateRSquared(upRatios, ndxReturns);
+
+      // Calculate average daily returns
+      const avgSpyReturn = spyReturns.reduce((a, b) => a + b, 0) / spyReturns.length;
+      const avgNdxReturn = ndxReturns.reduce((a, b) => a + b, 0) / ndxReturns.length;
+
+      // Calculate UP ratio stats
+      const upRatioStats = {
+        mean: upRatios.reduce((a, b) => a + b, 0) / upRatios.length,
+        min: Math.min(...upRatios),
+        max: Math.max(...upRatios)
+      };
+
+      res.json({
+        success: true,
+        asOfDate,
+        metrics: {
+          spy: {
+            correlation: spyCorrelation,
+            rSquared: spyRSquared,
+            avgDailyReturn: avgSpyReturn
+          },
+          ndx: {
+            correlation: ndxCorrelation,
+            rSquared: ndxRSquared,
+            avgDailyReturn: avgNdxReturn
+          },
+          upRatioStats
+        },
+        timeSeries: timeSeriesArray
+      });
+    } catch (error: any) {
+      console.error("Batch correlation analysis error:", error);
+      res.status(500).json({ error: `Correlation analysis failed: ${error.message}` });
+    }
+  });
+
   // Test chart image directly with model
   app.post("/api/test-chart", imageUpload.single('chart'), async (req, res) => {
     try {

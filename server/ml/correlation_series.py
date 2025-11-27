@@ -116,10 +116,50 @@ def batch_get_predictions(model_id: int, tickers: List[str], from_date: str, to_
         return {}, []
 
 
+def batch_check_chart_cache(missing_pairs: List[Tuple[str, str]], lookback_days: int, 
+                            db_url: str) -> Dict[Tuple[str, str], str]:
+    """Batch check chart cache for multiple ticker/date pairs.
+    Returns: {(ticker, date): chart_path}
+    """
+    if not db_url or not missing_pairs:
+        return {}
+    
+    cached_charts = {}
+    try:
+        conn = psycopg2.connect(db_url)
+        cursor = conn.cursor()
+        
+        values = [(ticker, date, lookback_days) for ticker, date in missing_pairs]
+        
+        cursor.execute("""
+            SELECT ticker, as_of_date, image_path
+            FROM chart_cache
+            WHERE (ticker, as_of_date, lookback_days) IN %s
+        """, (tuple(values),))
+        
+        results = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        
+        for ticker, as_of_date, image_path in results:
+            date_str = as_of_date.strftime('%Y-%m-%d') if hasattr(as_of_date, 'strftime') else str(as_of_date)
+            cached_charts[(ticker, date_str)] = image_path
+        
+        if results:
+            print(f"[Chart Cache] Found {len(results)}/{len(missing_pairs)} cached charts", file=sys.stderr)
+        
+        return cached_charts
+        
+    except Exception as e:
+        print(f"Error checking chart cache: {e}", file=sys.stderr)
+        return {}
+
+
 def generate_missing_predictions(missing: List[Tuple[str, str]], model_id: int, model_path: str,
                                  lookback_days: int, db_url: str, 
                                  progress_callback=None) -> Dict[str, Dict[str, Dict]]:
     """Generate predictions for cache misses using actual ML model.
+    Uses chart cache when available to speed up generation.
     Returns: {date: {ticker: prediction_dict}}
     """
     from predict_api import predict_with_chart
@@ -127,13 +167,20 @@ def generate_missing_predictions(missing: List[Tuple[str, str]], model_id: int, 
     predictions = {}
     total = len(missing)
     
+    cached_charts = batch_check_chart_cache(missing, lookback_days, db_url)
+    chart_hits = len(cached_charts)
+    print(f"[Generate] Using {chart_hits} cached charts, generating {total - chart_hits} fresh charts", file=sys.stderr)
+    
     for idx, (ticker, date) in enumerate(missing):
         try:
+            chart_path = cached_charts.get((ticker, date))
+            
             result = predict_with_chart(
                 ticker=ticker,
                 as_of_date=date,
                 lookback_days=lookback_days,
                 model_file_path=model_path,
+                chart_path=chart_path,
                 db_url=db_url
             )
             

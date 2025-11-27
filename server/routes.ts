@@ -2186,11 +2186,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Extract name from filename (remove extension)
           const name = file.name.replace(/\.(pt|pth)$/i, '');
           
-          await storage.createModel({
+          // Create model (status defaults to "pending" per schema)
+          const model = await storage.createModel({
             name,
             filename: file.name,
             description: "Synced from object storage",
-            status: "ready",
             fileSize: file.size,
             modelType: "cnn",
             lookbackDays,
@@ -2201,6 +2201,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             isActive: true,
             inputSize: null,
           });
+          
+          // Update status to ready since it already exists in storage
+          await storage.updateModel(model.id, { status: "ready" } as any);
           
           registered.push(file.name);
           console.log(`Registered model from storage: ${file.name}`);

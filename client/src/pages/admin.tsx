@@ -153,12 +153,13 @@ export default function AdminPage() {
 
   // Correlation analysis mutation
   const correlationMutation = useMutation({
-    mutationFn: async (data: { tickers: string[]; predictions: BatchResult[]; modelId: number; asOfDate: string }) => {
+    mutationFn: async (data: { tickers: string[]; predictions: BatchResult[]; modelId: number; asOfDate: string; analysisMode?: "single" | "historical" }) => {
       return await apiRequest("POST", "/api/analyze/batch-correlation", {
         tickers: data.tickers,
         predictions: data.predictions,
         modelId: data.modelId,
-        asOfDate: data.asOfDate
+        asOfDate: data.asOfDate,
+        analysisMode: data.analysisMode || "single"
       });
     },
     onSuccess: (data) => {
@@ -211,7 +212,8 @@ export default function AdminPage() {
           tickers: portfolio.tickers,
           predictions: data.results,
           modelId: model.id,
-          asOfDate: batchDate || new Date().toISOString().split('T')[0]
+          asOfDate: batchDate || new Date().toISOString().split('T')[0],
+          analysisMode
         });
       }
     },
@@ -603,23 +605,40 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <Button
-              onClick={() => batchPredictionMutation.mutate()}
-              disabled={!selectedPortfolioId || !selectedModelId || batchPredictionMutation.isPending}
-              data-testid="button-run-batch-test"
-            >
-              {batchPredictionMutation.isPending ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Processing...
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4 mr-2" />
-                  Run Batch Test
-                </>
-              )}
-            </Button>
+            <div className="flex items-center gap-6">
+              <Button
+                onClick={() => batchPredictionMutation.mutate()}
+                disabled={!selectedPortfolioId || !selectedModelId || batchPredictionMutation.isPending}
+                data-testid="button-run-batch-test"
+              >
+                {batchPredictionMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4 mr-2" />
+                    Run Batch Test
+                  </>
+                )}
+              </Button>
+
+              {/* Analysis Mode Selection */}
+              <div className="flex items-center gap-4">
+                <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">Analysis Mode:</Label>
+                <RadioGroup value={analysisMode} onValueChange={(v) => setAnalysisMode(v as "single" | "historical")} className="flex gap-4">
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="single" id="mode-single" data-testid="radio-mode-single" />
+                    <Label htmlFor="mode-single" className="text-sm cursor-pointer font-normal">Single Date</Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="historical" id="mode-historical" data-testid="radio-mode-historical" />
+                    <Label htmlFor="mode-historical" className="text-sm cursor-pointer font-normal">60-Day Historical</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+            </div>
 
             {/* Summary Stats */}
             {batchResults && batchResults.length > 0 && (

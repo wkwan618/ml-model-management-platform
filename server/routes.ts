@@ -950,7 +950,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Analyze batch correlation with market indices - time series of UP/DOWN ratio day-by-day
   app.post("/api/analyze/batch-correlation", async (req, res) => {
     try {
-      const { tickers, predictions: batchPredictions, modelId, asOfDate } = req.body;
+      const { tickers, predictions: batchPredictions, modelId, asOfDate, analysisMode = "historical" } = req.body;
       if (!tickers || !Array.isArray(tickers) || tickers.length === 0) {
         return res.status(400).json({ error: "tickers array is required" });
       }
@@ -966,14 +966,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(500).json({ error: "FMP API key not configured" });
       }
 
-      // Calculate date range (60 days back from asOfDate)
-      const asDate = new Date(asOfDate);
-      const startDate = new Date(asDate);
-      startDate.setDate(startDate.getDate() - 60);
-      
       const formatDate = (d: Date) => d.toISOString().split('T')[0];
-      const startStr = formatDate(startDate);
-      const endStr = asOfDate;
+      
+      // Determine date range based on analysis mode
+      let startStr: string;
+      let endStr = asOfDate;
+      
+      if (analysisMode === "single") {
+        startStr = asOfDate;
+      } else {
+        // Historical mode: 60 days back
+        const asDate = new Date(asOfDate);
+        const startDate = new Date(asDate);
+        startDate.setDate(startDate.getDate() - 60);
+        startStr = formatDate(startDate);
+      }
 
       // Fetch SPY and NDX historical data from FMP
       const fetchIndexData = async (ticker: string) => {
@@ -1011,59 +1018,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
         entry.ndxReturn = ((candle.close - candle.open) / candle.open) * 100;
       });
 
-      // Try to query predictions from cache for each date/ticker combination
-      let cacheUsed = false;
-      try {
-        const db = await storage.db as any;
-        if (db) {
-          // Use Drizzle ORM to query predictions by date range and model
-          const predictionsInRange = await db.select()
-            .from(predictions)
-            .where(
-              and(
-                eq(predictions.modelId, modelId),
-                db.raw(`"as_of_date" >= ?`, [startStr]),
-                db.raw(`"as_of_date" <= ?`, [endStr])
-              )
-            );
-
-          // Count UP and DOWN predictions for each date from cache
-          if (predictionsInRange && predictionsInRange.length > 0) {
-            (predictionsInRange || []).forEach((pred: any) => {
-              const date = pred.asOfDate || pred.as_of_date;
-              if (!timeSeries.has(date)) {
-                timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date });
-              }
-              const entry = timeSeries.get(date)!;
-              entry.totalCount++;
-              if (pred.prediction?.toLowerCase() === 'up') {
-                entry.upCount++;
-              } else {
-                entry.downCount++;
-              }
-            });
-            cacheUsed = true;
+      // For single date mode, just use batch predictions
+      if (analysisMode === "single") {
+        if (batchPredictions && Array.isArray(batchPredictions) && batchPredictions.length > 0) {
+          if (!timeSeries.has(asOfDate)) {
+            timeSeries.set(asOfDate, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date: asOfDate });
           }
+          const entry = timeSeries.get(asOfDate)!;
+          batchPredictions.forEach((pred: any) => {
+            entry.totalCount++;
+            if (pred.prediction?.toLowerCase() === 'up') {
+              entry.upCount++;
+            } else {
+              entry.downCount++;
+            }
+          });
         }
-      } catch (dbError) {
-        console.log("Cache query failed, will use batch predictions fallback");
-      }
+      } else {
+        // Historical mode: query cache, fallback to batch predictions
+        let cacheUsed = false;
+        try {
+          const db = await storage.db as any;
+          if (db) {
+            // Use Drizzle ORM to query predictions by date range and model
+            const predictionsInRange = await db.select()
+              .from(predictions)
+              .where(
+                and(
+                  eq(predictions.modelId, modelId),
+                  db.raw(`"as_of_date" >= ?`, [startStr]),
+                  db.raw(`"as_of_date" <= ?`, [endStr])
+                )
+              );
 
-      // Fallback: if cache not available, use batch predictions for the asOfDate
-      if (!cacheUsed && batchPredictions && Array.isArray(batchPredictions) && batchPredictions.length > 0) {
-        if (!timeSeries.has(asOfDate)) {
-          timeSeries.set(asOfDate, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date: asOfDate });
-        }
-        const entry = timeSeries.get(asOfDate)!;
-        batchPredictions.forEach((pred: any) => {
-          entry.totalCount++;
-          if (pred.prediction?.toLowerCase() === 'up') {
-            entry.upCount++;
-          } else {
-            entry.downCount++;
+            // Count UP and DOWN predictions for each date from cache
+            if (predictionsInRange && predictionsInRange.length > 0) {
+              (predictionsInRange || []).forEach((pred: any) => {
+                const date = pred.asOfDate || pred.as_of_date;
+                if (!timeSeries.has(date)) {
+                  timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date });
+                }
+                const entry = timeSeries.get(date)!;
+                entry.totalCount++;
+                if (pred.prediction?.toLowerCase() === 'up') {
+                  entry.upCount++;
+                } else {
+                  entry.downCount++;
+                }
+              });
+              cacheUsed = true;
+            }
           }
-        });
-        console.log(`Using fallback: calculated UP/DOWN ratio from ${batchPredictions.length} batch predictions for ${asOfDate}`);
+        } catch (dbError) {
+          console.log("Cache query failed, will use batch predictions fallback");
+        }
+
+        // Fallback: if cache not available, use batch predictions for the asOfDate
+        if (!cacheUsed && batchPredictions && Array.isArray(batchPredictions) && batchPredictions.length > 0) {
+          if (!timeSeries.has(asOfDate)) {
+            timeSeries.set(asOfDate, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date: asOfDate });
+          }
+          const entry = timeSeries.get(asOfDate)!;
+          batchPredictions.forEach((pred: any) => {
+            entry.totalCount++;
+            if (pred.prediction?.toLowerCase() === 'up') {
+              entry.upCount++;
+            } else {
+              entry.downCount++;
+            }
+          });
+          console.log(`Using fallback: calculated UP/DOWN ratio from ${batchPredictions.length} batch predictions for ${asOfDate}`);
+        }
       }
 
       // Calculate correlation metrics

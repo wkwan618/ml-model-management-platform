@@ -55,6 +55,7 @@ export default function AdminPage() {
   const [correlationMetrics, setCorrelationMetrics] = useState<CorrelationMetrics | null>(null);
   const [correlationTimeSeries, setCorrelationTimeSeries] = useState<CorrelationData[] | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<"spy" | "ndx">("spy");
+  const [analysisMode, setAnalysisMode] = useState<"single" | "historical">("single");
 
   // Fetch all jobs
   const { data: jobs, isLoading } = useQuery<AdminJob[]>({
@@ -152,9 +153,10 @@ export default function AdminPage() {
 
   // Correlation analysis mutation
   const correlationMutation = useMutation({
-    mutationFn: async (data: { tickers: string[]; modelId: number; asOfDate: string }) => {
+    mutationFn: async (data: { tickers: string[]; predictions: BatchResult[]; modelId: number; asOfDate: string }) => {
       return await apiRequest("POST", "/api/analyze/batch-correlation", {
         tickers: data.tickers,
+        predictions: data.predictions,
         modelId: data.modelId,
         asOfDate: data.asOfDate
       });

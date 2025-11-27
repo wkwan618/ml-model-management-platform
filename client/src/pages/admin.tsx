@@ -152,9 +152,10 @@ export default function AdminPage() {
 
   // Correlation analysis mutation
   const correlationMutation = useMutation({
-    mutationFn: async (data: { predictions: BatchResult[]; asOfDate: string }) => {
+    mutationFn: async (data: { tickers: string[]; modelId: number; asOfDate: string }) => {
       return await apiRequest("POST", "/api/analyze/batch-correlation", {
-        predictions: data.predictions,
+        tickers: data.tickers,
+        modelId: data.modelId,
         asOfDate: data.asOfDate
       });
     },

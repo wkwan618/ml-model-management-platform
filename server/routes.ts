@@ -947,12 +947,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Analyze batch correlation with market indices
+  // Analyze batch correlation with market indices - time series of UP/DOWN ratio day-by-day
   app.post("/api/analyze/batch-correlation", async (req, res) => {
     try {
-      const { predictions, asOfDate } = req.body;
-      if (!predictions || !Array.isArray(predictions) || predictions.length === 0) {
-        return res.status(400).json({ error: "predictions array is required" });
+      const { tickers, modelId, asOfDate } = req.body;
+      if (!tickers || !Array.isArray(tickers) || tickers.length === 0) {
+        return res.status(400).json({ error: "tickers array is required" });
+      }
+      if (!modelId) {
+        return res.status(400).json({ error: "modelId is required" });
       }
       if (!asOfDate) {
         return res.status(400).json({ error: "asOfDate is required" });
@@ -963,16 +966,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(500).json({ error: "FMP API key not configured" });
       }
 
-      // Calculate date range for historical data (lookback 60 days, forward 5 days)
+      // Calculate date range (60 days back from asOfDate)
       const asDate = new Date(asOfDate);
       const startDate = new Date(asDate);
       startDate.setDate(startDate.getDate() - 60);
-      const endDate = new Date(asDate);
-      endDate.setDate(endDate.getDate() + 5);
-
+      
       const formatDate = (d: Date) => d.toISOString().split('T')[0];
       const startStr = formatDate(startDate);
-      const endStr = formatDate(endDate);
+      const endStr = asOfDate;
 
       // Fetch SPY and NDX historical data from FMP
       const fetchIndexData = async (ticker: string) => {
@@ -988,14 +989,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         fetchIndexData('NDX')
       ]);
 
-      // Create time series data with UP clustering
-      const timeSeries = new Map<string, { spyReturn: number; ndxReturn: number; upCount: number; totalCount: number; date: string }>();
+      // Create time series map indexed by date
+      const timeSeries = new Map<string, { spyReturn: number; ndxReturn: number; upCount: number; downCount: number; totalCount: number; date: string }>();
       
       // Initialize with index prices
       spyData.forEach((candle: any) => {
         const date = candle.date;
         if (!timeSeries.has(date)) {
-          timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, totalCount: 0, date });
+          timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date });
         }
         const entry = timeSeries.get(date)!;
         entry.spyReturn = ((candle.close - candle.open) / candle.open) * 100;
@@ -1004,31 +1005,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ndxData.forEach((candle: any) => {
         const date = candle.date;
         if (!timeSeries.has(date)) {
-          timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, totalCount: 0, date });
+          timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date });
         }
         const entry = timeSeries.get(date)!;
         entry.ndxReturn = ((candle.close - candle.open) / candle.open) * 100;
       });
 
-      // Add prediction clustering (count UP predictions as +1, DOWN as 0)
-      predictions.forEach((pred: any) => {
-        // Find matching date in time series (use asOfDate if no specific date provided)
-        const date = pred.date || asOfDate;
-        if (timeSeries.has(date)) {
+      // Query predictions from cache for each date/ticker combination
+      const db = await storage.db as any;
+      if (db) {
+        // Use Drizzle ORM to query predictions by date range and model
+        const predictionsInRange = await db.select()
+          .from(predictions)
+          .where(
+            and(
+              eq(predictions.modelId, modelId),
+              db.raw(`"as_of_date" >= ?`, [startStr]),
+              db.raw(`"as_of_date" <= ?`, [endStr])
+            )
+          );
+
+        // Count UP and DOWN predictions for each date
+        (predictionsInRange || []).forEach((pred: any) => {
+          const date = pred.asOfDate || pred.as_of_date;
+          if (!timeSeries.has(date)) {
+            timeSeries.set(date, { spyReturn: 0, ndxReturn: 0, upCount: 0, downCount: 0, totalCount: 0, date });
+          }
           const entry = timeSeries.get(date)!;
           entry.totalCount++;
           if (pred.prediction?.toLowerCase() === 'up') {
             entry.upCount++;
+          } else {
+            entry.downCount++;
           }
-        }
-      });
+        });
+      }
 
       // Calculate correlation metrics
-      const timeSeriesArray = Array.from(timeSeries.values()).sort((a, b) => a.date.localeCompare(b.date));
+      const timeSeriesArray = Array.from(timeSeries.values())
+        .filter(t => t.totalCount > 0)  // Only include days with predictions
+        .sort((a, b) => a.date.localeCompare(b.date));
       
-      // Calculate Pearson correlation between UP clustering ratio and index returns
+      if (timeSeriesArray.length === 0) {
+        return res.json({
+          success: true,
+          asOfDate,
+          metrics: null,
+          timeSeries: [],
+          message: "No prediction data found in cache for this date range"
+        });
+      }
+
+      // Calculate Pearson correlation between UP ratio and index returns
       const calculateCorrelation = (x: number[], y: number[]) => {
         const n = x.length;
+        if (n < 2) return 0;
         const meanX = x.reduce((a, b) => a + b, 0) / n;
         const meanY = y.reduce((a, b) => a + b, 0) / n;
         
@@ -1041,13 +1072,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       const upRatios = timeSeriesArray.map(t => t.totalCount > 0 ? t.upCount / t.totalCount : 0);
+      const downRatios = timeSeriesArray.map(t => t.totalCount > 0 ? t.downCount / t.totalCount : 0);
       const spyReturns = timeSeriesArray.map(t => t.spyReturn);
       const ndxReturns = timeSeriesArray.map(t => t.ndxReturn);
 
       const spyCorrelation = calculateCorrelation(upRatios, spyReturns);
       const ndxCorrelation = calculateCorrelation(upRatios, ndxReturns);
 
-      // Calculate R-squared (coefficient of determination)
+      // Calculate R-squared
       const calculateRSquared = (x: number[], y: number[]) => {
         const correlation = calculateCorrelation(x, y);
         return Math.pow(correlation, 2);

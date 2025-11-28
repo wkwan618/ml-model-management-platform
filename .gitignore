@@ -4,3 +4,26 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+
+# Model files (stored in object storage, not git)
+uploads/*.pt
+uploads/*.pth
+uploads/charts/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment and secrets
+.env
+.env.local
+.env.production
+
+# Logs
+*.log
+/tmp/
+
+# IDE
+.idea/
+.vscode/

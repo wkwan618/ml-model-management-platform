@@ -39,6 +39,7 @@ def getImageTransform(lookbackDays):
 def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, fileExtension: str = ".png"):
     # Lazy import torch
     import torch
+    import time
     
     imageTransform = getImageTransform(lookbackDays)
     fileNameWithExtension = f"{fileName}{fileExtension}"
@@ -47,13 +48,30 @@ def transformOneImage(lookbackDays: int, fileName: str, chartsFolderPath: str, f
     
     fullPath = os.path.join(chartsFolderPath, fileNameWithExtension)
     
-    try:
-        with Image.open(fullPath) as image:
-            vectorImage = imageTransform(image)
-            vectorImage = vectorImage * 255
-            return vectorImage
-    finally:
-        gc.collect()  # Force garbage collection after processing
+    # Retry logic for I/O errors under heavy parallel load
+    max_retries = 5
+    retry_delay = 0.2  # Start with 200ms delay
+    last_error = None
+    
+    for attempt in range(max_retries):
+        try:
+            with Image.open(fullPath) as image:
+                vectorImage = imageTransform(image)
+                vectorImage = vectorImage * 255
+                return vectorImage
+        except OSError as e:
+            last_error = e
+            if attempt < max_retries - 1:
+                print(f"Image read attempt {attempt + 1} failed for {fileName}, retrying in {retry_delay}s: {e}", file=sys.stderr)
+                time.sleep(retry_delay)
+                retry_delay *= 2  # Exponential backoff
+            else:
+                print(f"Image read failed after {max_retries} attempts for {fileName}: {e}", file=sys.stderr)
+                raise
+        finally:
+            gc.collect()  # Force garbage collection after processing
+    
+    raise last_error
 
 
 def transform_chart_image(image_path: str, lookback_days: int):

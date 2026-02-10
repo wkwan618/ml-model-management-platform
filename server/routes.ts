@@ -9,6 +9,7 @@ import fs from "fs/promises";
 import { z } from "zod";
 import { spawn } from "child_process";
 import { ModelStorageService } from "./objectStorage";
+import { runDiskCleanup, getDiskUsage, isAutoCleanupEnabled, setAutoCleanup } from "./diskCleanup";
 
 // Configure multer for file uploads
 const upload = multer({
@@ -2453,6 +2454,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching jobs:", error);
       res.status(500).json({ error: "Failed to fetch jobs" });
+    }
+  });
+
+  app.get("/api/admin/disk-usage", async (req, res) => {
+    try {
+      const usage = await getDiskUsage();
+      res.json({
+        autoCleanup: isAutoCleanupEnabled(),
+        ...usage
+      });
+    } catch (error) {
+      console.error("Error getting disk usage:", error);
+      res.status(500).json({ error: "Failed to get disk usage" });
+    }
+  });
+
+  app.post("/api/admin/disk-cleanup", async (req, res) => {
+    try {
+      const result = await runDiskCleanup();
+      const usage = await getDiskUsage();
+      res.json({ cleaned: result, usage });
+    } catch (error) {
+      console.error("Error running disk cleanup:", error);
+      res.status(500).json({ error: "Failed to run disk cleanup" });
+    }
+  });
+
+  app.post("/api/admin/disk-cleanup/toggle", async (req, res) => {
+    try {
+      const { enabled } = req.body;
+      if (typeof enabled !== "boolean") {
+        return res.status(400).json({ error: "enabled must be a boolean" });
+      }
+      setAutoCleanup(enabled);
+      res.json({ autoCleanup: isAutoCleanupEnabled() });
+    } catch (error) {
+      console.error("Error toggling auto cleanup:", error);
+      res.status(500).json({ error: "Failed to toggle auto cleanup" });
     }
   });
 

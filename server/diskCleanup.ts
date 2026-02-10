@@ -13,6 +13,9 @@ const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
 
 const CLEANUP_INTERVAL_MS = 30 * 60 * 1000;
 
+let autoCleanupEnabled = true;
+let cleanupTimer: ReturnType<typeof setInterval> | null = null;
+
 async function cleanDirectory(dirPath: string, maxAgeMs: number): Promise<number> {
   let removed = 0;
   try {
@@ -61,7 +64,13 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
 
-export async function runDiskCleanup(): Promise<void> {
+export async function runDiskCleanup(): Promise<{
+  tempRemoved: number;
+  cacheRemoved: number;
+  equityRemoved: number;
+  imagesRemoved: number;
+  totalRemoved: number;
+}> {
   const tempRemoved = await cleanDirectory(TEMP_CHARTS_DIR, ONE_HOUR_MS);
   const cacheRemoved = await cleanDirectory(CHART_CACHE_DIR, ONE_DAY_MS);
   const equityRemoved = await cleanDirectory(EQUITY_CHARTS_DIR, SEVEN_DAYS_MS);
@@ -72,31 +81,61 @@ export async function runDiskCleanup(): Promise<void> {
   if (totalRemoved > 0) {
     log(`Disk cleanup: removed ${totalRemoved} files (temp:${tempRemoved} cache:${cacheRemoved} equity:${equityRemoved} images:${imagesRemoved})`);
   }
+
+  return { tempRemoved, cacheRemoved, equityRemoved, imagesRemoved, totalRemoved };
 }
 
-export async function logDiskUsage(): Promise<void> {
-  const dirs = [TEMP_CHARTS_DIR, CHART_CACHE_DIR, EQUITY_CHARTS_DIR];
-  const results: string[] = [];
+export async function getDiskUsage(): Promise<{
+  directories: Array<{ path: string; files: number; bytes: number; display: string }>;
+  totalFiles: number;
+  totalBytes: number;
+  totalDisplay: string;
+}> {
+  const dirs = [TEMP_CHARTS_DIR, CHART_CACHE_DIR, EQUITY_CHARTS_DIR, TEMP_IMAGES_DIR];
+  const directories: Array<{ path: string; files: number; bytes: number; display: string }> = [];
+  let totalFiles = 0;
+  let totalBytes = 0;
 
   for (const dir of dirs) {
     const { files, bytes } = await getDirSize(dir);
-    if (files > 0) {
-      results.push(`${dir}: ${files} files (${formatBytes(bytes)})`);
-    }
+    directories.push({ path: dir, files, bytes, display: formatBytes(bytes) });
+    totalFiles += files;
+    totalBytes += bytes;
   }
 
-  if (results.length > 0) {
-    log(`Disk usage: ${results.join(", ")}`);
+  return { directories, totalFiles, totalBytes, totalDisplay: formatBytes(totalBytes) };
+}
+
+export function isAutoCleanupEnabled(): boolean {
+  return autoCleanupEnabled;
+}
+
+function startTimer(): void {
+  if (cleanupTimer) return;
+  cleanupTimer = setInterval(async () => {
+    await runDiskCleanup();
+  }, CLEANUP_INTERVAL_MS);
+}
+
+function stopTimer(): void {
+  if (!cleanupTimer) return;
+  clearInterval(cleanupTimer);
+  cleanupTimer = null;
+}
+
+export function setAutoCleanup(enabled: boolean): void {
+  autoCleanupEnabled = enabled;
+  if (enabled) {
+    startTimer();
+    log("Auto disk cleanup enabled");
+  } else {
+    stopTimer();
+    log("Auto disk cleanup disabled (manual mode)");
   }
 }
 
 export function startPeriodicCleanup(): void {
-  runDiskCleanup().then(() => logDiskUsage());
-
-  setInterval(async () => {
-    await runDiskCleanup();
-    await logDiskUsage();
-  }, CLEANUP_INTERVAL_MS);
-
-  log(`Disk cleanup scheduled every ${CLEANUP_INTERVAL_MS / 60000} minutes`);
+  runDiskCleanup();
+  startTimer();
+  log(`Disk cleanup scheduled every ${CLEANUP_INTERVAL_MS / 60000} minutes (auto mode)`);
 }

@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { Database, RefreshCw, CheckCircle, XCircle, Clock, Loader2, Play, TrendingUp, TrendingDown, ArrowUpDown, LineChart as LineChartIcon } from "lucide-react";
+import { Database, RefreshCw, CheckCircle, XCircle, Clock, Loader2, Play, TrendingUp, TrendingDown, ArrowUpDown, LineChart as LineChartIcon, HardDrive, Trash2 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -193,6 +194,55 @@ export default function AdminPage() {
       toast({
         title: "Error",
         description: error instanceof Error ? error.message : "Failed to sync models",
+        variant: "destructive",
+      });
+    },
+  });
+
+  type DiskUsageData = {
+    autoCleanup: boolean;
+    directories: Array<{ path: string; files: number; bytes: number; display: string }>;
+    totalFiles: number;
+    totalBytes: number;
+    totalDisplay: string;
+  };
+
+  const { data: diskUsage, refetch: refetchDiskUsage } = useQuery<DiskUsageData>({
+    queryKey: ["/api/admin/disk-usage"],
+    refetchInterval: 60000,
+  });
+
+  const cleanupMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/admin/disk-cleanup");
+    },
+    onSuccess: (data: any) => {
+      refetchDiskUsage();
+      toast({
+        title: "Cleanup Complete",
+        description: `Removed ${data.cleaned.totalRemoved} files`,
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Cleanup failed",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleAutoCleanupMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      return await apiRequest("POST", "/api/admin/disk-cleanup/toggle", { enabled });
+    },
+    onSuccess: () => {
+      refetchDiskUsage();
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to toggle auto cleanup",
         variant: "destructive",
       });
     },
@@ -502,6 +552,85 @@ export default function AdminPage() {
                         ))}
                       </ul>
                     </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Disk Cleanup Section */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <HardDrive className="w-5 h-5" />
+            Disk Cleanup
+          </CardTitle>
+          <CardDescription>
+            Manage temporary chart files and cached data to prevent disk from filling up
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <Button
+                  onClick={() => cleanupMutation.mutate()}
+                  disabled={cleanupMutation.isPending}
+                  variant="outline"
+                >
+                  {cleanupMutation.isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Cleaning...
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-4 h-4 mr-2" />
+                      Run Cleanup Now
+                    </>
+                  )}
+                </Button>
+                <Button
+                  onClick={() => refetchDiskUsage()}
+                  variant="ghost"
+                  size="sm"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="flex items-center gap-3">
+                <Label htmlFor="auto-cleanup" className="text-sm text-gray-600 dark:text-gray-400">
+                  Auto Cleanup
+                </Label>
+                <Switch
+                  id="auto-cleanup"
+                  checked={diskUsage?.autoCleanup ?? true}
+                  onCheckedChange={(checked) => toggleAutoCleanupMutation.mutate(checked)}
+                />
+              </div>
+            </div>
+
+            {diskUsage && (
+              <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-sm font-medium text-gray-900 dark:text-white">
+                    Temp Files: {diskUsage.totalFiles} files ({diskUsage.totalDisplay})
+                  </span>
+                  <span className={`text-xs px-2 py-1 rounded-full ${diskUsage.autoCleanup ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'}`}>
+                    {diskUsage.autoCleanup ? 'Auto (every 30 min)' : 'Manual'}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {diskUsage.directories.filter(d => d.files > 0).map((dir) => (
+                    <div key={dir.path} className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                      <span className="font-mono">{dir.path}</span>
+                      <span>{dir.files} files ({dir.display})</span>
+                    </div>
+                  ))}
+                  {diskUsage.totalFiles === 0 && (
+                    <p className="text-xs text-gray-400 dark:text-gray-500">No temporary files found</p>
                   )}
                 </div>
               </div>

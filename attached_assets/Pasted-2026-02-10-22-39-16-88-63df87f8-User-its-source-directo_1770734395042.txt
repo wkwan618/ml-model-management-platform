@@ -1,0 +1,140 @@
+2026-02-10 22:39:16.88
+63df87f8
+User
+its source directory; please exit the numpy source tree, and relaunch
+2026-02-10 22:39:16.88
+63df87f8
+User
+File "/home/runner/workspace/server/ml/predict_api.py", line 10, in
+2026-02-10 22:39:16.88
+63df87f8
+User
+import pandas as pd
+2026-02-10 22:39:16.88
+63df87f8
+User
+numpy: Error importing numpy: you should not try to import numpy from
+2026-02-10 22:39:16.88
+63df87f8
+User
+Python stdout:
+2026-02-10 22:39:16.88
+63df87f8
+User
+import pandas as pd
+2026-02-10 22:39:16.88
+63df87f8
+User
+File "/home/runner/workspace/server/ml/predict_api.py", line 10, in
+2026-02-10 22:39:16.88
+63df87f8
+User
+numpy: Error importing numpy: you should not try to import numpy from
+2026-02-10 22:39:16.88
+63df87f8
+User
+Python process failed with code 1
+2026-02-10 22:39:16.88
+63df87f8
+User
+its source directory; please exit the numpy source tree, and relaunch
+2026-02-10 22:39:16.88
+63df87f8
+User
+raise ImportError(
+2026-02-10 22:39:16.88
+63df87f8
+User
+ImportError: Unable to import required dependencies:
+2026-02-10 22:39:16.88
+63df87f8
+User
+Python stderr: Traceback (most recent call last):
+2026-02-10 22:39:16.88
+63df87f8
+User
+raise ImportError(
+2026-02-10 22:39:16.88
+63df87f8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/pandas/__init__.py", line 19, in
+2026-02-10 22:39:16.88
+63df87f8
+User
+ImportError: Unable to import required dependencies:
+2026-02-10 22:39:16.88
+63df87f8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/pandas/__init__.py", line 19, in
+2026-02-10 22:39:16.88
+63df87f8
+User
+your python interpreter from there.
+2026-02-10 22:39:16.88
+63df87f8
+User
+Python process failed with code 1
+2026-02-10 22:39:16.88
+63df87f8
+User
+your python interpreter from there.
+2026-02-10 22:39:16.88
+63df87f8
+User
+Python stderr: Traceback (most recent call last):
+2026-02-10 22:39:16.88
+63df87f8
+User
+at ChildProcess.emit (node:events:524:28)
+2026-02-10 22:39:16.88
+63df87f8
+User
+File "/home/runner/workspace/.pythonlibs/lib/python3.11/site-packages/pandas/__init__.py", line 19, in
+2026-02-10 22:39:16.88
+63df87f8
+User
+numpy: Error importing numpy: you should not try to import numpy from
+2026-02-10 22:39:16.88
+63df87f8
+User
+raise ImportError(
+2026-02-10 22:39:16.88
+63df87f8
+User
+File "/home/runner/workspace/server/ml/predict_api.py", line 10, in
+2026-02-10 22:39:16.88
+63df87f8
+User
+ImportError: Unable to import required dependencies:
+2026-02-10 22:39:16.88
+63df87f8
+User
+its source directory; please exit the numpy source tree, and relaunch
+2026-02-10 22:39:16.88
+63df87f8
+User
+your python interpreter from there.
+2026-02-10 22:39:16.88
+63df87f8
+User
+import pandas as pd
+2026-02-10 22:39:16.88
+63df87f8
+User
+at ChildProcess._handle.onexit (node:internal/child_process:304:5)
+2026-02-10 22:39:16.88
+63df87f8
+User
+Prediction error: Error: Prediction API failed with code 1: Traceback (most recent call last):
+2026-02-10 22:39:16.88
+63df87f8
+User
+at ChildProcess. (file:///home/runner/workspace/dist/index.js:1988:22)
+2026-02-10 22:39:16.88
+63df87f8
+User
+at maybeClose (node:internal/child_process:1104:16)
+2026-02-10 22:39:16.89
+63df87f8
+User
+2:39:16 PM [express] POST /api/predict 500 in 3855ms :: {"error":"Prediction failed: Prediction API …

@@ -633,7 +633,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             effectiveAsOfDate,
             lookbackDaysNum.toString(),
             modelPath,
-            shouldBypassChartCache.toString()
+            shouldBypassChartCache.toString(),
+            shouldBypassPredictionCache.toString()
           ], {
             cwd: process.cwd()
           });

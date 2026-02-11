@@ -345,7 +345,7 @@ class FMPClient:
         ticker_upper = ticker.upper()
         return any(ticker_upper.endswith(suffix) for suffix in crypto_suffixes) and len(ticker_upper) > 3
     
-    def getTickerHistoricalPrices(self, ticker: str, start_date: str, end_date: str) -> List[PriceData]:
+    def getTickerHistoricalPrices(self, ticker: str, start_date: str, end_date: str, bypass_cache: bool = False) -> List[PriceData]:
         """
         Get historical price data for a ticker between start and end dates
         Enhanced to include intraday data for current trading day
@@ -354,6 +354,7 @@ class FMPClient:
             ticker: Stock symbol (e.g., 'AAPL', 'SPY') or crypto pair (e.g., 'BTCUSD')
             start_date: Start date in YYYY-MM-DD format
             end_date: End date in YYYY-MM-DD format
+            bypass_cache: If True, skip price cache and always fetch from API
             
         Returns:
             List of PriceData objects sorted by date (oldest first)
@@ -361,24 +362,33 @@ class FMPClient:
         today = datetime.now().strftime('%Y-%m-%d')
         cache_end_date = end_date if end_date < today else (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
         
-        cached_prices = self._get_cached_prices(ticker, start_date, cache_end_date)
+        use_cache = False
+        cached_prices = []
         
-        start_dt = datetime.strptime(start_date, '%Y-%m-%d')
-        end_dt = datetime.strptime(cache_end_date, '%Y-%m-%d')
-        days_diff = (end_dt - start_dt).days
-        expected_trading_days = int(days_diff * 5 / 7)
+        if not bypass_cache:
+            cached_prices = self._get_cached_prices(ticker, start_date, cache_end_date)
+            
+            start_dt = datetime.strptime(start_date, '%Y-%m-%d')
+            end_dt = datetime.strptime(cache_end_date, '%Y-%m-%d')
+            days_diff = (end_dt - start_dt).days
+            expected_trading_days = int(days_diff * 5 / 7)
+            
+            recent_days_ok = True
+            if cached_prices:
+                recent_cutoff = (datetime.now() - timedelta(days=10)).strftime('%Y-%m-%d')
+                recent_cached = [p for p in cached_prices if p.date >= recent_cutoff]
+                recent_expected = min(7, expected_trading_days)
+                if len(recent_cached) < recent_expected * 0.85:
+                    recent_days_ok = False
+                    print(f"DEBUG: Recent price data incomplete for {ticker}: {len(recent_cached)} cached vs {recent_expected} expected in last 10 days", file=sys.stderr)
+            
+            if len(cached_prices) >= expected_trading_days * 0.9 and len(cached_prices) > 0 and recent_days_ok:
+                use_cache = True
+                print(f"DEBUG: Using {len(cached_prices)} cached price records for {ticker} (API call avoided)", file=sys.stderr)
+        else:
+            print(f"DEBUG: Price cache bypassed for {ticker} - fetching fresh from API", file=sys.stderr)
         
-        recent_days_ok = True
-        if cached_prices:
-            recent_cutoff = (datetime.now() - timedelta(days=10)).strftime('%Y-%m-%d')
-            recent_cached = [p for p in cached_prices if p.date >= recent_cutoff]
-            recent_expected = min(7, expected_trading_days)
-            if len(recent_cached) < recent_expected * 0.85:
-                recent_days_ok = False
-                print(f"DEBUG: Recent price data incomplete for {ticker}: {len(recent_cached)} cached vs {recent_expected} expected in last 10 days", file=sys.stderr)
-        
-        if len(cached_prices) >= expected_trading_days * 0.9 and len(cached_prices) > 0 and recent_days_ok:
-            print(f"DEBUG: Using {len(cached_prices)} cached price records for {ticker} (API call avoided)", file=sys.stderr)
+        if use_cache:
             prices = cached_prices
         else:
             # Fetch from API

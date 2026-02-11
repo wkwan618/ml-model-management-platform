@@ -30,7 +30,7 @@ def get_memory_usage():
     process = psutil.Process(os.getpid())
     return process.memory_info().rss / 1024 / 1024  # Convert to MB
 
-def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None, chart_path: str = None, db_url: str = None, bypass_chart_cache: bool = False):
+def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_file_path: str = None, chart_path: str = None, db_url: str = None, bypass_chart_cache: bool = False, bypass_price_cache: bool = False):
     """
     Generate chart and make ML prediction using user's actual models
     Enhanced to handle non-trading days properly
@@ -43,6 +43,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
         chart_path: Optional pre-cached chart path (skips generation if provided)
         db_url: Database URL for saving charts to cache
         bypass_chart_cache: If True, skip chart cache and force fresh generation
+        bypass_price_cache: If True, skip price cache and force fresh API fetch
     """
     try:
         # Fetch authentic market data
@@ -58,7 +59,7 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
             start_date = end_date - pd.Timedelta(days=total_days_to_fetch)
             
             fmp_client = FMPClient()
-            price_data = fmp_client.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
+            price_data = fmp_client.getTickerHistoricalPrices(ticker, start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), bypass_cache=bypass_price_cache)
             
             if not price_data:
                 raise Exception(f"No market data available for {ticker} from FMP")
@@ -271,10 +272,10 @@ def predict_with_chart(ticker: str, as_of_date: str, lookback_days: int, model_f
 def main():
     """Command line interface"""
     try:
-        if len(sys.argv) < 5 or len(sys.argv) > 6:
+        if len(sys.argv) < 5 or len(sys.argv) > 7:
             print(json.dumps({
                 "success": False,
-                "error": "Usage: python predict_api.py <ticker> <as_of_date> <lookback_days> <model_path> [bypass_chart_cache]"
+                "error": "Usage: python predict_api.py <ticker> <as_of_date> <lookback_days> <model_path> [bypass_chart_cache] [bypass_price_cache]"
             }))
             sys.exit(1)
         
@@ -283,8 +284,9 @@ def main():
         lookback_days = int(sys.argv[3])
         model_path = sys.argv[4] if sys.argv[4] != "null" else None
         bypass_chart_cache = sys.argv[5].lower() == "true" if len(sys.argv) > 5 else False
+        bypass_price_cache = sys.argv[6].lower() == "true" if len(sys.argv) > 6 else False
         
-        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path, bypass_chart_cache=bypass_chart_cache)
+        result = predict_with_chart(ticker, as_of_date, lookback_days, model_path, bypass_chart_cache=bypass_chart_cache, bypass_price_cache=bypass_price_cache)
         print(json.dumps(result))
     except Exception as e:
         # Ensure we always output valid JSON even on unexpected errors

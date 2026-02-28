@@ -189,8 +189,21 @@ export function setAutoCleanup(enabled: boolean): void {
   }
 }
 
+export async function clearUvCacheNow(): Promise<void> {
+  try {
+    const { execSync } = await import('child_process');
+    execSync('uv cache clean', { stdio: 'ignore', timeout: 30000 });
+    log('UV cache cleared at startup');
+  } catch {
+    try {
+      await removeDirectoryRecursive(UV_CACHE_DIR);
+      log('UV cache directory removed at startup');
+    } catch {}
+  }
+}
+
 export function startPeriodicCleanup(): void {
-  runDiskCleanup();
+  clearUvCacheNow().then(() => runDiskCleanup());
   startTimer();
   log(`Disk cleanup scheduled every ${CLEANUP_INTERVAL_MS / 60000} minutes (auto mode)`);
 }

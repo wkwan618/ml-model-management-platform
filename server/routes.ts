@@ -626,7 +626,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const modelPath = await ensureModelAvailable(selectedModel.filename);
         console.log(`${shouldBypassPredictionCache ? '8' : '9'}. CALLING PYTHON SCRIPT: predict_api.py with model ${modelPath}`);
         
-        const result = await new Promise<any>((resolve, reject) => {
+        const runPythonPredict = () => new Promise<any>((resolve, reject) => {
           const python = spawn('python3', [
             'server/ml/predict_api.py',
             ticker,
@@ -676,6 +676,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
             reject(new Error(`Failed to spawn Python process: ${error.message}`));
           });
         });
+
+        let result: any;
+        try {
+          result = await runPythonPredict();
+        } catch (pythonErr: any) {
+          const errMsg = pythonErr?.message || '';
+          const isNumpyError = errMsg.includes('numpy') && (errMsg.includes('source directory') || errMsg.includes('ImportError'));
+          if (isNumpyError) {
+            console.error('Numpy import error detected — clearing UV cache and reinstalling numpy...');
+            await new Promise<void>((res) => {
+              const fix = spawn('uv', ['pip', 'install', '--reinstall', 'numpy'], { cwd: process.cwd() });
+              fix.on('close', () => res());
+              fix.on('error', () => res());
+            });
+            console.error('Numpy reinstall complete — retrying prediction...');
+            result = await runPythonPredict();
+          } else {
+            throw pythonErr;
+          }
+        }
 
         processingTime = (Date.now() - startTime) / 1000;
         console.log("Prediction API result:", result);

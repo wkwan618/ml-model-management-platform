@@ -330,7 +330,8 @@ class FMPClient:
                     'volume': quote.get('volume'),
                     'previousClose': quote.get('previousClose'),
                     'change': quote.get('change'),
-                    'changesPercentage': quote.get('changesPercentage')
+                    'changesPercentage': quote.get('changesPercentage'),
+                    'timestamp': quote.get('timestamp')
                 }
             
             return None
@@ -486,6 +487,18 @@ class FMPClient:
         if not quote:
             return None
         
+        # Defense-in-depth: only build a "today" bar if the quote's last trade is
+        # actually from today. On weekends/holidays/pre-open FMP returns the previous
+        # session's quote, which would otherwise duplicate the prior trading day.
+        quote_ts = quote.get('timestamp')
+        if not quote_ts:
+            print(f"DEBUG: No timestamp on quote for {ticker} - cannot verify trading day, skipping intraday data", file=sys.stderr)
+            return None
+        quote_date = datetime.fromtimestamp(int(quote_ts)).strftime('%Y-%m-%d')
+        if quote_date != today:
+            print(f"DEBUG: Quote for {ticker} is from {quote_date}, not today ({today}) - skipping intraday data", file=sys.stderr)
+            return None
+        
         # Check if market has opened (has opening price)
         if not quote.get('open') or quote.get('open') == 0:
             print(f"DEBUG: No opening price yet for {ticker} on {today}", file=sys.stderr)
@@ -545,6 +558,22 @@ class FMPClient:
             quote = self.getRealTimeQuote(ticker)
             if not quote or not quote.get('price'):
                 print(f"DEBUG: No real-time quote available for {ticker}", file=sys.stderr)
+                return False
+            
+            # AUTHORITATIVE CHECK: The market is only active if the quote's last trade
+            # actually happened today. On weekends/holidays/pre-open, FMP returns the
+            # previous session's quote (its timestamp reflects the last real trade), so
+            # injecting a "today" bar would just duplicate the prior trading day's data.
+            quote_ts = quote.get('timestamp')
+            if quote_ts:
+                quote_date = datetime.fromtimestamp(int(quote_ts)).strftime('%Y-%m-%d')
+                if quote_date != today:
+                    print(f"DEBUG: Quote for {ticker} is from {quote_date}, not today ({today}) - market closed, no intraday data", file=sys.stderr)
+                    return False
+            else:
+                # No timestamp means we cannot verify the trade happened today; do not
+                # fabricate a bar from an unverifiable quote.
+                print(f"DEBUG: No timestamp on quote for {ticker} - cannot verify trading day, no intraday data", file=sys.stderr)
                 return False
             
             current_price = float(quote['price'])
